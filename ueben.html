@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zeitreise – Üben für die Prüfung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Fredoka:wght@500;600;700&display=swap">
+<style>
+:root{
+  --paper:#fffdf7; --paper-2:#f3ecdd; --ink:#2b2118; --ink-soft:#6b5a48; --line:#b9ab95; --bg:#e9dfc9;
+  --ochre:#e4a428; --ochre-2:#b47d12; --ok:#3d8a4a; --ok-bg:#e2f3df; --no:#c2453a; --no-bg:#fbe4df; --sel:#2f6f9a; --sel-bg:#dcecf7;
+  --font-body:'Andika','Trebuchet MS','Segoe UI',system-ui,sans-serif;
+  --font-head:'Fredoka','Arial Rounded MT Bold','Trebuchet MS',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--bg) radial-gradient(circle at 20% 0,#f6efdd,transparent 60%);color:var(--ink);font-family:var(--font-body);font-size:1.08rem;line-height:1.5}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3{font-family:var(--font-head);margin:0;line-height:1.15}
+#app{max-width:760px;margin:0 auto;padding:18px 14px 40px}
+.card{background:var(--paper);border-radius:10px;box-shadow:0 6px 0 rgba(60,40,20,.16),0 0 0 2px var(--ink);padding:22px 22px 24px;margin-top:14px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1{font-size:1.7rem;flex:1}
+.link{background:none;border:0;padding:6px 4px;color:var(--ink-soft);text-decoration:underline;font-size:.98rem}
+.btn{font-family:var(--font-head);font-weight:600;font-size:1.08rem;border:2px solid var(--ink);border-radius:14px;padding:.6em 1.15em;background:var(--ochre);color:#2b2118;box-shadow:0 4px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.btn.ghost{background:var(--paper-2)}
+.btn:disabled{opacity:.45;box-shadow:0 4px 0 rgba(43,33,24,.5);cursor:default}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:18px}
+.muted{color:var(--ink-soft);font-size:.96rem}
+/* Start */
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px;margin-top:12px}
+.ep{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--line);border-radius:12px;background:var(--paper-2);padding:10px 12px;min-height:64px}
+.ep .ic{font-size:1.7rem;width:1.5em;text-align:center}
+.ep b{font-family:var(--font-head);font-weight:600;display:block}
+.ep small{color:var(--ink-soft);display:block;line-height:1.25}
+.ep .box{margin-left:auto;width:26px;height:26px;border:2px solid var(--ink);border-radius:7px;background:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.ep[aria-pressed="true"]{border-color:var(--ink);background:#fff3cf;box-shadow:0 3px 0 var(--ink)}
+.ep[aria-pressed="true"] .box{background:var(--ochre)}
+.ep[aria-pressed="true"] .box::after{content:"✓"}
+.seg{display:inline-flex;border:2px solid var(--ink);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:var(--paper-2);padding:.45em .9em;font-family:var(--font-head);font-weight:500}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--ochre)}
+/* Aufgabe */
+.bar{height:12px;border-radius:8px;background:var(--paper-2);border:2px solid var(--ink);overflow:hidden;flex:1;min-width:120px}
+.bar i{display:block;height:100%;background:var(--ochre);transition:width .35s}
+.chip{display:inline-block;font-family:var(--font-head);font-weight:600;font-size:.82rem;letter-spacing:.02em;color:#fff;border-radius:99px;padding:.18em .75em;background:var(--ink-soft)}
+.kind{font-family:var(--font-head);font-weight:500;color:var(--ink-soft);font-size:.95rem;margin-left:8px}
+.q{font-family:var(--font-head);font-weight:600;font-size:1.32rem;margin:12px 0 4px}
+.hint{color:var(--ink-soft);font-size:.98rem;margin:0 0 10px}
+.opts{display:grid;gap:10px;margin-top:12px}
+.opt,.tile,.it{border:2px solid var(--line);border-radius:12px;background:#fff;padding:.62em .85em;text-align:left;min-height:48px;transition:background .15s,border-color .15s,transform .1s}
+.opt:hover:not(:disabled),.it:hover:not(:disabled){border-color:var(--ink)}
+.sel{border-color:var(--sel)!important;background:var(--sel-bg)!important}
+.ok{border-color:var(--ok)!important;background:var(--ok-bg)!important}
+.no{border-color:var(--no)!important;background:var(--no-bg)!important}
+.opt:disabled,.it:disabled,.tile:disabled{cursor:default;color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;margin-top:12px;align-items:start}
+.col{display:grid;gap:8px}
+.num{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;border-radius:50%;background:var(--sel);color:#fff;font-family:var(--font-head);font-weight:600;font-size:.9rem;margin-right:.5em;vertical-align:middle}
+.num:empty{background:transparent;border:2px dashed var(--line)}
+.fix{display:block;color:var(--ok);font-size:.95rem;margin-top:3px}
+.wf{border:2px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px;margin-top:10px}
+.wf .yn{display:flex;gap:8px;margin-top:8px}
+.wf .yn button{flex:1;border:2px solid var(--line);border-radius:10px;background:var(--paper-2);padding:.4em;font-family:var(--font-head);font-weight:500;min-height:44px}
+.gaptext{font-size:1.14rem;line-height:2.25;margin-top:10px}
+.gap{display:inline-block;min-width:5.5em;border:2px dashed var(--line);border-radius:9px;padding:0 .5em;margin:0 .15em;background:#fff;line-height:1.7;text-align:center;font-weight:700;vertical-align:baseline}
+.gap.full{border-style:solid;border-color:var(--sel);background:var(--sel-bg)}
+.bank{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;min-height:50px}
+.tile{font-weight:700;min-height:44px;padding:.4em .8em;text-align:center}
+.tile.used{visibility:hidden}
+.bucket{border:2px dashed var(--line);border-radius:12px;padding:8px;min-height:92px;background:var(--paper-2)}
+.bucket h3{font-size:1rem;text-align:center;margin-bottom:6px}
+.bucket.target{border-color:var(--sel);background:var(--sel-bg)}
+.bucket .tile,.bucket .it{display:block;width:100%;margin-top:6px;font-weight:400;text-align:left}
+.buckets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.slots{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
+.slot{width:2.3em;height:2.6em;border:2px solid var(--line);border-radius:9px;background:#fff;display:grid;place-items:center;font-family:var(--font-head);font-weight:600;font-size:1.25rem;text-transform:uppercase;padding:0}
+.letters .tile{width:2.5em;font-family:var(--font-head);font-size:1.2rem;text-transform:uppercase;padding:.3em 0}
+.pic{width:min(300px,78%);aspect-ratio:1.25;margin:10px auto 0;background:center/contain no-repeat;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.keyp{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.keyp .tile{width:3em;font-family:var(--font-head);font-size:1.25rem}
+.rom{font-family:var(--font-head);font-weight:600;font-size:2rem;letter-spacing:.06em;min-height:1.5em;border-bottom:3px solid var(--ink);display:inline-block;min-width:5em;text-align:center;margin-top:10px}
+.pts{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.pts label{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:12px;background:#fff;padding:.5em .7em}
+.pts input{width:1.3em;height:1.3em;margin-top:.2em;accent-color:var(--ok);flex:none}
+.hints{margin:8px 0 0;padding-left:1.2em}
+.hints li{margin:4px 0}
+/* Rückmeldung */
+.fb{margin-top:16px;border-radius:12px;padding:12px 14px;border:2px solid var(--ok);background:var(--ok-bg)}
+.fb.mid{border-color:var(--ochre-2);background:#fff3cf}
+.fb.bad{border-color:var(--no);background:var(--no-bg)}
+.fb h3{font-size:1.2rem}
+.fb p{margin:.35em 0 0}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--ink-soft);text-decoration:underline}
+details .src{background:#fff;border-radius:10px;padding:8px 12px;margin-top:6px;font-size:1rem}
+details .src p{margin:.3em 0}
+/* Ergebnis und Lernziele */
+.stars{font-size:2.4rem;letter-spacing:.1em;margin:6px 0}
+.zl{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.zl li{display:grid;grid-template-columns:1.9em 1fr;gap:6px;align-items:start;border-bottom:1px dashed var(--line);padding-bottom:7px}
+.zl .m{font-size:1.25rem;line-height:1.2}
+.zl small{display:block;color:var(--ink-soft)}
+.zh{font-family:var(--font-head);font-weight:600;margin-top:16px;display:flex;align-items:center;gap:8px}
+@media (max-width:560px){ body{font-size:1.02rem} .card{padding:16px 14px 18px} .two{grid-template-columns:1fr} .q{font-size:1.18rem} .top h1{font-size:1.4rem} }
+@media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>window.UEBEN = { ep:{}, texte:{}, add(e){ this.ep[e.id] = e; } };</script>
+<script src="ueben/texte.js"></script>
+<script src="ueben/alt.js"></script>
+<script src="ueben/jung.js"></script>
+<script src="ueben/bronze.js"></script>
+<script src="ueben/eisen.js"></script>
+<script src="ueben/roemer.js"></script>
+<script src="ueben/mittel.js"></script>
+<script>
+'use strict';
+/* ===================== ÜBUNGSRAUM =====================
+   Die Inhalte stehen in ueben/<epoche>.js (Lernziele, Begriffe, Aussagen, Fragen, Abläufe …) und ueben/texte.js (Texte und Quizfragen der Welten).
+   Diese Seite stellt daraus jedes Mal eine neue Runde zusammen: andere Aufgaben, andere Reihenfolge, andere Antwortmöglichkeiten. */
+const EPO = [
+  { id:'alt', name:'Altsteinzeit', zeit:'bis ca. 10 000 v. Chr.', ic:'🦣', col:'#a0623a' },
+  { id:'jung', name:'Jungsteinzeit', zeit:'ca. 5500–2200 v. Chr.', ic:'🌾', col:'#5d8a3a' },
+  { id:'bronze', name:'Bronzezeit', zeit:'ca. 2200–800 v. Chr.', ic:'🗡️', col:'#b07a1a' },
+  { id:'eisen', name:'Eisenzeit', zeit:'ca. 800–15 v. Chr.', ic:'⚒️', col:'#5f7285' },
+  { id:'roemer', name:'Römerzeit', zeit:'ca. 753 v. Chr.–476 n. Chr.', ic:'🏛️', col:'#a8323a' },
+  { id:'mittel', name:'Mittelalter', zeit:'ca. 500–1500 n. Chr.', ic:'🏰', col:'#5a4a8a' }
+].filter(e => UEBEN.ep[e.id]);
+const EP = Object.fromEntries(EPO.map(e => [e.id, e]));
+const GZ = { g1:'Ich kann die Epochen und ihre Jahreszahlen einem Zeitfries zuordnen.', g2:'Ich erkenne die Epochen anhand von Bildern.', g3:'Ich vergleiche Bauten, Berufe und Kleidung der Epochen und kann Unterschiede feststellen.' };
+const app = document.querySelector('#app');
+const rnd = () => Math.random();
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd()*(i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const sample = (a, n) => shuffle(a).slice(0, n);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const plain = s => String(s).replace(/<[^>]+>/g, '');
+/* ---------- Gedächtnis: was schon geübt wurde (bleibt auf diesem Gerät) ---------- */
+const KEY = 'zeitreise-ueben-1';
+const HIST = (() => { try { const h = JSON.parse(localStorage.getItem(KEY)); if (h && h.it && h.z) return h; } catch(e){} return { it:{}, z:{}, n:0 }; })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(HIST)); } catch(e){} };
+const S = { sel:new Set(), len:12, tasks:[], i:0, res:[], fix:false };
+/* Auswahl aus dem Link (?epochen=alt,jung&fest=1): so gibt die Lehrperson die Epochen vor */
+{ const q = new URLSearchParams(location.search), e = (q.get('epochen') || '').split(',').filter(x => EP[x]); let last = []; try { last = JSON.parse(localStorage.getItem(KEY + '-wahl')) || []; } catch(e2){}
+  (e.length ? e : last.filter(x => EP[x])).forEach(x => S.sel.add(x)); if (!S.sel.size && EPO.length) S.sel.add(EPO[0].id); S.fix = e.length > 0 && q.get('fest') === '1'; }
+
+/* ===================== AUFGABEN-VORRAT ===================== */
+function ziele(id){ return UEBEN.ep[id].ziele; }
+function zielText(z){ if (!z) return ''; if (GZ[z]) return GZ[z]; for (const e of EPO){ const g = ziele(e.id).find(x => x[0] === z); if (g) return g[1]; } return ''; }
+function others(list, i, n, f){ return sample(list.filter((_, k) => k !== i), n).map(f); }
+function roman(n){ let s = ''; for (const [v, r] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]) while (n >= v){ s += r; n -= v; } return s; }
+function pool(sel){
+  const P = [], ids = EPO.filter(e => sel.has(e.id)).map(e => e.id);
+  for (const id of ids){ const E = UEBEN.ep[id], T = UEBEN.texte[id] || {}, B = E.begriffe || [];
+    const add = (typ, key, ziel, mk, w, st) => P.push({ id:id + ':' + typ + ':' + key, typ, ep:id, ziel:ziel || null, st, w:w || 1, mk });
+    (E.fragen || []).forEach((f, i) => add('wahl', 'f' + i, f[3], () => ({ q:f[0], opts:f[1], why:f[2] }), 1, f[4]));
+    (T.quiz || []).forEach((q, i) => add('wahl', 'q' + i, (E.quiz || {})[i], () => ({ q:q[0], opts:q[1], why:q[2] }), 0.7));
+    B.forEach((b, i) => add('wahl', 'b' + i, b[2], () => rnd() < 0.5 || B.length < 4
+      ? { q:'Was bedeutet «' + b[0] + '»?', opts:[cap(b[1]), ...others(B, i, 3, x => cap(x[1]))], why:'<b>' + b[0] + '</b>: ' + b[1] + '.' }
+      : { q:'Welcher Begriff ist gemeint?', sub:cap(b[1]) + '.', opts:[b[0], ...others(B, i, 3, x => x[0])], why:'<b>' + b[0] + '</b>: ' + b[1] + '.' }, 0.8, b[3]));
+    add('wahl', 'zeit', 'g1', () => ({ q:'Wann war die ' + EP[id].name + '?', opts:[EP[id].zeit, ...sample(EPO.filter(e => e.id !== id), 3).map(e => e.zeit)], why:EP[id].name + ': ' + EP[id].zeit + '.' }), 0.6);
+    const A = E.aussagen || []; for (let k = 0; k < Math.ceil(A.length/4); k++) add('wf', k, null, () => ({ items:sample(A, Math.min(4, A.length)) }), 1.1);
+    const L = E.luecken || []; for (let k = 0; k < Math.ceil(L.length/2); k++) add('luecke', k, null, () => { const pick = sample(L, Math.min(L.length, 2 + (rnd() < 0.4 ? 1 : 0))), words = l => (l[0].match(/\[[^\]]+\]/g) || []).map(w => w.slice(1, -1));
+      const used = pick.flatMap(words), extra = sample(L.filter(l => !pick.includes(l)).flatMap(words).filter(w => !used.includes(w)), 2); return { items:pick, extra }; }, 1.1);
+    for (let k = 0; k < Math.max(1, Math.floor(B.length/4)); k++) add('paare', k, null, () => { const p = sample(B, Math.min(B.length, 4 + (rnd() < 0.5 ? 1 : 0))); return { q:'Was gehört zusammen?', pairs:p.map(b => [b[0], cap(b[1]), b[2]]) }; }, 1);
+    (E.reihen || []).forEach((r, i) => add('reihe', i, r[2], () => ({ q:r[0], steps:r[1] }), 1.2, r[3]));
+    (E.sortieren || []).forEach((r, i) => add('sort', i, r[2], () => ({ q:r[0], groups:r[1] }), 1.2));
+    (E.karten || []).forEach((r, i) => add('karte', i, r[2], () => ({ q:r[0], pts:r[1] }), 1.1, r[3]));
+    (E.raetsel || []).forEach((r, i) => add('raetsel', i, r[3], () => ({ hints:r[0], ans:r[1], wrong:r[2] }), 1));
+    const W = B.filter(b => /^[A-Za-zÄÖÜäöü]{4,13}$/.test(b[0])); for (let k = 0; k < Math.min(2, W.length); k++) add('salat', k, null, () => { const b = W[Math.floor(rnd()*W.length)]; return { word:b[0], hint:cap(b[1]) + '.', ziel:b[2] }; }, 0.9);
+    const Bi = E.bilder || []; for (let k = 0; k < Math.min(3, Math.floor(Bi.length/2)); k++) add('bild', k, 'g2', () => { const i = Math.floor(rnd()*Bi.length), b = Bi[i], lab = [...new Set(Bi.filter(x => x[1] !== b[1]).map(x => x[1]))]; return { q:'Was zeigt das Bild?', pic:b[0], opts:[b[1], ...sample(lab, 3)], why:'Das Bild zeigt: <b>' + b[1] + '</b> (' + EP[id].name + ').' }; }, 0.9);
+    if (E.zahlen) for (let k = 0; k < 3; k++) add('rom', k, E.zahlen, () => { const n = [3, 4, 7, 9, 12, 14, 19, 24, 38, 40, 55, 66, 90, 150, 400, 1100][Math.floor(rnd()*16)] + Math.floor(rnd()*3), big = rnd() < 0.3 ? [1291, 1848, 2024, 753, 476][Math.floor(rnd()*5)] : n; return rnd() < 0.5 ? { n:big, dir:'lesen' } : { n, dir:'schreiben' }; }, 1.2);
+  }
+  /* Aufgaben über mehrere Epochen: Zeitstrahl, Bilder und Merkmale zuordnen, vergleichen */
+  if (ids.length >= 2){ const X = (typ, key, ziel, mk, w) => P.push({ id:'x:' + typ + ':' + key, typ, ep:null, ziel, w:w || 1, mk }), E = id => UEBEN.ep[id];
+    if (ids.length >= 3) X('reihe', 'zeit', 'g1', () => ({ q:'Bringe die Epochen in die richtige Reihenfolge: von der ältesten zur jüngsten.', steps:ids.map(i => EP[i].name), hintText:'Tipp: Stell dir den Zeitfries vor.' }), 1.3);
+    X('paare', 'daten', 'g1', () => { const p = sample(ids, Math.min(5, ids.length)); return { q:'Welche Jahreszahlen gehören zu welcher Epoche?', pairs:p.map(i => [EP[i].name, EP[i].zeit, 'g1']) }; }, 1.2);
+    for (let k = 0; k < 3; k++) X('wahl', 'merkmal' + k, 'g3', () => { const i = ids[Math.floor(rnd()*ids.length)], m = E(i).merkmale || [], t = m[Math.floor(rnd()*m.length)]; return { q:'In welche Zeit gehört das?', sub:'«' + t + '»', opts:[EP[i].name, ...sample(ids.filter(x => x !== i), 3).map(x => EP[x].name)], why:'«' + t + '» gehört in die <b>' + EP[i].name + '</b>.' }; }, 1);
+    for (let k = 0; k < 2; k++) X('bild', 'epoche' + k, 'g2', () => { const c = ids.filter(i => (E(i).bilder || []).length), i = c[Math.floor(rnd()*c.length)], b = sample(E(i).bilder, 1)[0]; return { q:'Aus welcher Zeit stammt dieses Bild?', pic:b[0], opts:[EP[i].name, ...sample(ids.filter(x => x !== i), 3).map(x => EP[x].name)], why:'Das Bild zeigt: <b>' + b[1] + '</b>. Das gehört in die ' + EP[i].name + '.' }; }, 1);
+    for (const [k, t] of [['bauten', 'Wie wohnten und bauten die Menschen?'], ['berufe', 'Welche Arbeiten und Berufe gab es?'], ['kleidung', 'Wie waren die Menschen gekleidet?']]){ const c = ids.filter(i => E(i).vergleich && E(i).vergleich[k]);
+      if (c.length >= 2) X('paare', 'vgl-' + k, 'g3', () => ({ q:t + ' Ordne zu.', pairs:sample(c, Math.min(4, c.length)).map(i => [EP[i].name, E(i).vergleich[k], 'g3']) }), 1.2); }
+    X('sort', 'merkmale', 'g3', () => { const c = sample(ids, Math.min(3, ids.length)), g = {}; for (const i of c) g[EP[i].name] = sample(E(i).merkmale || [], 3); return { q:'Sortiere: Was gehört in welche Zeit?', groups:g }; }, 1.2);
+  }
+  return P;
+}
+/* Eine Runde zusammenstellen: Neues und Verpatztes zuerst, Abwechslung bei den Übungsarten, alle gewählten Epochen kommen vor */
+function buildRound(sel, len){
+  const P = pool(sel), out = [], cT = {}, cE = {}, cZ = {}; let last = '';
+  for (const t of P){ const h = HIST.it[t.id]; t.p = t.w*(!h ? 1.7 : h.s < 1 ? 2.3 : HIST.n - h.r <= 1 ? 0.22 : 0.75); }
+  while (out.length < len && P.length){ let sum = 0; const w = P.map(t => { let x = t.p; if (t.typ === last) x *= 0.12; x *= [1, 0.55, 0.22, 0.08][Math.min(3, cT[t.typ] || 0)]; x /= 1 + (cE[t.ep] || 0)*0.6; if (t.ziel && !cZ[t.ziel]) x *= 1.5; sum += x; return x; });
+    let r = rnd()*sum, k = 0; while (k < w.length - 1 && (r -= w[k]) > 0) k++;
+    const t = P.splice(k, 1)[0]; out.push(t); last = t.typ; cT[t.typ] = (cT[t.typ] || 0) + 1; cE[t.ep] = (cE[t.ep] || 0) + 1; if (t.ziel) cZ[t.ziel] = 1; }
+  return out;
+}
+
+/* ===================== ÜBUNGSARTEN ===================== */
+/* Jede Art baut ihre Aufgabe in «host» und liefert { ready(), check() } zurück. check() gibt die erreichte Punktzahl 0…1 zurück
+   (oder { score, parts:[[Lernziel, Punktzahl], …] }). Arten mit sofortiger Auswertung rufen stattdessen finish(score) auf. */
+const KIND = { wahl:'Auswahlfrage', wf:'Stimmt das?', luecke:'Lückentext', paare:'Zuordnen', reihe:'Reihenfolge', sort:'Sortieren', salat:'Buchstabensalat', karte:'Erklär-Karte', raetsel:'Rätsel', bild:'Bild', rom:'Römische Zahlen' };
+const CLIP_KEY = [90, 101, 105, 116, 114, 101, 105, 115, 101, 45, 76, 101, 114, 110, 119, 101, 108, 116], CLIP_URL = {};
+function clipURL(name){ if (!CLIP_URL[name]) CLIP_URL[name] = new Promise((res, rej) => { const x = new XMLHttpRequest(); x.open('GET', 'bilder/c/' + name + '.dat'); x.responseType = 'arraybuffer';
+    x.onload = () => { const b = new Uint8Array(x.response || 0); if ((x.status && x.status !== 200) || !b.length){ rej(); return; } for (let i = 0; i < b.length; i++) b[i] ^= CLIP_KEY[i % CLIP_KEY.length]; res(URL.createObjectURL(new Blob([b], { type:'image/webp' }))); };
+    x.onerror = rej; x.send(); }); return CLIP_URL[name]; }
+function choice(d, host, finish){   // Antwort antippen, sofortige Auswertung
+  const opts = shuffle(d.opts.map((o, i) => ({ o, ok:i === 0 }))), box = el('div', 'opts'); host.append(box);
+  for (const x of opts){ const b = el('button', 'opt', x.o); b.type = 'button'; x.b = b; box.append(b);
+    b.onclick = () => { for (const y of opts){ y.b.disabled = true; if (y.ok) y.b.classList.add('ok'); } if (!x.ok) b.classList.add('no'); finish(x.ok ? (d.value || 1) : 0); }; }
+  return opts;
+}
+const RENDER = {
+  wahl(d, host, finish){ host.append(el('div', 'q', d.q)); if (d.sub) host.append(el('p', 'hint', d.sub)); choice(d, host, finish); return {}; },
+  bild(d, host, finish){ host.append(el('div', 'q', d.q)); const p = el('div', 'pic'); p.setAttribute('role', 'img'); p.setAttribute('aria-label', 'Bild zur Aufgabe'); host.append(p);
+    for (const ev of ['contextmenu', 'dragstart']) p.addEventListener(ev, e => e.preventDefault());
+    clipURL(d.pic).then(u => { p.style.backgroundImage = 'url("' + u + '")'; }, () => { p.textContent = '(Bild konnte nicht geladen werden)'; }); choice(d, host, finish); return {}; },
+  raetsel(d, host, finish){ host.append(el('div', 'q', 'Wer oder was ist gemeint?')); const ul = el('ol', 'hints'); host.append(ul); let n = 0;
+    const more = el('button', 'link', 'Noch ein Hinweis'); more.type = 'button'; const show = () => { ul.append(el('li', '', d.hints[n++])); d.value = [1, 0.8, 0.6][n - 1]; if (n >= d.hints.length) more.remove(); }; show(); more.onclick = show; host.append(more);
+    host.append(el('p', 'hint', 'Je weniger Hinweise du brauchst, desto besser!')); const o = choice({ opts:[d.ans, ...d.wrong], get value(){ return d.value; } }, host, s => { more.remove(); finish(s); }); return {}; },
+  wf(d, host, finish, upd){ host.append(el('div', 'q', 'Stimmt das oder stimmt das nicht?')); const st = d.items.map(a => { const box = el('div', 'wf'), row = el('div', 'yn'); box.append(el('div', '', a[0]), row); const o = { a, v:null, box };
+      for (const [v, t] of [[true, '👍 Stimmt'], [false, '👎 Stimmt nicht']]){ const b = el('button', '', t); b.type = 'button'; row.append(b); b.onclick = () => { o.v = v; [...row.children].forEach(c => c.classList.toggle('sel', c === b)); upd(); }; }
+      host.append(box); return o; });
+    return { ready:() => st.every(o => o.v !== null), check(){ const parts = []; for (const o of st){ const ok = o.v === o.a[1]; o.box.classList.add(ok ? 'ok' : 'no'); o.box.querySelectorAll('button').forEach(b => b.disabled = true);
+        if (!ok || !o.a[1]) o.box.append(el('span', 'fix', (o.a[1] ? 'Das stimmt. ' : 'Das stimmt nicht. ') + (o.a[2] || ''))); parts.push([o.a[3], ok ? 1 : 0]); } return { score:parts.filter(p => p[1]).length/parts.length, parts }; } }; },
+  luecke(d, host, finish, upd){ host.append(el('div', 'q', 'Setze die passenden Wörter ein.'), el('p', 'hint', 'Tippe ein Wort an. Es springt in die nächste freie Lücke. Tippe auf eine Lücke, um sie wieder zu leeren.'));
+    const gaps = [], text = el('div', 'gaptext'), bank = el('div', 'bank'); host.append(text, bank);
+    for (const it of d.items){ const p = el('p'); it[0].split(/(\[[^\]]+\])/).forEach(s => { if (s[0] === '['){ const g = el('button', 'gap', '&nbsp;'); g.type = 'button'; const o = { w:s.slice(1, -1), g, t:null, z:it[1] }; gaps.push(o); p.append(g);
+          g.onclick = () => { if (o.t){ o.t.classList.remove('used'); o.t = null; g.innerHTML = '&nbsp;'; g.classList.remove('full'); upd(); } }; } else p.append(document.createRange().createContextualFragment(s)); }); text.append(p); }
+    for (const w of shuffle([...gaps.map(g => g.w), ...d.extra])){ const t = el('button', 'tile', w); t.type = 'button'; bank.append(t); t.onclick = () => { const o = gaps.find(g => !g.t); if (!o) return; o.t = t; t.classList.add('used'); o.g.textContent = w; o.g.classList.add('full'); upd(); }; }
+    return { ready:() => gaps.every(g => g.t), check(){ const parts = []; for (const o of gaps){ const ok = o.t && o.t.textContent === o.w; o.g.disabled = true; o.g.classList.remove('full'); o.g.classList.add(ok ? 'ok' : 'no'); if (!ok) o.g.innerHTML = '<s>' + (o.t ? o.t.textContent : '') + '</s> ' + o.w; parts.push([o.z, ok ? 1 : 0]); }
+        bank.remove(); return { score:parts.filter(p => p[1]).length/parts.length, parts }; } }; },
+  paare(d, host, finish, upd){ host.append(el('div', 'q', d.q), el('p', 'hint', 'Tippe links etwas an und dann rechts das Passende. Ein Paar bekommt dieselbe Nummer.'));
+    const two = el('div', 'two'), L = el('div', 'col'), R = el('div', 'col'); two.append(L, R); host.append(two); let cur = null;
+    const left = d.pairs.map((p, i) => ({ i, p, to:null })), right = shuffle(d.pairs.map((p, i) => ({ i, p, from:null })));
+    const draw = () => { left.forEach((o, k) => { o.b.innerHTML = '<span class="num">' + (o.to ? k + 1 : '') + '</span>' + o.p[0]; o.b.classList.toggle('sel', cur === o); }); right.forEach(o => { o.b.innerHTML = '<span class="num">' + (o.from ? left.indexOf(o.from) + 1 : '') + '</span>' + o.p[1]; }); upd(); };
+    for (const o of left){ o.b = el('button', 'it'); o.b.type = 'button'; L.append(o.b); o.b.onclick = () => { if (o.to){ o.to.from = null; o.to = null; } cur = cur === o ? null : o; draw(); }; }
+    for (const o of right){ o.b = el('button', 'it'); o.b.type = 'button'; R.append(o.b); o.b.onclick = () => { if (o.from){ o.from.to = null; o.from = null; if (!cur){ draw(); return; } } if (!cur) return; cur.to = o; o.from = cur; cur = left.find(x => !x.to) || null; draw(); }; }
+    cur = left[0]; draw();
+    return { ready:() => left.every(o => o.to), check(){ const parts = []; for (const o of left){ const ok = o.to && o.to.p[1] === o.p[1]; for (const b of [o.b, o.to && o.to.b]) if (b){ b.disabled = true; b.classList.remove('sel'); b.classList.add(ok ? 'ok' : 'no'); }
+        if (!ok) o.b.append(el('span', 'fix', 'Richtig: ' + o.p[1])); parts.push([o.p[2], ok ? 1 : 0]); } right.forEach(o => o.b.disabled = true); return { score:parts.filter(p => p[1]).length/parts.length, parts }; } }; },
+  reihe(d, host, finish, upd){ host.append(el('div', 'q', d.q), el('p', 'hint', d.hintText || 'Tippe die Schritte der Reihe nach an: zuerst, was zuerst kommt. Nochmals antippen nimmt die Nummer wieder weg.'));
+    const box = el('div', 'opts'); host.append(box); const order = [], items = shuffle(d.steps.map((s, i) => ({ s, i })));
+    const draw = () => { for (const o of items){ const k = order.indexOf(o); o.b.innerHTML = '<span class="num">' + (k >= 0 ? k + 1 : '') + '</span>' + o.s; o.b.classList.toggle('sel', k >= 0); } upd(); };
+    for (const o of items){ o.b = el('button', 'it'); o.b.type = 'button'; box.append(o.b); o.b.onclick = () => { const k = order.indexOf(o); if (k >= 0) order.splice(k); else order.push(o); draw(); }; } draw();
+    return { ready:() => order.length === items.length, check(){ let ok = 0; order.forEach((o, k) => { const good = o.i === k || o.s === d.steps[k]; if (good) ok++; o.b.disabled = true; o.b.classList.remove('sel'); o.b.classList.add(good ? 'ok' : 'no'); });
+        if (ok < items.length){ const f = el('div', 'fix', '<b>Richtige Reihenfolge:</b><br>' + d.steps.map((s, k) => (k + 1) + '. ' + s).join('<br>')); host.append(f); } return ok/items.length; } }; },
+  sort(d, host, finish, upd){ host.append(el('div', 'q', d.q), el('p', 'hint', 'Tippe ein Kärtchen an und dann das Feld, in das es gehört.'));
+    const bank = el('div', 'bank'), bs = el('div', 'buckets'); host.append(bank, bs); let cur = null; const names = Object.keys(d.groups), items = shuffle(names.flatMap(n => d.groups[n].map(t => ({ t, n, in:null }))));
+    const buckets = names.map(n => { const b = el('div', 'bucket'); b.append(el('h3', '', n)); b.tabIndex = 0; b.setAttribute('role', 'button'); bs.append(b); const put = () => { if (!cur) return; cur.in = n; b.append(cur.b); cur.b.classList.remove('sel'); cur = null; mark(); upd(); }; b.onclick = e => { if (e.target === b || e.target.tagName === 'H3') put(); }; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') put(); }; return { n, b }; });
+    const mark = () => buckets.forEach(x => x.b.classList.toggle('target', !!cur));
+    for (const o of items){ o.b = el('button', 'tile', o.t); o.b.type = 'button'; bank.append(o.b); o.b.onclick = () => { if (o.in && cur !== o && !cur){ o.in = null; bank.append(o.b); upd(); return; } if (cur) cur.b.classList.remove('sel'); cur = cur === o ? null : o; if (cur) o.b.classList.add('sel'); mark(); }; }
+    return { ready:() => items.every(o => o.in), check(){ let ok = 0; for (const o of items){ const good = o.in === o.n || d.groups[o.in].includes(o.t); if (good) ok++; o.b.disabled = true; o.b.classList.add(good ? 'ok' : 'no'); if (!good) o.b.append(el('span', 'fix', 'gehört zu: ' + o.n)); } mark(); bank.remove(); return ok/items.length; } }; },
+  salat(d, host, finish, upd){ host.append(el('div', 'q', 'Welches Wort ist gesucht?'), el('p', '', d.hint), el('p', 'hint', 'Tippe die Buchstaben in der richtigen Reihenfolge an.'));
+    const W = d.word.toUpperCase(), slots = el('div', 'slots'), bank = el('div', 'bank letters'); host.append(slots, bank); const put = []; let tip = false;
+    let letters = shuffle(W.split('')); if (letters.join('') === W) letters.reverse();
+    const sl = W.split('').map((_, k) => { const s = el('button', 'slot'); s.type = 'button'; slots.append(s); s.onclick = () => { if (put[k] && !(tip && k === 0)){ for (const t of put.splice(k)) t.classList.remove('used'); draw(); } }; return s; });
+    const draw = () => { sl.forEach((s, k) => s.textContent = put[k] ? put[k].textContent : ''); upd(); };
+    const tiles = letters.map(c => { const t = el('button', 'tile', c); t.type = 'button'; bank.append(t); t.onclick = () => { if (put.length < W.length){ put.push(t); t.classList.add('used'); draw(); } }; return t; });
+    const help = el('button', 'link', 'Tipp: erster Buchstabe'); help.type = 'button'; host.append(help); help.onclick = () => { for (const t of put.splice(0)) t.classList.remove('used'); const t = tiles.find(x => x.textContent === W[0]); put.push(t); t.classList.add('used'); tip = true; help.remove(); draw(); };
+    return { ready:() => put.length === W.length, check(){ const ok = put.map(t => t.textContent).join('') === W; sl.forEach(s => { s.disabled = true; s.classList.add(ok ? 'ok' : 'no'); }); bank.remove(); help.remove(); if (!ok) host.append(el('div', 'fix', 'Gesucht war: <b>' + d.word + '</b>')); return { score:ok ? (tip ? 0.6 : 1) : 0, parts:[[d.ziel, ok ? 1 : 0]] }; } }; },
+  karte(d, host, finish, upd){ host.append(el('div', 'q', d.q), el('p', 'hint', 'Überlege dir die Antwort. Sag sie laut oder schreib sie auf. Dann vergleiche mit der Lösung.'));
+    const show = el('button', 'btn ghost', 'Lösung zeigen'); show.type = 'button'; host.append(show); let open = false; const boxes = [];
+    show.onclick = () => { open = true; show.remove(); host.append(el('p', '', '<b>Das gehört in eine gute Antwort.</b> Hake ab, was du gewusst hast:')); const ul = el('ul', 'pts'); for (const p of d.pts){ const li = el('li'), lb = el('label'), c = el('input'); c.type = 'checkbox'; boxes.push(c); lb.append(c, el('span', '', p)); li.append(lb); ul.append(li); } host.append(ul); upd(); };
+    return { ready:() => open, label:'Fertig', check(){ boxes.forEach(c => c.disabled = true); return boxes.filter(c => c.checked).length/boxes.length; }, self:true }; },
+  rom(d, host, finish, upd){ const R = roman(d.n);
+    if (d.dir === 'lesen'){ const near = new Set(); for (const x of shuffle([d.n + 1, d.n - 1, d.n + 10, d.n - 10, d.n + 5, d.n - 5, d.n + 100, d.n*2, d.n + 2, d.n + 4, d.n + 6, d.n + 50])) if (x > 0 && x !== d.n && near.size < 3) near.add(x);
+      host.append(el('div', 'q', 'Welche Zahl ist das?')); host.append(el('div', 'rom', R)); choice({ opts:[String(d.n), ...[...near].map(String)] }, host, finish); d.why = R + ' = ' + d.n; return {}; }
+    host.append(el('div', 'q', 'Schreibe die Zahl <b>' + d.n + '</b> mit römischen Zahlzeichen.'), el('p', 'hint', 'I = 1, V = 5, X = 10, L = 50, C = 100, D = 500, M = 1000')); const out = el('div', 'rom'), keys = el('div', 'keyp'); host.append(out, keys); let s = '';
+    for (const k of ['I', 'V', 'X', 'L', 'C', 'D', 'M', '⌫']){ const b = el('button', 'tile', k); b.type = 'button'; keys.append(b); b.onclick = () => { s = k === '⌫' ? s.slice(0, -1) : (s + k).slice(0, 12); out.textContent = s; upd(); }; }
+    d.why = d.n + ' = ' + R; return { ready:() => s.length > 0, check(){ const ok = s === R; keys.remove(); out.classList.add(ok ? 'ok' : 'no'); if (!ok) host.append(el('div', 'fix', 'Richtig ist: <b>' + R + '</b>')); return ok ? 1 : 0; } }; }
+};
+
+/* ===================== ABLAUF ===================== */
+function header(extra){ const t = el('div', 'top'); t.append(el('h1', '', '📜 Übungsraum')); if (extra) t.append(extra); const b = el('a', 'link', '← Zur Zeitreise'); b.href = 'index.html'; t.append(b); return t; }
+function start(){
+  app.innerHTML = ''; const c = el('section', 'card'); app.append(header(), c);
+  c.append(el('h2', '', 'Womit möchtest du üben?'), el('p', 'muted', S.fix ? 'Deine Lehrperson hat diese Epochen für dich ausgewählt.' : 'Wähle eine oder mehrere Epochen aus. Jede Runde ist anders: Du kannst so oft üben, wie du willst.'));
+  const g = el('div', 'eps'); c.append(g); const go = el('button', 'btn', 'Los geht’s! ▶'); go.type = 'button';
+  const upd = () => { go.disabled = !S.sel.size; try { localStorage.setItem(KEY + '-wahl', JSON.stringify([...S.sel])); } catch(e){} };
+  for (const e of EPO){ if (S.fix && !S.sel.has(e.id)) continue; const b = el('button', 'ep', '<span class="ic">' + e.ic + '</span><span><b>' + e.name + '</b><small>' + e.zeit + '</small></span><span class="box"></span>'); b.type = 'button'; b.setAttribute('aria-pressed', S.sel.has(e.id)); g.append(b);
+    b.onclick = () => { if (S.fix) return; S.sel.has(e.id) ? S.sel.delete(e.id) : S.sel.add(e.id); b.setAttribute('aria-pressed', S.sel.has(e.id)); upd(); }; }
+  if (!S.fix && EPO.length > 1){ const all = el('button', 'link', 'Alle auswählen'); all.type = 'button'; all.onclick = () => { EPO.forEach(e => S.sel.add(e.id)); start(); }; c.append(all); }
+  const r = el('div', 'row'); r.append(el('span', '', 'Länge der Runde:')); const seg = el('div', 'seg'); r.append(seg); c.append(r);
+  for (const [n, t] of [[8, 'Kurz'], [12, 'Mittel'], [18, 'Lang']]){ const b = el('button', '', t + ' (' + n + ')'); b.type = 'button'; b.setAttribute('aria-pressed', S.len === n); seg.append(b); b.onclick = () => { S.len = n; [...seg.children].forEach(x => x.setAttribute('aria-pressed', x === b)); }; }
+  const r2 = el('div', 'row'); const lz = el('button', 'btn ghost', '🎯 Meine Lernziele'); lz.type = 'button'; lz.onclick = goals; r2.append(go, lz); c.append(r2);
+  go.onclick = () => { S.tasks = buildRound(S.sel, S.len); S.i = 0; S.res = []; HIST.n++; task(); }; upd();
+  if (!S.fix){ const d = el('details'); d.append(el('summary', '', 'Für Lehrpersonen: Auswahl als Link weitergeben')); const inp = el('p', 'src'); d.append(inp); c.append(d);
+    d.ontoggle = () => { const u = location.origin + location.pathname + '?epochen=' + [...S.sel].join(',') + '&fest=1'; inp.innerHTML = 'Mit diesem Link sehen die Kinder nur die jetzt gewählten Epochen:<br><b style="word-break:break-all">' + u + '</b>'; }; }
+}
+function task(){
+  const t = S.tasks[S.i], d = t.mk(); app.innerHTML = ''; const bar = el('div', 'bar', '<i style="width:' + (S.i/S.tasks.length*100) + '%"></i>'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Aufgabe ' + (S.i + 1) + ' von ' + S.tasks.length);
+  const top = el('div', 'top'); const quit = el('button', 'link', 'Beenden'); quit.type = 'button'; quit.onclick = () => { if (!S.res.length || confirm('Runde wirklich beenden?')) (S.res.length ? result() : start()); }; top.append(bar, el('span', 'muted', (S.i + 1) + ' / ' + S.tasks.length), quit); app.append(top);
+  const c = el('section', 'card'); app.append(c); const e = t.ep ? EP[t.ep] : null; const chip = el('span', 'chip', e ? e.ic + ' ' + e.name : '🧭 Epochen im Vergleich'); if (e) chip.style.background = e.col; const hd = el('div'); hd.append(chip, el('span', 'kind', KIND[t.typ])); c.append(hd);
+  const host = el('div'); c.append(host); const foot = el('div', 'row'); c.append(foot); let done = false;
+  const finish = r => { if (done) return; done = true; const score = typeof r === 'number' ? r : r.score, parts = typeof r === 'number' ? null : r.parts; check.remove(); record(t, score, parts);
+    const fb = el('div', 'fb' + (score >= 0.99 ? '' : score >= 0.5 ? ' mid' : ' bad')); const self = ctrl && ctrl.self;
+    fb.append(el('h3', '', score >= 0.99 ? sample(['Richtig! 🎉', 'Genau! 👏', 'Super! ⭐', 'Stark! 💪'], 1)[0] : self ? (score >= 0.5 ? 'Schon viel gewusst! 👍' : 'Das üben wir nochmals. 🙂') : score >= 0.5 ? 'Fast! Schau dir die Lösung an.' : 'Noch nicht ganz. Schau dir die Lösung an.'));
+    const why = d.why || ''; if (why) fb.append(el('p', '', why)); const zt = zielText(t.ziel); if (zt && score < 0.99) fb.append(el('p', 'muted', '🎯 Lernziel: ' + zt));
+    const st = t.st && UEBEN.texte[t.ep] && UEBEN.texte[t.ep].stationen[t.st]; if (st && score < 0.99){ const de = el('details'); de.append(el('summary', '', 'Nachlesen: ' + st.t), el('div', 'src', st.x.map(p => '<p>' + p + '</p>').join(''))); fb.append(de); }
+    c.insertBefore(fb, foot); const nx = el('button', 'btn', S.i + 1 < S.tasks.length ? 'Weiter ▶' : 'Zum Ergebnis ▶'); nx.type = 'button'; foot.append(nx); nx.onclick = () => { S.i++; S.i < S.tasks.length ? task() : result(); }; nx.focus({ preventScroll:true }); fb.scrollIntoView({ block:'nearest', behavior:'smooth' }); };
+  const check = el('button', 'btn', 'Prüfen'); check.type = 'button'; let ctrl = null; const upd = () => { if (ctrl) check.disabled = !(ctrl.ready ? ctrl.ready() : true); };
+  ctrl = RENDER[t.typ](d, host, finish, upd); if (ctrl.check){ if (ctrl.label) check.textContent = ctrl.label; foot.append(check); check.onclick = () => finish(ctrl.check()); upd(); }
+  scrollTo(0, 0);
+}
+function record(t, score, parts){
+  S.res.push({ t, score }); HIST.it[t.id] = { s:score, r:HIST.n, n:((HIST.it[t.id] || {}).n || 0) + 1 };
+  const z = (id, v) => { if (!id) return; const o = HIST.z[id] || (HIST.z[id] = { n:0, ok:0, l:[] }); o.n++; o.ok += v; o.l = (o.l || []).concat(v).slice(-6); };
+  if (parts && parts.some(p => p[0])) for (const [id, v] of parts) z(id, v); else z(t.ziel, score); save();
+}
+function mood(o){ if (!o || !o.n) return ['⚪', 'noch nicht geübt']; const l = o.l && o.l.length ? o.l : [o.ok/o.n], a = l.reduce((x, y) => x + y, 0)/l.length; return a >= 0.85 && l.length >= 2 ? ['🟢', 'das kannst du'] : a >= 0.5 ? ['🟡', 'fast sicher'] : ['🔴', 'nochmals üben']; }
+function goalList(ids, withCross){ const box = el('div'); const sec = (title, col, list) => { const h = el('div', 'zh', title); if (col) h.style.color = col; const ul = el('ul', 'zl'); for (const [id, text] of list){ const m = mood(HIST.z[id]); ul.append(el('li', '', '<span class="m">' + m[0] + '</span><span>' + text + '<small>' + m[1] + (HIST.z[id] ? ' · ' + HIST.z[id].n + '-mal geübt' : '') + '</small></span>')); } box.append(h, ul); };
+  if (withCross) sec('🧭 Alle Epochen', null, Object.entries(GZ)); for (const id of ids) sec(EP[id].ic + ' ' + EP[id].name, EP[id].col, ziele(id)); return box; }
+function goals(){ app.innerHTML = ''; const c = el('section', 'card'); app.append(header(), c); c.append(el('h2', '', '🎯 Meine Lernziele'), el('p', 'muted', 'So gut kannst du die Lernziele schon. Die Punkte ändern sich, wenn du übst.'), goalList(EPO.filter(e => S.sel.has(e.id)).map(e => e.id), true));
+  const r = el('div', 'row'), b = el('button', 'btn', 'Zurück'); b.type = 'button'; b.onclick = start; r.append(b); c.append(r); scrollTo(0, 0); }
+function result(){
+  app.innerHTML = ''; const c = el('section', 'card'); app.append(header(), c); const sum = S.res.reduce((a, r) => a + r.score, 0), n = S.res.length, q = n ? sum/n : 0, stars = q >= 0.9 ? 3 : q >= 0.7 ? 2 : q >= 0.4 ? 1 : 0;
+  c.append(el('h2', '', q >= 0.9 ? 'Hervorragend!' : q >= 0.7 ? 'Gut gemacht!' : q >= 0.4 ? 'Du bist auf dem Weg!' : 'Übung macht den Meister!'), el('div', 'stars', '⭐'.repeat(stars) + '☆'.repeat(3 - stars)), el('p', '', 'Du hast <b>' + (Math.round(sum*10)/10).toLocaleString('de-CH') + ' von ' + n + '</b> Punkten erreicht.'));
+  const wrong = S.res.filter(r => r.score < 0.99).map(r => r.t), r = el('div', 'row');
+  if (wrong.length){ const b = el('button', 'btn', '🔁 Fehler nochmals üben (' + wrong.length + ')'); b.type = 'button'; b.onclick = () => { S.tasks = shuffle(wrong); S.i = 0; S.res = []; HIST.n++; task(); }; r.append(b); }
+  const again = el('button', 'btn' + (wrong.length ? ' ghost' : ''), 'Neue Runde'); again.type = 'button'; again.onclick = () => { S.tasks = buildRound(S.sel, S.len); S.i = 0; S.res = []; HIST.n++; task(); }; const other = el('button', 'btn ghost', S.fix ? 'Zum Anfang' : 'Andere Epochen'); other.type = 'button'; other.onclick = start; r.append(again, other); c.append(r);
+  const zs = new Set(); for (const x of S.res) if (x.t.ziel) zs.add(x.t.ziel); c.append(el('div', 'zh', '🎯 Deine Lernziele')); c.append(goalList(EPO.filter(e => S.sel.has(e.id)).map(e => e.id), S.sel.size >= 2)); scrollTo(0, 0);
+}
+start();
+</script>
+</body>
+</html>

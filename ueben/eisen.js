@@ -1,0 +1,113 @@
+/* Übungsinhalte Eisenzeit. Aufbau der Einträge: siehe ueben/alt.js */
+UEBEN.add({ id:'eisen',
+  ziele:[
+    ['e1', 'Ich kann Bronze und Eisen vergleichen und Vor- und Nachteile nennen.'],
+    ['e2', 'Ich kenne die wichtigsten Personen der Eisenzeit und kann erklären, weshalb sie wichtig waren.'],
+    ['e3', 'Ich kann erklären, wie das Rad weiterentwickelt wurde.'],
+    ['e4', 'Ich kann erklären, wie die Arbeitsteilung entstand und was sie bedeutet.'],
+    ['e5', 'Ich kann erklären, wer die Kelten waren und was heute noch von ihnen übrig ist.']
+  ],
+  begriffe:[
+    ['Eisenerz', 'Gestein, aus dem man Eisen gewinnt; es kommt fast überall vor', 'e1', 'erz'],
+    ['Rennofen', 'hoher Schmelzofen aus Lehm, aus dem die flüssige Schlacke herausrinnt', 'e1', 'rennofen'],
+    ['Schmied', 'Handwerker, der glühendes Eisen mit dem Hammer in Form schlägt', 'e2', 'schmied'],
+    ['Amboss', 'schwerer Block, auf dem der Schmied das Eisen hämmert', 'e2', 'schmied'],
+    ['Fibel', 'eine Art Sicherheitsnadel aus Bronze, die den Mantel zusammenhält', 'e1', 'schmuck'],
+    ['Torques', 'dicker Halsring aus Gold, den reiche Kelten trugen', 'e2', 'schmuck'],
+    ['Fürst', 'reicher und mächtiger Anführer eines keltischen Stammes', 'e2', 'fuerst'],
+    ['Druide', 'keltischer Priester und Gelehrter', 'e2', 'druide'],
+    ['Barde', 'Sänger, der mit seiner Leier alte Geschichten erzählt', 'e5', 'sprachen'],
+    ['Arbeitsteilung', 'jeder macht vor allem die Arbeit, in der er besonders gut ist', 'e4', 'berufe'],
+    ['Spezialist', 'jemand, der einen einzelnen Beruf besonders gut beherrscht', 'e4', 'berufe'],
+    ['Selbstversorger', 'Menschen, die das meiste, was sie brauchen, selbst herstellen', 'e4', 'bauernhof'],
+    ['Speichenrad', 'leichtes Rad mit Speichen statt einer vollen Holzscheibe', 'e3', 'rad'],
+    ['Wagner', 'Handwerker, der Räder und Wagen baut', 'e3', 'rad'],
+    ['Oppidum', 'befestigte Keltenstadt, oft auf einem Hügel', 'e5', 'stadt'],
+    ['Gallier', 'so nannten die Römer die Kelten', 'e5', 'kelten']
+  ],
+  aussagen:[
+    ['Eisenerz kommt viel häufiger vor als Kupfer oder Zinn.', true, '', 'e1'],
+    ['Eisen ist stabiler als Bronze und wird nicht so schnell stumpf.', true, '', 'e1'],
+    ['Ein Schwert aus Bronze konnte ein Schwert aus Eisen leicht zerschlagen.', false, 'Es war umgekehrt: Das Eisenschwert zerschlug das Bronzeschwert.', 'e1'],
+    ['In der Eisenzeit brauchte niemand mehr Bronze.', false, 'Aus Bronze machte man weiterhin Schmuck, weil man sie fein giessen und bearbeiten kann.', 'e1'],
+    ['Für Bronze musste man Kupfer und Zinn oft über weite Strecken herbeischaffen.', true, '', 'e1'],
+    ['Eisen wird wie Bronze flüssig in eine Form gegossen.', false, 'Das Eisen wird im Feuer erhitzt und mit dem Hammer in Form geschlagen.', 'e1'],
+    ['Der Schmied erhitzt das Eisen, bis es rot glüht, und hämmert es dann auf dem Amboss.', true, '', 'e2'],
+    ['Jeder keltische Stamm hatte einen Fürsten.', true, '', 'e2'],
+    ['Es gab ein grosses keltisches Reich mit einem Kaiser.', false, 'Ein keltisches Reich gab es nie. Die Kelten lebten in vielen einzelnen Stämmen.', 'e2'],
+    ['Druiden waren Priester und Gelehrte. Sie halfen auch bei Krankheiten und schlichteten Streit.', true, '', 'e2'],
+    ['Die Druiden schrieben ihr Wissen in dicke Bücher.', false, 'Die Kelten hatten keine Schrift. Die Druiden lernten alles auswendig.', 'e2'],
+    ['Händler und Handwerker wurden immer wichtiger und zogen in die Städte.', true, '', 'e2'],
+    ['Die Räder der Kelten hatten Speichen und waren darum leichter.', true, '', 'e3'],
+    ['Die keltischen Räder waren dicke, schwere Holzscheiben.', false, 'So waren die Räder der Jungsteinzeit. Die Kelten bauten leichte Speichenräder.', 'e3'],
+    ['Ein Ring aus Eisen machte das Rad widerstandsfähiger.', true, '', 'e3'],
+    ['Der Eisenring wird heiss aufgezogen und sitzt nach dem Abkühlen ganz fest.', true, '', 'e3'],
+    ['In der Eisenzeit gab es immer mehr einzelne Berufe.', true, '', 'e4'],
+    ['Arbeitsteilung heisst: Alle machen alles.', false, 'Arbeitsteilung heisst: Nicht mehr alle machen alles. Jeder macht, was er besonders gut kann.', 'e4'],
+    ['Der Töpfer tauschte seine Gefässe auf dem Markt gegen Dinge, die er nicht selbst herstellte.', true, '', 'e4'],
+    ['Die meisten Menschen waren trotzdem noch Bauern und Selbstversorger.', true, '', 'e4'],
+    ['Mit der Töpferscheibe wurden die Gefässe rund und dünn, und der Töpfer war viel schneller.', true, '', 'e4'],
+    ['Die Römer nannten die Kelten «Gallier».', true, '', 'e5'],
+    ['Keltische Sprachen werden heute nirgends mehr gesprochen.', false, 'Walisisch, Schottisch-Gälisch und Bretonisch werden heute noch gesprochen.', 'e5'],
+    ['Viele Namen von Flüssen und Orten stammen von den Kelten, zum Beispiel der Rhein.', true, '', 'e5'],
+    ['Die Kelten glaubten an mehrere Götter und brachten ihnen Opfergaben.', true, '', 'e5'],
+    ['Die Kelten lebten nur in der Schweiz.', false, 'Sie breiteten sich von England und Frankreich aus in Süd- und Mitteleuropa aus.', 'e5']
+  ],
+  fragen:[
+    ['Welchen Vorteil hat Eisen gegenüber Bronze?', ['Es ist stabiler, bleibt länger scharf, und Eisenerz gibt es fast überall', 'Es glänzt wie Gold', 'Es lässt sich feiner giessen', 'Es rostet nie'], 'Darum eignet sich Eisen besser für Werkzeuge und Waffen.', 'e1', 'schwert'],
+    ['Wofür blieb Bronze trotzdem beliebt?', ['Für Schmuck, weil man sie fein giessen und bearbeiten kann', 'Für Pflüge', 'Für Nägel', 'Für Wagenräder'], 'Armringe, Halsringe, Gürtelschnallen und Fibeln waren aus Bronze.', 'e1', 'schmuck'],
+    ['Warum war Bronze schwieriger zu beschaffen als Eisen?', ['Kupfer und Zinn sind selten und mussten weit transportiert werden', 'Bronze war verboten', 'Bronze wuchs nur im Sommer', 'Bronze war zu schwer'], 'Eisenerz dagegen kommt viel häufiger vor.', 'e1', 'erz'],
+    ['Wie wird aus Erz ein Werkzeug aus Eisen?', ['Im Rennofen entsteht ein Klumpen Eisen, der Schmied hämmert ihn glühend in Form', 'Man giesst flüssiges Eisen in eine Steinform', 'Man schleift das Erz auf Sandstein', 'Man trocknet das Erz an der Sonne'], 'Wird das Eisen kalt, muss es zurück ins Feuer.', 'e1', 'rennofen'],
+    ['Weshalb war der Schmied so wichtig?', ['Er stellte Werkzeuge und Waffen aus Eisen her', 'Er war der Anführer des Stammes', 'Er sprach mit den Göttern', 'Er baute die Rundhäuser'], 'Messer, Äxte, Nägel, Pflugspitzen und Schwerter kamen aus der Schmiede.', 'e2', 'schmied'],
+    ['Wer führte einen keltischen Stamm an?', ['Der Fürst', 'Der Barde', 'Der Wagner', 'Der Töpfer'], 'Er war reich und mächtig und besass viele Pferde und Waffen.', 'e2', 'fuerst'],
+    ['Welche Aufgaben hatte ein Druide?', ['Priester, Heiler, Wahrsager und Richter', 'Schmieden und Pflügen', 'Räder bauen', 'Münzen prägen'], 'Druiden bewahrten auch das Wissen des Stammes, denn die Kelten hatten keine Schrift.', 'e2', 'druide'],
+    ['Was war am Rad der Kelten neu?', ['Speichen und ein Ring aus Eisen', 'Reifen aus Gummi', 'Es war aus Stein', 'Es war viereckig'], 'So wurde das Rad leichter und widerstandsfähiger.', 'e3', 'rad'],
+    ['Warum sind Speichenräder besser als Scheibenräder?', ['Sie sind viel leichter', 'Sie sind schwerer', 'Sie brauchen kein Holz', 'Sie rollen nur bergab'], 'Die Scheibenräder der Jungsteinzeit waren dick und schwer.', 'e3', 'rad'],
+    ['Wie lange blieb das Speichenrad mit Eisenring Standard?', ['Bis ins 19. Jahrhundert', 'Nur zehn Jahre', 'Bis zum Ende der Eisenzeit', 'Bis die Römer kamen'], 'Erst dann gab es wieder grössere Veränderungen am Rad.', 'e3', 'rad'],
+    ['Wie entstand die Arbeitsteilung?', ['Es gab immer mehr einzelne Berufe, und die Menschen wurden Spezialisten', 'Ein Fürst hat sie befohlen', 'Die Bauern wollten nicht mehr arbeiten', 'Die Römer führten sie ein'], 'Schmied, Töpfer, Weber, Schuhmacher, Zimmermann, Bergmann, Händler …', 'e4', 'berufe'],
+    ['Was bedeutet Arbeitsteilung?', ['Nicht mehr alle machen alles: Jeder macht, was er besonders gut kann', 'Alle teilen ihren Lohn', 'Jeder arbeitet nur einen halben Tag', 'Die Kinder machen die ganze Arbeit'], 'Was man nicht selbst herstellt, tauscht man auf dem Markt.', 'e4', 'berufe'],
+    ['Wer waren die Kelten?', ['Eine Volksgruppe aus vielen Stämmen in Europa', 'Ein Volk aus Ägypten', 'Römische Soldaten', 'Die ersten Bauern'], 'Sie lebten in vielen einzelnen Stämmen, jeder mit einem Fürsten.', 'e5', 'kelten'],
+    ['Was ist heute noch von den Kelten übrig?', ['Keltische Sprachen und viele Namen von Flüssen und Orten', 'Ihre Burgen aus Beton', 'Ihre Bücher', 'Ihr Kaiserreich'], 'Zum Beispiel Walisisch, Bretonisch, der Rhein oder die Stadt Thun.', 'e5', 'sprachen'],
+    ['Welche Sprache ist keine keltische Sprache?', ['Latein', 'Walisisch', 'Bretonisch', 'Schottisch-Gälisch'], 'Latein war die Sprache der Römer.', 'e5', 'sprachen']
+  ],
+  quiz:{ 1:'e1', 2:'e1', 5:'e2', 6:'e1', 10:'e4', 11:'e3', 12:'e5', 14:'e5', 15:'e5', 16:'e5', 19:'e2', 9:'e4' },
+  reihen:[
+    ['Vom Erz zum Schwert aus Eisen.', ['Eisenerz sammeln', 'Erz und Holzkohle in den Rennofen füllen', 'Mit Blasebälgen Luft in den Ofen pumpen', 'Den Klumpen Eisen nochmals erhitzen', 'Der Schmied hämmert das glühende Eisen in Form'], 'e1', 'rennofen'],
+    ['Die Geschichte des Rades.', ['Dicke, schwere Holzscheibe (Jungsteinzeit)', 'Leichtes Rad mit Speichen (Eisenzeit)', 'Ein Ring aus Eisen macht das Rad widerstandsfähig', 'Erst im 19. Jahrhundert ändert sich das Rad wieder stark'], 'e3', 'rad'],
+    ['So kommt der Eisenring aufs Rad.', ['Der Wagner baut das Rad mit Speichen', 'Der Eisenring wird im Feuer erhitzt', 'Der heisse Ring wird um das Rad gelegt', 'Beim Abkühlen zieht sich der Ring zusammen', 'Der Ring sitzt ganz fest'], 'e3', 'rad']
+  ],
+  sortieren:[
+    ['Bronze oder Eisen? Sortiere.', { 'Bronze':['Mischung aus Kupfer und Zinn', 'wird in Formen gegossen', 'jetzt vor allem für Schmuck', 'Rohstoffe sind selten'], 'Eisen':['Erz gibt es fast überall', 'wird glühend gehämmert', 'stabiler, bleibt länger scharf', 'für Pflug, Nägel und Schwerter'] }, 'e1'],
+    ['Wer macht was?', { 'Fürst':['führt den Stamm an', 'trägt einen goldenen Halsring'], 'Druide':['Priester und Heiler', 'lernt alles auswendig', 'schlichtet Streit'], 'Schmied':['hämmert glühendes Eisen', 'arbeitet am Amboss'] }, 'e2'],
+    ['Was ist heute noch von den Kelten übrig?', { 'Gibt es heute noch':['Walisisch', 'Bretonisch', 'der Name Rhein', 'der Name Thun'], 'Gibt es nicht mehr':['Druiden als Richter', 'Fürsten der Stämme', 'Opfergaben im See'] }, 'e5']
+  ],
+  luecken:[
+    ['Eisenerz kommt viel [häufiger] vor als Kupfer oder Zinn. Es muss nicht über weite [Strecken] transportiert werden.', 'e1'],
+    ['Eisen ist viel [stabiler] als Bronze und wird nicht so schnell [stumpf].', 'e1'],
+    ['Aus Bronze machte man jetzt vor allem [Schmuck]. Sehr beliebt war die [Fibel].', 'e1'],
+    ['Jeder Stamm hatte einen [Fürsten]. Die [Druiden] waren Priester und Gelehrte.', 'e2'],
+    ['Der [Schmied] erhitzt das Eisen, bis es rot glüht, und schlägt es auf dem [Amboss] in Form.', 'e2'],
+    ['Die Räder haben [Speichen] und sind darum viel leichter. Ein Ring aus [Eisen] macht sie widerstandsfähig.', 'e3'],
+    ['Es gibt immer mehr einzelne [Berufe]. Nicht mehr alle machen alles: Das nennt man [Arbeitsteilung].', 'e4'],
+    ['Die Menschen werden zu [Spezialisten]. Jeder macht die Arbeit, in der er besonders [gut] ist.', 'e4'],
+    ['Die Römer nannten die Kelten [Gallier]. Einige keltische [Sprachen] werden heute noch gesprochen.', 'e5']
+  ],
+  karten:[
+    ['Vergleiche Bronze und Eisen. Nenne Vor- und Nachteile.', ['Eisen: Erz gibt es fast überall (Vorteil)', 'Eisen: stabiler, wird nicht so schnell stumpf (Vorteil)', 'Bronze: Kupfer und Zinn sind selten und müssen weit transportiert werden (Nachteil)', 'Bronze: lässt sich fein giessen, darum gut für Schmuck (Vorteil)'], 'e1', 'schwert'],
+    ['Nenne wichtige Personen der Eisenzeit und erkläre, weshalb sie wichtig waren.', ['Fürst: führt den Stamm an, ist reich und mächtig', 'Druide: Priester, Heiler, Richter; bewahrt das Wissen', 'Schmied: macht Werkzeuge und Waffen aus Eisen', 'Händler und Handwerker: bringen und tauschen Waren'], 'e2', 'fuerst'],
+    ['Wie wurde das Rad in der Eisenzeit weiterentwickelt?', ['Früher: dicke, schwere Holzscheibe', 'Neu: Speichen machen das Rad viel leichter', 'Ein Ring aus Eisen macht es widerstandsfähig', 'Der Ring wird heiss aufgezogen und sitzt nach dem Abkühlen fest'], 'e3', 'rad'],
+    ['Wie entstand die Arbeitsteilung, und was bedeutet sie?', ['Es gab immer mehr einzelne Berufe (Schmied, Töpfer, Weber …)', 'Die Menschen wurden Spezialisten', 'Nicht mehr alle machen alles', 'Jeder macht, was er besonders gut kann, und tauscht auf dem Markt'], 'e4', 'berufe'],
+    ['Wer waren die Kelten, und was ist heute noch von ihnen übrig?', ['Eine Volksgruppe in Europa, in vielen einzelnen Stämmen', 'Die Römer nannten sie Gallier', 'Keltische Sprachen: Walisisch, Schottisch-Gälisch, Bretonisch', 'Namen von Flüssen und Orten, zum Beispiel Rhein und Thun'], 'e5', 'kelten']
+  ],
+  raetsel:[
+    [['Ich habe viele Jahre lang auswendig gelernt.', 'Ich heile Kranke und schlichte Streit.', 'Ich bin Priester der Kelten.'], 'Druide', ['Barde', 'Fürst', 'Wagner'], 'e2'],
+    [['Bei mir sprühen die Funken.', 'Meine Werkzeuge sind Hammer, Zange und Amboss.', 'Ich schlage glühendes Eisen in Form.'], 'Schmied', ['Töpfer', 'Bergmann', 'Händler'], 'e2'],
+    [['Ich bin leichter als mein Vorgänger aus der Jungsteinzeit.', 'Ich habe Speichen.', 'Um mich liegt ein Ring aus Eisen.'], 'Speichenrad', ['Töpferscheibe', 'Mahlstein', 'Schild'], 'e3'],
+    [['Ich trage einen goldenen Halsring.', 'Ich besitze viele Pferde und Waffen.', 'Ich führe einen keltischen Stamm an.'], 'Fürst', ['Druide', 'Schmied', 'Bauer'], 'e2'],
+    [['Mich findet man fast überall.', 'Ich bin rostbraun.', 'Im Rennofen wird aus mir Eisen.'], 'Eisenerz', ['Zinn', 'Bernstein', 'Holzkohle'], 'e1'],
+    [['Die Römer nannten uns Gallier.', 'Asterix und Obelix gehören zu uns.', 'Unsere Sprachen spricht man noch in Wales und in der Bretagne.'], 'Kelten', ['Germanen', 'Römer', 'Wikinger'], 'e5']
+  ],
+  bilder:[['z4-pflug', 'Pflug mit Eisenspitze'], ['z4-rad-neu', 'Speichenrad'], ['z4-wagen', 'Wagen mit Speichenrad'], ['z4-festung', 'Befestigte Siedlung auf dem Hügel'], ['celtic-torc', 'Halsring (Torques)'], ['celtic-man', 'Kelte'], ['celtic-woman', 'Keltin']],
+  merkmale:['Speichenrad mit Eisenring', 'Schmied am Amboss', 'Druiden und Fürsten', 'Rundhäuser der Kelten', 'Pflug mit Eisenspitze', 'Befestigte Keltenstadt (Oppidum)', 'Schnelle Töpferscheibe', 'Erste keltische Münzen'],
+  vergleich:{ bauten:'Rundhäuser mit Steinwand und Strohdach, befestigte Städte auf Hügeln', berufe:'Arbeitsteilung: Schmied, Töpfer, Weber, Wagner, Händler – daneben viele Bauern', kleidung:'Karierte Stoffe, der Mantel mit einer Fibel zusammengehalten, Halsring aus Gold' }
+});
