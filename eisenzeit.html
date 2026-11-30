@@ -1200,7 +1200,7 @@ const P = {
   erz:[27,17], rennofen:[31,2.5], schmied:[6,-2.6], schwert:[-10,-25], schmuck:[6,-8.2],
   pflug:[-34,9], bauernhof:[-20,27], berufe:[-6,-8], toepfer:[-5.6,-2.6], rad:[13,-8.5],
   stadt:[3.4,8.5], rundhaus:[9,-17.6], handel:[0,-13], fuerst:[0,-18.8],
-  kelten:[-9,-16.6], sprachen:[9,-26], goetter:[35.6,-21], druide:[-33,-33]
+  kelten:[-7.3,-16.6], sprachen:[9,-26], goetter:[35.6,-21], druide:[-33,-33]
 };
 const START = { x:0, z:46.5, yaw:0 };
 
@@ -2520,30 +2520,57 @@ function makeFence(pts, closed, gaps){
 }
 
 /* ===================== RUNDHAUS DER KELTEN ===================== */
-/* Wand aus Bruchsteinen, kegelförmiges Strohdach, Tür nach lokal +z */
+/* Kegeldach mit Ausschnitt über der Tür (Richtung +z): unterhalb des Radius rc bleibt ein Streifen der halben Breite w frei.
+   So hängt die Traufe nicht vor dem Eingang. Die Ränder des Ausschnitts sind gerade (x = ±w) und liegen genau auf dem Kegel. */
+function notchedCone(R, h, rc, w, rs, seed, amt){
+  const nl = 3, nu = 6, ws = 2, cols = rs + ws + 1, rows = []; for (let i=0;i<=nl;i++) rows.push(R + (rc - R)*i/nl); for (let i=1;i<=nu;i++) rows.push(rc*(1 - i/nu));
+  const pos = [], uv = [], idx = [], ph0 = Math.asin(Math.min(1, w/rc)), slant = Math.hypot(R, h), v = new THREE.Vector3();
+  rows.forEach((rad, k) => { const y = -h/2 + (R - rad)/R*h, cut = k < nl ? Math.asin(Math.min(1, w/rad)) : ph0;
+    for (let j=0;j<cols;j++){ const th = j <= rs ? cut + j/rs*(TAU - 2*cut) : TAU - ph0 + (j - rs)/ws*2*ph0; v.set(Math.sin(th)*rad, y, Math.cos(th)*rad);
+      // leicht unregelmässig wie ein echtes Strohdach, am Ausschnitt aber glatt
+      if (amt){ const e = Math.min(j, rs - j), f = j > rs ? 0 : Math.min(1, e/4), n = fbm3(v.x*2 + seed*7.1, v.y*2 - seed*3.3, v.z*2 + seed*1.7, 3); v.multiplyScalar(1 + (n - 0.5)*2*amt*f); }
+      pos.push(v.x, v.y, v.z); uv.push(th/TAU*TAU*R/1.6, (R - rad)/R*slant/1.2); } });
+  for (let k=0;k<rows.length - 1;k++){ const n = k < nl ? rs : rs + ws; for (let j=0;j<n;j++){ const a = k*cols + j, b = a + 1, c = a + cols, d = c + 1; idx.push(a, b, c, b, d, c); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/* Wand aus Bruchsteinen, kegelförmiges Strohdach, Tür nach lokal +z. Vor der Tür steht ein Vorbau mit eigenem kleinem Dach:
+   so ist der Eingang hoch und breit genug, dass man aufrecht hineingehen kann. */
 function makeRoundhouse(x, z, r, yaw, opt){
   opt = opt || {}; const HMt = houseMats(), g = new THREE.Group(); g.position.set(x, groundH(x, z) - 0.05, z); g.rotation.y = yaw || 0; scene.add(g);
-  const wallH = opt.wallH || 1.7, th = 0.42, gap = 0.95/r, stone = opt.wattle ? HMt.daub : new THREE.MeshStandardMaterial({ map:TEX.stonewall.map, normalMap:TEX.stonewall.normal, normalScale:new THREE.Vector2(1.4, 1.4), roughness:0.95, metalness:0 });
+  const wallH = opt.wallH || 1.7, th = 0.42, gap = Math.asin(1.0/(r - th)), stone = opt.wattle ? HMt.daub : new THREE.MeshStandardMaterial({ map:TEX.stonewall.map, normalMap:TEX.stonewall.normal, normalScale:new THREE.Vector2(1.4, 1.4), roughness:0.95, metalness:0 });
   const circ = TAU*r;
   for (const [rad, flip] of [[r, false], [r - th, true]]){ const cg = new THREE.CylinderGeometry(rad, rad*(flip ? 1 : 1.03), wallH, 40, 2, true, gap, TAU - 2*gap); cg.translate(0, wallH/2, 0); scaleUV(cg, circ/2.6, wallH/2.6);
     if (flip){ const ix = cg.index.array; for (let i=0;i<ix.length;i+=3){ const t = ix[i]; ix[i] = ix[i+2]; ix[i+2] = t; } cg.computeVertexNormals(); }
     const m = mk(cg, stone, g); m.castShadow = m.receiveShadow = true; }
   { const tg = new THREE.RingGeometry(r - th, r*1.03, 40, 1, Math.PI/2 + gap, TAU - 2*gap); tg.rotateX(-Math.PI/2); mk(tg, stone, g, 0, wallH, 0); }
-  for (const sd of [-1, 1]){ const a = sd*gap, jg = new THREE.PlaneGeometry(th + 0.02, wallH); jg.translate(0, wallH/2, 0); const m = mk(jg, stone, g, Math.sin(a)*(r - th/2), 0, Math.cos(a)*(r - th/2), 0, a + Math.PI/2, 0); m.material.side = THREE.DoubleSide; }
-  // Türpfosten und Sturz
-  const wood = []; for (const sd of [-1, 1]) wood.push(part(new THREE.CylinderGeometry(0.09, 0.1, wallH + 0.3, 7), '#4a301c', Math.sin(sd*gap)*(r + 0.02), (wallH + 0.3)/2 - 0.05, Math.cos(sd*gap)*(r + 0.02)));
-  wood.push(part(new THREE.CylinderGeometry(0.08, 0.08, 2*Math.sin(gap)*r + 0.5, 7), '#4a301c', 0, wallH + 0.15, Math.cos(gap)*r + 0.02, 0, 0, Math.PI/2));
-  vmesh(wood, g);
-  // Kegeldach aus Stroh mit Überstand
-  const ov = 0.7, rh = (r + ov)*(opt.pitch || 1.15), roofY = wallH - ov*(opt.pitch || 1.15)*0.6 + 0.05;
-  { const cg = new THREE.ConeGeometry(r + ov, rh, 40, 8, true); jitter(cg, 0.05, 2, r*7); const slant = Math.hypot(r + ov, rh); scaleUV(cg, TAU*(r + ov)/1.6, slant/1.2);
-    const roof = mk(cg, HMt.thatch, g, 0, roofY + rh/2, 0); roof.castShadow = roof.receiveShadow = true;
-    const ig = new THREE.ConeGeometry(r + ov - 0.25, rh - 0.3, 40, 4, true); scaleUV(ig, TAU*(r + ov)/1.6, slant/1.2); mk(ig, HMt.thatch, g, 0, roofY + (rh - 0.3)/2 - 0.05, 0);
-    const eave = new THREE.TorusGeometry(r + ov - 0.12, 0.14, 6, 44); eave.rotateX(Math.PI/2); scaleUV(eave, 30, 1); mk(eave, HMt.thatch, g, 0, roofY + 0.04, 0);
+  // Kegeldach aus Stroh mit Überstand, über der Tür ausgeschnitten
+  const pitch = opt.pitch || 1.15, ov = 0.7, R = r + ov, rh = R*pitch, roofY = wallH - ov*pitch*0.6 + 0.05;
+  const XI = 0.9, XO = 1.2, NW = 0.94, YC = 2.26;                      // Vorbau: lichte halbe Breite, Aussenkante der Wände, halbe Breite des Dachausschnitts, Oberkante des Ausschnitts
+  const Ri = R - 0.25, hi = rh - 0.3, ki = hi/Ri, rc = R - (YC - roofY)/pitch, rci = Ri - (YC - roofY + 0.05)/ki;
+  { const roof = mk(notchedCone(R, rh, rc, NW, 40, r*7, 0.05), HMt.thatch, g, 0, roofY + rh/2, 0); roof.castShadow = roof.receiveShadow = true;
+    mk(notchedCone(Ri, hi, rci, NW, 40, 0, 0), HMt.thatch, g, 0, roofY + hi/2 - 0.05, 0);
+    const pe = Math.asin(Math.min(1, (NW + 0.05)/(R - 0.12))), eave = new THREE.TorusGeometry(R - 0.12, 0.14, 6, 44, TAU - 2*pe); eave.rotateX(Math.PI/2); eave.rotateY(-(Math.PI/2 + pe)); scaleUV(eave, 30, 1); mk(eave, HMt.thatch, g, 0, roofY + 0.04, 0);
     mk(new THREE.ConeGeometry(0.28, 0.5, 12), HMt.thatch, g, 0, roofY + rh - 0.05, 0); }
+  // Vorbau: zwei Holzwände, vorne zwei Pfosten mit Sturz, darüber ein kleines Satteldach aus Stroh, das in das grosse Dach läuft
+  const HW = 2.2, XM = (XI + XO)/2, zIn = Math.sqrt(Math.max(0.01, rci*rci - NW*NW)) - 0.1, zF = R + 0.45, sl = 0.7, yR = HW + 0.3 + sl*XM, xe = XO + 0.3;
+  { const woodM = M('#6f5236', { tex:'wood' }), wood = [];
+    for (const sd of [-1, 1]){ const wg = new THREE.BoxGeometry(XO - XI, HW, zF - zIn); scaleUV(wg, 1.2, 1.6); mk(wg, woodM, g, sd*XM, HW/2, (zF + zIn)/2);
+      wood.push(part(new THREE.CylinderGeometry(0.12, 0.14, HW + 0.2, 8), '#4a301c', sd*XM, (HW + 0.2)/2 - 0.05, zF));                                   // Pfosten vorne
+      wood.push(part(new THREE.CylinderGeometry(0.09, 0.09, zF - zIn + 0.35, 7), '#4a301c', sd*XM, HW + 0.08, (zF + zIn)/2 + 0.12, Math.PI/2, 0, 0));      // Rähm auf der Wand
+      wood.push(part(new THREE.CylinderGeometry(0.06, 0.07, Math.hypot(xe, sl*xe) + 0.1, 7), '#5a3b22', sd*xe/2, yR - sl*xe/2 - 0.2, zF + 0.1, 0, 0, sd*Math.atan(1/sl))); }   // Sparren vorne
+    wood.push(part(new THREE.CylinderGeometry(0.1, 0.1, 2*XM + 0.3, 8), '#4a301c', 0, HW + 0.06, zF, 0, 0, Math.PI/2));                                    // Sturz vorne
+    wood.push(part(new THREE.BoxGeometry(2*XO, 0.18, rc - zIn + 0.2), '#4a301c', 0, YC - 0.04, (rc + zIn)/2 + 0.02));                                       // Sturz an der Hauswand
+    vmesh(wood, g);
+    // Dachflächen des Vorbaus: hinten schräg geschnitten, damit sie genau im grossen Dach verschwinden
+    const zB = (xx, yy) => { const rad = R - (yy + 0.05 - roofY)/pitch; return Math.sqrt(Math.max(0.01, rad*rad - xx*xx)); }, Ls = Math.hypot(xe, sl*xe), zR = zB(0, yR), zE = zB(xe, yR - sl*xe), zO = zF + 0.3;
+    const sh = new THREE.Shape(); sh.moveTo(0, zR); sh.lineTo(Ls, zE); sh.lineTo(Ls, zO); sh.lineTo(0, zO); sh.closePath();
+    for (const sd of [-1, 1]){ const pg = new THREE.ExtrudeGeometry(sh, { depth:0.1, bevelEnabled:false }); scaleUV(pg, 1/1.4, 1/1.4);
+      const al = Math.atan(sl), m4 = new THREE.Matrix4().makeBasis(new THREE.Vector3(Math.cos(al), -Math.sin(al), 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-Math.sin(al), -Math.cos(al), 0)); m4.setPosition(0, yR, 0); pg.applyMatrix4(m4);
+      const m = mk(pg, HMt.thatch, g); m.scale.x = sd; m.castShadow = m.receiveShadow = true; }
+    const rg = new THREE.CylinderGeometry(0.12, 0.12, zO - zR + 0.25, 8).rotateX(Math.PI/2); scaleUV(rg, 1, 2); mk(rg, HMt.thatch, g, 0, yR + 0.01, (zO + zR)/2 - 0.1); }
   // Tür: Fellvorhang oder offen
-  if (!opt.interior){ const cg = new THREE.PlaneGeometry(1.4, wallH, 4, 6), cp = cg.attributes.position; for (let i=0;i<cp.count;i++) cp.setZ(i, Math.sin((cp.getX(i) + 0.7)/1.4*Math.PI*2)*0.03); cg.computeVertexNormals();
-    mk(cg, HMt.curtain, g, 0, wallH/2, Math.cos(gap)*(r - th/2)); }
+  if (!opt.interior){ const cg = new THREE.PlaneGeometry(2*XI, YC - 0.1, 4, 6), cp = cg.attributes.position; for (let i=0;i<cp.count;i++) cp.setZ(i, Math.sin((cp.getX(i) + XI)/(2*XI)*Math.PI*3)*0.03); cg.computeVertexNormals();
+    mk(cg, HMt.curtain, g, 0, (YC - 0.1)/2, r - th/2); }
   else {
     mk(new THREE.CircleGeometry(r - th, 36).rotateX(-Math.PI/2), HMt.floor, g, 0, 0.07, 0);
     const hearth = new THREE.Group(); hearth.position.set(0, 0.07, -0.3); g.add(hearth);
@@ -2553,10 +2580,12 @@ function makeRoundhouse(x, z, r, yaw, opt){
     addSmoke(g, 4, 0, roofY + rh*0.6, -0.3, 0.6, '#8a8680', 2.2);
     g.updateWorldMatrix(true, false); const v = new THREE.Vector3(0, 0, -0.3); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:0.65 });
   }
-  // Mauer als Hindernis (mit Türlücke)
-  g.updateWorldMatrix(true, false); const N = 18, rr0 = r - th/2;
-  for (let i=0;i<N;i++){ const a0 = gap + i/N*(TAU - 2*gap), a1 = gap + (i + 1)/N*(TAU - 2*gap);
-    wallSeg(g, Math.sin(a0)*rr0, Math.cos(a0)*rr0, Math.sin(a1)*rr0, Math.cos(a1)*rr0, th/2 + 0.04); }
+  // Mauer als Hindernis (mit Türlücke), dazu die Wände des Vorbaus. Ein Haus mit Vorhang ist zu.
+  g.updateWorldMatrix(true, false); const N = 18, rr0 = r - th/2, cr = th/2 + 0.04, g2 = gap + cr/rr0;
+  for (let i=0;i<N;i++){ const a0 = g2 + i/N*(TAU - 2*g2), a1 = g2 + (i + 1)/N*(TAU - 2*g2);
+    wallSeg(g, Math.sin(a0)*rr0, Math.cos(a0)*rr0, Math.sin(a1)*rr0, Math.cos(a1)*rr0, cr); }
+  for (const sd of [-1, 1]) wallSeg(g, sd*XM, r - th - 0.1, sd*XM, zF, (XO - XI)/2);
+  if (!opt.interior) wallSeg(g, -XI, r - th/2, XI, r - th/2, 0.15);
   return { g, r, wallH, roofY, rh, gap };
 }
 
@@ -5086,7 +5115,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[-7.7, -2.2], handel:[-7.8, -11.5], pflug:[-34, 16], stadt:[17.1, 5.8], toepfer:[-1.5, -3.1], rundhaus:[14.6, -25.9] };
+const STANDS = { berufe:[-7.7, -2.2], handel:[-7.8, -11.5], pflug:[-34, 16], stadt:[17.1, 5.8], toepfer:[-1.5, -3.1], rundhaus:[6.2, -14.6] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
