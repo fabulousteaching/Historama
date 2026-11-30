@@ -4220,7 +4220,8 @@ function cstairs(o){ const { x0, x1, z0, z1, axis, up, y0, y1 } = o, alongZ = ax
   const P = (s, t) => alongZ ? [t, s] : [s, t];
   for (let i=0;i<n;i++){ const s0 = a0 + dir*i*run, s1 = s0 + dir*run, top = y0 + (i + 1)*rise, sa = Math.min(s0, s1), sb = Math.max(s0, s1);
     if (o.stone){ const b = o.base !== undefined ? o.base : y0 - 0.05; if (alongZ) cbox(CB.stone2, x0, x1, b, top, sa, sb, 1.2); else cbox(CB.stone2, sa, sb, b, top, z0, z1, 1.2); }
-    else if (alongZ) cbox(CB.plank, x0 + 0.06, x1 - 0.06, top - 0.07, top, sa - 0.04, sb + 0.04, 1); else cbox(CB.plank, sa - 0.04, sb + 0.04, top - 0.07, top, z0 + 0.06, z1 - 0.06, 1); }
+    else { const last = i === n - 1, e0 = last && dir < 0 ? 0 : 0.04, e1 = last && dir > 0 ? 0 : 0.04;   // die oberste Stufe endet genau am Boden und ragt nicht hinein (sonst flimmern beide Flächen)
+      if (alongZ) cbox(CB.plank, x0 + 0.06, x1 - 0.06, top - 0.07, top, sa - e0, sb + e1, 1); else cbox(CB.plank, sa - e0, sb + e1, top - 0.07, top, z0 + 0.06, z1 - 0.06, 1); } }
   if (!o.stone) for (const t of [lo + 0.05, hi - 0.05]){ const A = P(a0, t), B = P(a1, t); CB.parts.push(rodPart(A[0], y0 - 0.1, A[1], B[0], y1 - 0.1, B[1], 0.07, '#4e3424')); }
   // entry: auf den untersten Metern steigt man von der Seite her ein (wenn das untere Ende an einer Wand liegt)
   const exit = o.exit === undefined ? 1.1 : o.exit, entry = o.entry || 0, sE = a1 - dir*exit, sR = a0 + dir*entry, k45 = Math.min(0.95, 0.45/(y1 - y0)), sU = a0 + dir*Math.max(len*k45, entry);
@@ -4233,6 +4234,9 @@ function cstairs(o){ const { x0, x1, z0, z1, axis, up, y0, y1 } = o, alongZ = ax
         CB.parts.push(part(new THREE.BoxGeometry(0.07, 1.0, 0.07), '#5a3e28', x, y + 0.5, z)); }
       CB.parts.push(rodPart(A[0], yA + 1.0, A[1], B[0], yB + 1.0, B[1], 0.035, '#5a3e28')); } }
   if (o.far){ const t = (o.open || []).some(s => s[0] === '-') ? hi : lo; cseg(...P(a0, t), ...P(a1, t), 0.08, y1 - 0.5, y1 + 0.6); }
+  /* Abstand zur Wand: Auf der Treppe geht man nicht dicht an der Mauer entlang, sondern eher in der Mitte. Je breiter die Treppe, desto mehr Abstand. */
+  { const op = o.open || [], walls = [lo, hi].filter((t, k) => !op.some(sd => sd[0] === (k ? '+' : '-'))), free = (hi - lo) - op.length*0.53 - walls.length*0.45 - 0.3, ex = walls.length ? Math.max(0, Math.min(0.3, free/walls.length)) : 0;
+    if (ex > 0.05 && o.wallGap !== false) for (const t of walls) cseg(...P(a0 + dir*0.2, t), ...P(a1 - dir*0.2, t), ex, y0 - 0.3, y1 + 0.5); }
   cseg(...P(a1, lo), ...P(a1, hi), 0.1, y0 - 0.6, y0 + 0.45);                   // Stirnseite oben (unten)
   if (o.guardBottom !== false) cseg(...P(a0, lo), ...P(a0, hi), 0.1, y0 + 0.9, y1 + 0.6);   // Stirnseite unten (oben)
 }
@@ -4339,7 +4343,7 @@ function buildGateTower(){
   // Vorder- und Rückwand mit dem Torbogen, seitliche Blöcke, Decke des Durchgangs
   cwallH(CB.stone, G.x0, G.z1 - 0.5, G.x1, G.z1 - 0.5, base, GR - base, 1.0, [[W/2, CY - base, 1.7, 4.2, true]]);
   cwallH(CB.stone, G.x0, G.z0 + 0.5, G.x1, G.z0 + 0.5, CY - 0.3, GR - CY + 0.3, 1.0, [[W/2, 0.3, 1.7, 4.2, true]]);
-  for (const [a, b] of [[G.x0, cx - 1.7], [cx + 1.7, G.x1]]) cbox(CB.stone, a, b, base, GR, G.z0 + 1, G.z1 - 1, 2);
+  for (const [a, b] of [[G.x0, cx - 1.7], [cx + 1.7, G.x1]]) cbox(CB.stone, a, b, base, GR - 0.015, G.z0 + 1, G.z1 - 1, 2);   // knapp unter dem Boden der Torstube: zwei Flächen auf gleicher Höhe würden flimmern
   cbox(CB.stone2, G.x0 + 1, G.x1 - 1, CY + 4.2, GR, G.z0 + 1, G.z1 - 1, 1.6);
   // Torstube: Wände mit Fenstern, Tür im Osten, Öffnung zur Pechnase und Löcher für die Ketten
   cwallH(CB.stone, G.x0, G.z1 - 0.5, G.x1, G.z1 - 0.5, GR, TOP - GR, 1.0, [[W/2, 0, 0.7, 1.5, false], [W/2 - 1.3, 0.25, 0.15, 0.3, false], [W/2 + 1.3, 0.25, 0.15, 0.3, false]]);
@@ -6206,7 +6210,7 @@ function buildMotte(){
     for (const sd of [-1, 1]){ const rg = boxUV(1.45, 0.1, 3.5, 1.2); mk(rg, MT.shingle, tg, gx + 0.75 + sd*0.55, base + 3.72, gz, 0, 0, -sd*0.62); }                                // kleines Dach über dem Tor
     DECKS.push({ x0:gx - 0.7, x1:x1 + 0.1, z0:gz - 1.22, z1:gz + 1.22, y:dy }); }
   // Hof mit Kiesboden, zwei Fachwerkhäuser mit Strohdach
-  pavedStrip(Mo.x + 13.0, Mo.z, gx - 0.4, gz, 5.2, MT.cobble, 0.05); pavedStrip(-76.2, -2.5, -76.2, 18.5, 6.4, MT.cobble, 0.045);
+  pavedStrip(Mo.x + 13.0, Mo.z, gx - 0.4, gz, 5.2, MT.cobble, 0.05); pavedStrip(-76.2, -2.5, -76.2, 18.5, 6.4, MT.cobble, 0.03);
   fwHouse({ x:-77.2, z:18.2, ry:Math.PI, w:5, d:4, floors:1, fh:2.3, roof:'thatch', door:[0, 1.0], seed:91, plaster:'#e6dcc4', beamHex:'#4a3424' });
   fwHouse({ x:-77.6, z:-2.6, ry:0, w:4.4, d:3.6, floors:1, fh:2.2, roof:'thatch', door:[0.4, 1.0], seed:92, plaster:'#e6dcc4', beamHex:'#4a3424' });
   // Wächter am Tor, eine Bäuerin mit Ziege im Hof
