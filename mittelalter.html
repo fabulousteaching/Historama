@@ -5920,37 +5920,86 @@ function buildTent(x, z, c1, c2, i){ const g = grp(x, z), r = 2.0, h = 2.0;
   const fl = mk(new THREE.PlaneGeometry(0.8, 0.3), M(c1, { tex:'wool', side:THREE.DoubleSide }), g, 0.4, 4.2, 0); anims.push(tt => { fl.rotation.y = Math.sin(tt*2 + i)*0.3; });
   const sh = heaterShield(c1, c2, ['cross', 'chevron', 'lion', 'pale', 'checky'][i]); sh.position.set(0, 1.5, r + 0.02); g.add(sh);
   colliders.push({ x, z, r:r + 0.05 }); keep(g); return g; }
-/* ---------- Tjost: zwei Ritter galoppieren an der Schranke aufeinander zu, die Lanze zersplittert am Schild ---------- */
+/* ---------- Tjost: zwei Ritter galoppieren an der Schranke aufeinander zu. Die Lanzen sind eingelegt und zeigen nach vorn über die Schranke
+   auf den Schild des Gegners. Beim Treffer zersplittert die Lanze des Siegers, der andere wird aus dem Sattel gehoben, fällt ins Gras,
+   rappelt sich auf und geht zu Fuss zurück. Sein Pferd läuft allein weiter. In der nächsten Runde gewinnt der andere. ---------- */
 function buildJoust(){
   const A = mountedKnight('#2e4a8a', '#f2ece0', 'cross', 801), B = mountedKnight('#a8242a', '#e8c040', 'lion', 802);
-  const zA = TILT.z + 1.5, zB = TILT.z - 1.5, xa = TILT.x0 - 2, xb = TILT.x1 + 2, T = 26;
-  const spl = []; for (let i=0;i<14;i++){ const s = mk(new THREE.BoxGeometry(0.03, 0.03, 0.25), M('#e8dcc0', { tex:'wood' }), scene); s.visible = false; spl.push({ s, v:new THREE.Vector3(R(-2, 2), R(1, 4), R(-2, 2)), r:R(0, 6) }); }
-  const colA = { x:0, z:0, r:1.3 }, colB = { x:0, z:0, r:1.3 }; colliders.push(colA, colB);
-  const H = new THREE.Vector3(), I = new THREE.Vector3();
-  let gaitA = 0, gaitB = 0, broke = -1;
-  // Weg eines Reiters: Warten, Galopp zur anderen Seite, Auslaufen, Wenden, im Schritt zurück
-  const pose = (c, dir) => { // liefert [Fortschritt 0..1 von Start zu Ziel, Tempo, zurück?]
-    if (c < 0.1) return [0, 0, false]; if (c < 0.32) return [sstep(0.1, 0.32, c)*0.2 + (c - 0.1)/0.22*0.8, 1, false]; if (c < 0.4) return [1, 0.2, false];
-    if (c < 0.45) return [1, 0.1, true]; if (c < 0.95) return [1 - (c - 0.45)/0.5, 0.3, true]; return [0, 0, false]; };
-  anims.push((t, dt) => { const c = (t % T)/T, cyc = Math.floor(t/T);
-    for (const [K, x0, x1, z, side, isA] of [[A, xa, xb, zA, 1, true], [B, xb, xa, zB, -1, false]]){
-      const [u, sp, back] = pose(c, 1), x = x0 + (x1 - x0)*u, run = sp >= 0.9 ? 1 : 0, walk = sp > 0 && sp < 0.9 ? 1 : 0;
-      K.g.position.set(x, groundH(x, z), z); const face = (x1 > x0) !== back ? Math.PI/2 : -Math.PI/2;
-      K.g.rotation.y = angLerp(K.g.rotation.y, face, Math.min(1, dt*3));
-      if (isA) gaitA += dt*(run ? 9 : walk ? 3.5 : 0); else gaitB += dt*(run ? 9 : walk ? 3.5 : 0);
-      animalPose(K.horse.userData.rig, t, { run, walk, gait:isA ? gaitA : gaitB, graze:false, look:0 });
-      // Lanze: im Galopp eingelegt und über die Schranke gerichtet, sonst aufrecht
-      const k = K.knight, couch = run && !back;
-      k.arms[0].sh.rotation.set(couch ? -1.35 : -0.4, couch ? 0.55 : 0, couch ? -0.25 : -0.2); k.arms[0].el.rotation.x = couch ? -0.35 : -1.3;
-      k.arms[0].hand.rotation.set(0, 0, 0); K.lance.rotation.set(couch ? 0 : -1.2, 0, 0);
-      k.arms[1].sh.rotation.set(-0.6, 0, 0.5); k.arms[1].el.rotation.x = -1.3;
-      k.root.position.y = 0.62 + (run ? Math.abs(Math.sin((isA ? gaitA : gaitB)*1.5))*0.04 : 0);
-      (isA ? colA : colB).x = x; (isA ? colA : colB).z = z; }
-    // Treffer in der Mitte: die Lanze von A zersplittert
-    const hitC = 0.1 + 0.22*0.5;
-    if (c > hitC && broke !== cyc){ broke = cyc; A.lance.getWorldPosition(I); I.y += 1.8; spl.forEach(s => { s.s.visible = true; s.s.position.set((xa + xb)/2, groundH(42, TILT.z) + 2.4, TILT.z); s.v.set(R(-2.5, 2.5), R(1, 4), R(-1.5, 1.5)); }); }
-    const ts = (c - hitC)*T; spl.forEach(s => { if (ts > 0 && ts < 1.6){ s.s.position.addScaledVector(s.v, dt); s.v.y -= 9.8*dt; s.s.rotation.x += dt*8; s.s.rotation.y += dt*5; if (s.s.position.y < groundH(s.s.position.x, s.s.position.z)) s.v.set(0, 0, 0); } else if (ts > 4) s.s.visible = false; });
-    A.lance.scale.y = c > hitC && c < 0.95 ? 0.55 : 1;
+  const field = new THREE.Group(); scene.add(field);                      // hier steht ein Ritter, solange er nicht im Sattel sitzt
+  const xa = TILT.x0 - 2, xb = TILT.x1 + 2, LEN = xb - xa, T = 25, T0 = 3.0, V = 8.5, TA = 1.4, DH = LEN/2 - 1.5;
+  const D1 = V*TA/2, D2 = LEN - 8, TAU2 = TA + (D2 - D1)/V, TD = 16/V, TAU3 = TAU2 + TD, TH = T0 + TA + (DH - D1)/V;      // TH: Zeitpunkt des Treffers
+  const TB0 = T0 + TAU3 + 0.6, VB = 4.2, TB1 = TB0 + LEN/VB, TM = TB1 + 0.5;                                              // Rückweg der Pferde, Aufsitzen
+  const SEAT = new THREE.Vector3(0, 0.62, -0.05), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const side = k => { k.root.updateWorldMatrix(true, true); return k.root.worldToLocal(k.arms[0].sh.getWorldPosition(V1)).x > 0 ? 1 : -1; };
+  const RS = [ { K:A, x0:xa, x1:xb, z:TILT.z + 1.5, dir:1, out:1, gait:0, col:{ x:0, z:0, r:1.3 }, off:false, ang:0.12 },
+               { K:B, x0:xb, x1:xa, z:TILT.z - 1.5, dir:-1, out:-1, gait:0, col:{ x:0, z:0, r:1.3 }, off:false, ang:0.12 } ];
+  for (const r of RS){ colliders.push(r.col); r.rs = side(r.K.knight); r.K.knight.root.rotation.order = 'YXZ'; r.rig = r.K.horse.userData.rig.root;
+    r.drop = makeLance(r === RS[0] ? '#2e4a8a' : '#a8242a', '#f2ece0'); r.drop.visible = false; field.add(r.drop); r.aim = new THREE.Vector3(r.dir, 0.2, 0); }
+  const spl = []; for (let i=0;i<16;i++){ const m = mk(new THREE.BoxGeometry(0.03, 0.03, 0.3), M('#e8dcc0', { tex:'wood' }), field); m.visible = false; spl.push({ s:m, v:new THREE.Vector3() }); }
+  let broke = -1;
+  const ride = k => { poseSit(k, 0.8); k.legs[0].hip.rotation.z = -0.5; k.legs[1].hip.rotation.z = 0.5; for (const l of k.legs){ l.hip.rotation.x = -0.4; l.knee.rotation.x = 0.8; } };
+  const foot = k => { for (const l of k.legs) l.hip.rotation.z = 0; };
+  /* Weg eines Pferdes in einer Runde: [x, Tempo, schaut zurück?] */
+  const horseAt = (r, c) => { const tau = c - T0; let d = 0, v = 0, back = false;
+    if (tau <= 0){ d = 0; } else if (tau < TA){ d = V*tau*tau/(2*TA); v = V*tau/TA; } else if (tau < TAU2){ d = D1 + V*(tau - TA); v = V; }
+    else if (tau < TAU3){ const q = tau - TAU2; d = D2 + V*q - V*q*q/(2*TD); v = V*(1 - q/TD); } else if (c < TB0){ d = LEN; back = c > T0 + TAU3 + 0.25; }
+    else if (c < TB1){ d = LEN - VB*(c - TB0); v = VB; back = true; } else d = 0;
+    return [r.x0 + r.dir*d, v, back]; };
+  anims.push((t, dt) => { const c = t % T, cyc = Math.floor(t/T), win = cyc % 2;
+    for (let i=0;i<2;i++){ const r = RS[i], K = r.K, k = K.knight, o = RS[1 - i], loser = i !== win, tf = c - TH;
+      const [x, v, back] = horseAt(r, c), gy0 = groundH(x, r.z);
+      K.g.position.set(x, gy0, r.z); K.g.rotation.y = angLerp(K.g.rotation.y, (r.dir > 0) !== back ? Math.PI/2 : -Math.PI/2, Math.min(1, dt*3.2));
+      const run = v > 5.5 ? 1 : 0, walk = v > 0.2 && !run ? 1 : 0; r.gait += dt*(run ? 9 : walk ? 4.2 : 0);
+      animalPose(K.horse.userData.rig, t, { run, walk, gait:r.gait, graze:false, look:0 }); r.col.x = x; r.col.z = r.z;
+      const want = loser && tf >= 0 && c < TM;                                  // der Unterlegene ist vom Treffer bis zum Aufsitzen zu Fuss
+      if (want !== r.off){ r.off = want; if (want) field.attach(k.root); else { r.rig.attach(k.root); r.m0 = k.root.position.clone(); r.y0 = k.root.rotation.y; } }
+      if (!r.off){
+        // im Sattel (nach einem Sturz zuerst wieder aufsitzen)
+        const mu = loser && c >= TM ? sstep(0, 1.4, c - TM) : 1; ride(k);
+        if (mu < 1 && r.m0){ k.root.position.lerpVectors(r.m0, SEAT, mu); k.root.position.y += Math.sin(mu*Math.PI)*0.35; k.root.rotation.set(0, angLerp(r.y0 || 0, 0, mu), 0); }
+        else { k.root.position.copy(SEAT); k.root.rotation.set(0, 0, 0); k.root.position.y += run ? Math.abs(Math.sin(r.gait*1.5))*0.04 : 0; }
+        K.lance.visible = true; r.drop.visible = r.drop.visible && c > TH && c < TM;
+        // Lanze: vor dem Anritt senken, im Galopp eingelegt nach vorn auf den Gegner, nach dem Stoss wieder aufrichten
+        const q = sstep(1.7, 2.9, c)*(1 - sstep(TH + 0.5, TH + 1.6, c))*mu;
+        k.spine.rotation.x = 0.16*q; k.head.rotation.x = -0.08*q;
+        V1.set(r.rs*(0.3 - 0.05*q), 0.98 + 0.13*q, 0.26 - 0.04*q); k.root.localToWorld(V1); ikWorld(k, 0, V1);
+        // Ziel: der Schild des Gegners; der Winkel zur Schranke hin bleibt klein, und hinter dem Gegner wird nicht mehr nachgeführt
+        k.arms[0].hand.getWorldPosition(V2); o.K.knight.root.updateWorldMatrix(true, false); V3.set(0, 1.2, 0); o.K.knight.root.localToWorld(V3);
+        const fw = (V3.x - V2.x)*r.dir, lat = (V3.z - V2.z)*(-r.out); if (fw > 2.2 && !o.off) r.ang = Math.max(0.05, Math.min(0.42, Math.atan2(lat, fw)));
+        V1.set(r.dir*Math.cos(r.ang), 0.03 + (fw > 2.2 && fw < 30 ? (V3.y - V2.y)/Math.max(3, fw)*0.6 : 0), -r.out*Math.sin(r.ang)).normalize();
+        V3.set(r.dir*0.1, 1, r.out*0.05).normalize(); r.aim.lerpVectors(V3, V1, q).normalize();
+        aimTool(K.lance, k.arms[0].hand, r.aim, UP, 0.3);
+        k.arms[1].sh.rotation.set(-0.6, 0, 0.5); k.arms[1].el.rotation.x = -1.3;
+        K.lance.scale.y = !loser && c > TH && c < TB1 ? 0.5 : 1;            // die Lanze des Siegers ist am Schild zersplittert
+        // der Sieger reckt den Stumpf in die Höhe
+        if (!loser && c > TH + 1.6 && c < TB0 + 2){ const up = sstep(TH + 1.6, TH + 2.4, c)*(1 - sstep(TB0 + 1, TB0 + 2, c)); V1.set(r.rs*0.34, 0.98 + 0.75*up, 0.26); k.root.localToWorld(V1); ikWorld(k, 0, V1); aimTool(K.lance, k.arms[0].hand, V3.set(r.dir*0.1, 1, 0).normalize(), UP, 0.3); }
+      } else {
+        // aus dem Sattel gehoben: Sturz, liegen, aufrappeln, zu Fuss zurück zum Start
+        const xh = r.x0 + r.dir*DH, yaw = r.dir > 0 ? Math.PI/2 : -Math.PI/2, fx = xh + r.dir*1.2, fz = r.z + r.out*0.75, gf = groundH(fx, fz);
+        const tw = Math.max(0, tf - 5.6), xm = r.x0 + r.dir*0.3, zm = r.z + r.out*1.25, dist = Math.hypot(xm - fx, zm - fz), sW = Math.min(dist, tw*2.7), u = dist > 0 ? sW/dist : 1;
+        K.lance.visible = false; foot(k);
+        if (tf < 1.1){ const tt = tf, px = xh + r.dir*(2.2*tt - tt*tt), pz = r.z + r.out*(1.3*tt - 0.59*tt*tt), g1 = groundH(px, pz);
+          k.root.position.set(px, Math.max(g1 + 0.14, g1 + 0.95 + tt - 6*tt*tt), pz); k.root.rotation.set(-Math.PI/2*sstep(0, 0.5, tt), yaw + r.out*0.25*sstep(0, 0.6, tt), 0);
+          const e = sstep(0, 0.45, tt); k.hips.position.y = 0.88; for (const l of k.legs){ l.hip.rotation.x = -0.4 + 0.5*e; l.knee.rotation.x = 0.8 - 0.6*e; }
+          for (const j of [0, 1]){ k.arms[j].sh.rotation.set(-2.5*e - 0.3, 0, (j ? 1 : -1)*(0.3 + 0.5*e)); k.arms[j].el.rotation.x = -0.4; } k.spine.rotation.x = -0.15*e; k.head.rotation.x = 0.3*e; }
+        else if (tf < 3.6){ k.root.position.set(fx, gf + 0.14, fz); k.root.rotation.set(-Math.PI/2, yaw + r.out*0.25, 0); standPose(k); for (const l of k.legs){ l.hip.rotation.x = 0.1; l.knee.rotation.x = 0.2; }
+          const lift = sstep(2.6, 3.4, tf); for (const j of [0, 1]){ k.arms[j].sh.rotation.set(-2.8 + 2.2*lift, 0, (j ? 1 : -1)*0.8); k.arms[j].el.rotation.x = -0.4; } k.head.rotation.x = 0.3 - 0.9*lift; k.spine.rotation.x = -0.15 - 0.2*lift; }
+        else if (tf < 5.6){ const a1 = sstep(3.6, 4.6, tf), a2 = sstep(4.6, 5.6, tf); standPose(k);
+          k.root.position.set(fx, gf + 0.14*(1 - a1), fz); k.root.rotation.set(-Math.PI/2*(1 - a1), yaw + r.out*0.25, 0);
+          const sit = a1*(1 - a2); k.hips.position.y = 0.88 - 0.6*sit; for (const l of k.legs){ l.hip.rotation.x = -1.35*sit + 0.1*(1 - a1); l.knee.rotation.x = 1.7*sit + 0.2*(1 - a1); }
+          for (const j of [0, 1]){ k.arms[j].sh.rotation.set(-0.6*(1 - a2), 0, (j ? 1 : -1)*(0.5 - 0.4*a2)); k.arms[j].el.rotation.x = -0.4 - 0.5*sit; } k.spine.rotation.x = 0.35*sit; k.head.rotation.x = 0.1*sit; }
+        else { const px = fx + (xm - fx)*u, pz = fz + (zm - fz)*u; k.root.position.set(px, groundH(px, pz), pz);
+          const face = u < 1 ? Math.atan2(xm - fx, zm - fz) : Math.atan2(0, -r.out); k.root.rotation.set(0, angLerp(k.root.rotation.y, face, Math.min(1, dt*5)), 0);
+          if (u < 1) walkPose(k, sW, 1, 0.5, true); else { standPose(k); k.arms[0].sh.rotation.set(0, 0, -0.1); k.arms[1].sh.rotation.set(0, 0, 0.1); k.arms[0].el.rotation.x = k.arms[1].el.rotation.x = -0.2; k.head.rotation.x = 0; k.spine.rotation.x = 0; } }
+        // seine Lanze liegt im Gras
+        r.drop.visible = true; const fl = sstep(0, 0.7, tf), lx = xh + r.dir*(3.2*fl + 0.4), lz = r.z + r.out*(0.5 + 0.9*fl); r.drop.position.set(lx, groundH(lx, lz) + 0.06 + 1.5*(1 - fl)*(1 - fl), lz); r.drop.rotation.order = 'YXZ'; r.drop.rotation.set(Math.PI/2*(0.35 + 0.65*fl), yaw + r.out*0.35*fl, 0);
+      }
+    }
+    // Treffer: Splitter fliegen vom Schild des Getroffenen
+    if (c >= TH && c < TH + 2.5 && broke !== cyc){ broke = cyc; const L = RS[1 - win], sx = L.x0 + L.dir*DH, sz = L.z - L.out*0.6, sy = groundH(sx, sz) + 2.2;
+      spl.forEach(q => { q.s.visible = true; q.s.position.set(sx + R(-0.2, 0.2), sy + R(-0.2, 0.2), sz); q.v.set(-L.dir*R(1, 5) + R(-1.5, 1.5), R(1, 4.5), R(-2, 2)); }); }
+    const ts = c - TH; spl.forEach(q => { if (!q.s.visible) return; if (ts < 0 || ts > 5){ q.s.visible = false; return; } const g1 = groundH(q.s.position.x, q.s.position.z) + 0.03;
+      if (q.s.position.y > g1 || q.v.y > 0){ q.s.position.addScaledVector(q.v, dt); q.v.y -= 9.8*dt; q.s.rotation.x += dt*9; q.s.rotation.y += dt*6; if (q.s.position.y <= g1){ q.s.position.y = g1; q.v.set(0, 0, 0); q.s.rotation.x = 0; } } });
   });
   addHotspot('tjost', [A.g, B.g], P.tjost[0], gy(P.tjost[0], P.tjost[1]) + 3.0, P.tjost[1], 0);
 }
