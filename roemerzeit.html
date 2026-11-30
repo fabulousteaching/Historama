@@ -108,6 +108,12 @@ kbd{font-family:var(--font-head);font-weight:600;min-width:2em;text-align:center
 .info-text .clip.l{float:left;margin:.3em 16px .5em 0}
 .fact{background:var(--fact);border-left:6px solid var(--fact-line);padding:12px 16px;border-radius:4px;font-size:1.08rem;line-height:1.55}
 .fact-h{font-family:var(--font-head);font-weight:600;margin-bottom:2px}
+/* Mitlesen beim Vorlesen: das gesprochene Wort leuchtet weich auf */
+.kw{border-radius:.3em;transition:background-color .26s ease,box-shadow .26s ease}
+.kw.on{background-color:#ffd978;box-shadow:0 0 0 .13em #ffd978}
+.fact-h.kw{width:fit-content}
+.card.reading .actions{position:sticky;bottom:-1px;z-index:2;margin-left:-8px;margin-right:-8px;padding:10px 8px 6px;background:var(--paper);box-shadow:0 36px 0 0 var(--paper),0 -10px 12px -8px rgba(60,40,20,.28)}
+@media (prefers-reduced-motion: reduce){.kw{transition:none}}
 .info-video{margin:2px 0 16px}
 .vid-btn{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px;border:2px solid var(--line);border-radius:10px;background:var(--paper-2);color:var(--ink);text-decoration:none;font:inherit;font-size:1.05rem;cursor:pointer;text-align:left;box-shadow:0 3px 0 var(--line)}
 .vid-btn:hover{border-color:var(--charcoal)}.vid-btn:focus-visible{outline:3px solid #3c7fd6;outline-offset:2px}
@@ -1503,41 +1509,78 @@ function ashDecal(r){
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshStandardMaterial({ map:ASH_TEX, transparent:true, depthWrite:false, roughness:1, metalness:0, polygonOffset:true, polygonOffsetFactor:-2 }));
   m.rotation.x = -Math.PI/2; m.receiveShadow = true; return m;
 }
-function makeFireFx(parent, s, I, withBase){
+/* Flammen: weich bewegte Zungen. Jede Zunge ist eine Fläche, die sich zur Kamera dreht; Umriss, Farbe und Flackern rechnet der Shader aus Rauschen,
+   das nach oben wandert. So lodert das Feuer gleichmässig, ohne zu springen. */
+const FLAME_VS = `uniform vec2 uSize; varying vec2 vUv;
+void main(){ vUv = uv; vec4 c = modelViewMatrix*vec4(0., 0., 0., 1.); vec3 up = normalize((modelViewMatrix*vec4(0., 1., 0., 0.)).xyz), rt = normalize(cross(up, vec3(0., 0., 1.)));
+  gl_Position = projectionMatrix*vec4(c.xyz + rt*position.x*uSize.x + up*position.y*uSize.y, 1.); }`;
+const FLAME_FS = `uniform float uT, uSeed, uGain; varying vec2 vUv;
+float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
+float fbm(vec2 p){ return vn(p)*0.55 + vn(p*2.1 + 11.7)*0.3 + vn(p*4.3 + 5.1)*0.15; }
+void main(){ float y = vUv.y, x = (vUv.x - 0.5)*2., t = uT + uSeed*17.;
+  x += (fbm(vec2(y*1.7 - t*1.25, uSeed*7.)) - 0.5)*0.75*y*y + (vn(vec2(y*4.5 - t*2.9, uSeed*3. + 9.)) - 0.5)*0.16*y;
+  float w = 0.8*pow(max(0., 1. - y), 0.62);
+  float n = fbm(vec2(x*2.3 + uSeed*13., y*2.8 - t*2.4));
+  float f = 1. - abs(x)/max(w, 0.001); f += (n - 0.5)*(0.45 + 1.25*y);
+  float a = smoothstep(0.03, 0.42, f)*smoothstep(0., 0.09, y)*(1. - smoothstep(0.82, 1., y));
+  float heat = clamp(f*0.85 + 0.28 - y*0.6, 0., 1.);
+  vec3 col = mix(vec3(0.85, 0.13, 0.015), vec3(1., 0.42, 0.045), smoothstep(0.05, 0.4, heat));
+  col = mix(col, vec3(1., 0.74, 0.17), smoothstep(0.36, 0.7, heat)); col = mix(col, vec3(1., 0.93, 0.58), smoothstep(0.72, 1., heat));
+  gl_FragColor = vec4(col*uGain, a*0.94);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+let FLAME_GEO = null;
+function makeFlame(parent, w, h, x, y, z, seed, gain){
+  if (!FLAME_GEO){ FLAME_GEO = new THREE.PlaneGeometry(1, 1); FLAME_GEO.translate(0, 0.5, 0); }
+  const m = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, side:THREE.DoubleSide, vertexShader:FLAME_VS, fragmentShader:FLAME_FS,
+    uniforms:{ uT:{ value:0 }, uSeed:{ value:seed }, uGain:{ value:gain || 1.5 }, uSize:{ value:new THREE.Vector2(w, h) } } });
+  const f = new THREE.Mesh(FLAME_GEO, m); f.position.set(x, y, z); f.frustumCulled = false; f.renderOrder = 3; parent.add(f); return m;
+}
+/* Feuer: Glutbett, Flammen, Funken, Rauch und flackerndes Licht. s = Grösse, I = Lichtstärke.
+   withBase === false: nur Flammen (für Öfen und Fackeln). logs: angekohlte Scheite, sternförmig ins Feuer geschoben. */
+function makeFireFx(parent, s, I, withBase, logs){
   const g = new THREE.Group(); parent.add(g); const base = withBase !== false;
+  let emb = null;
   if (base){
-    const coals = []; for (let i=0;i<16;i++){ const a = R(0,TAU), d = R(0,0.45)*s; coals.push(part(ROCK_GEOS[i%8], '#1a1410', Math.cos(a)*d, 0.05*s, Math.sin(a)*d, R(0,3),R(0,3),R(0,3), 0.1*s, 0.06*s, 0.08*s)); }
-    const cm = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9, metalness:0, emissive:lin(1.0, 0.3, 0.05), emissiveIntensity:2.5 });
-    const coal = new THREE.Mesh(mergeParts(coals), cm); g.add(coal);
-    anims.push(t => { cm.emissiveIntensity = 2.3 + Math.sin(t*3.1)*0.5 + Math.sin(t*7.3)*0.3; });
+    // Glutbett: schwarze Holzkohle, dazwischen glühende Stücke
+    const coal = [], glow = []; for (let i=0;i<22;i++){ const a = R(0,TAU), d = Math.sqrt(R(0,1))*0.42*s, hot = i % 3 !== 0;
+      (hot ? glow : coal).push(part(ROCK_GEOS[i%8], hot ? '#3a1408' : '#16110d', Math.cos(a)*d, (hot ? 0.035 : 0.05)*s, Math.sin(a)*d, R(0,3),R(0,3),R(0,3), R(0.07,0.11)*s, R(0.04,0.06)*s, R(0.06,0.09)*s)); }
+    g.add(new THREE.Mesh(mergeParts(coal), new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, metalness:0 })));
+    emb = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9, metalness:0, emissive:lin(1.0, 0.24, 0.03), emissiveIntensity:1.5 }); g.add(new THREE.Mesh(mergeParts(glow), emb));
   }
-  const NF = Math.max(8, Math.round((HQ ? 24 : 12) * Math.min(1, s + 0.3)));
-  const flames = [];
-  for (let i=0;i<NF;i++){
-    const m = new THREE.SpriteMaterial({ map:TEX.flame.map, color:new THREE.Color(1,1,1), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false });
-    const sp = new THREE.Sprite(m); g.add(sp);
-    flames.push({ sp, m, ph:i/NF + R(0,0.05), v:R(0.85,1.25), dx:R(-0.24,0.24)*s, dz:R(-0.24,0.24)*s, sz:R(0.8,1.2) });
+  if (logs){
+    // Scheite: aussen Rinde, zur Mitte hin verkohlt, die Enden liegen übereinander in der Glut
+    const st = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0);
+    const stick = (r0, r1, a, b, hex) => { V.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = V.length(); Q.setFromUnitVectors(UP, V.normalize()); E.setFromQuaternion(Q);
+      st.push(part(new THREE.CylinderGeometry(r1, r0, L, 8), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, E.x, E.y, E.z)); };
+    const n = 5; for (let i=0;i<n;i++){ const a = i/n*TAU + 0.35, ca = Math.cos(a), sa = Math.sin(a), ro = 1.25*s, rm = 0.55*s, ri = 0.07*s, yo = 0.09*s, ym = 0.2*s, yi = (0.3 + (i % 2)*0.07)*s, rad = (0.105 + (i % 3)*0.012)*s;
+      stick(rad, rad*0.96, [ca*ro, yo, sa*ro], [ca*rm, ym, sa*rm], i % 2 ? '#4a3524' : '#553d29'); stick(rad*0.96, rad*0.85, [ca*rm, ym, sa*rm], [ca*ri, yi, sa*ri], '#15100c'); }
+    for (let i=0;i<4;i++){ const a = i/4*TAU + 1.1, ca = Math.cos(a), sa = Math.sin(a); stick(0.045*s, 0.03*s, [ca*0.5*s, 0.1*s, sa*0.5*s], [ca*-0.06*s, 0.62*s, sa*-0.06*s], '#1a130e'); }
+    const lm = new THREE.Mesh(mergeParts(st), VC); lm.castShadow = lm.receiveShadow = true; g.add(lm);
   }
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:lin(1.4, 0.55, 0.14), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0.4 }));
-  glow.scale.set(2.8*s, 2.0*s, 1); glow.position.y = 0.5*s; g.add(glow);
-  const NE = base ? (HQ ? 36 : 18) : 6, ep = new Float32Array(NE*3), ev = [];
-  for (let i=0;i<NE;i++) ev.push({ v:R(0.7,1.6), ph:R(0,1), dx:R(-0.5,0.5), dz:R(-0.5,0.5) });
+  // Flammen: eine grosse Zunge in der Mitte, kleinere daneben
+  const tiny = s < 0.1;   // Kerzen und Öllampen: eine ruhige kleine Flamme ohne Funken
+  const fl = [], y0 = (base ? 0.05 : 0)*s, FL = tiny ? [[0.9, 1.5, 0, 0, 0], [0.55, 1.0, 0.02, 0.02, 1]] : HQ ? [[1.0, 1.55, 0, 0, 0], [0.72, 1.12, -0.2, 0.1, 1], [0.68, 1.02, 0.19, -0.12, 2], [0.5, 0.75, 0.03, 0.2, 3]] : [[1.05, 1.5, 0, 0, 0], [0.75, 1.05, 0.12, 0.08, 1]];
+  for (const [w, h, dx, dz, k] of FL) fl.push(makeFlame(g, w*s, h*s, dx*s, y0, dz*s, R(0, 1) + k, k ? 1.35 : 1.55));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:lin(1.3, 0.5, 0.12), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0.22 }));
+  glow.scale.set(2.3*s, 1.9*s, 1); glow.position.y = 0.5*s; g.add(glow);
+  // Funken steigen mit dem Rauch auf
+  const NE = tiny ? 0 : base ? (HQ ? 16 : 9) : 4, ep = new Float32Array(NE*3), ev = [];
+  for (let i=0;i<NE;i++) ev.push({ v:R(0.7,1.5), ph:R(0,1), dx:R(-0.4,0.4), dz:R(-0.4,0.4) });
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ep,3));
-  const pts = new THREE.Points(eg, new THREE.PointsMaterial({ map:softTex, color:lin(4.0, 1.4, 0.3), size:0.08*Math.max(0.5, s), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+  const pts = new THREE.Points(eg, new THREE.PointsMaterial({ map:softTex, color:lin(2.6, 1.0, 0.25), size:0.055*Math.max(0.5, s), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
   pts.frustumCulled = false; g.add(pts);
   if (base) addSmoke(g, HQ ? 10 : 6, 0, 1.4*s, 0, 1.2*s, '#6f6c68', 3.2*s);
   const light = I > 0 ? new THREE.PointLight(0xff8a3c, I, 0, 2) : null; if (light){ light.position.y = 0.8*s; g.add(light); }
   anims.push(t => {
-    for (const f of flames){
-      const k = (t*0.95*f.v + f.ph) % 1, sway = Math.sin(t*5 + f.ph*20)*0.06*s;
-      f.sp.position.set(f.dx*(1-k) + sway, (0.12 + k*1.15*f.sz)*s, f.dz*(1-k));
-      f.sp.scale.set((0.62 - k*0.38)*f.sz*s, (0.95 - k*0.35)*f.sz*s, 1);
-      const a = Math.pow(Math.sin(Math.min(1, k*1.15)*Math.PI), 0.8);
-      f.m.color.setRGB(3.2*a, Math.max(0, 1.55 - k*0.9)*a, Math.max(0, 0.55 - k*0.5)*a);
-    }
-    if (light) light.intensity = I * (0.85 + 0.12*Math.sin(t*13) + 0.08*Math.sin(t*29 + 1.3));
-    glow.material.opacity = 0.34 + 0.08*Math.sin(t*11);
-    for (let i=0;i<NE;i++){ const e = ev[i], k = (t*0.35*e.v + e.ph) % 1; ep[i*3] = (e.dx*k + Math.sin(t*3+i)*0.1*k)*s*1.4; ep[i*3+1] = (0.3 + k*3.4)*s; ep[i*3+2] = e.dz*k*s*1.4; }
+    for (const m of fl) m.uniforms.uT.value = t;
+    const fk = 0.5 + 0.28*Math.sin(t*2.3) + 0.14*Math.sin(t*5.9 + 1.1) + 0.08*Math.sin(t*13.7 + 0.4);   // ruhiges Flackern von Glut und Licht
+    if (emb) emb.emissiveIntensity = 1.2 + 0.7*fk;
+    if (light) light.intensity = I*(0.82 + 0.26*fk);
+    glow.material.opacity = 0.18 + 0.08*fk;
+    for (let i=0;i<NE;i++){ const e = ev[i], k = (t*0.3*e.v + e.ph) % 1; ep[i*3] = (e.dx*k + Math.sin(t*2.4 + i)*0.12*k)*s*1.3; ep[i*3+1] = (0.35 + k*2.6)*s; ep[i*3+2] = (e.dz*k + Math.cos(t*2.1 + i*1.7)*0.1*k)*s*1.3; }
     eg.attributes.position.needsUpdate = true;
   });
   return { group:g, light };
@@ -3921,7 +3964,8 @@ function buildCuria(){
   for (const sx of [-1, 1]){ for (const z of [-3, 0, 3]) mk(new THREE.PlaneGeometry(0.9, 1.6), M('#2a2420', { tex:null, roughness:1 }), g, sx*(W/2 + 0.01), 5.4, z, 0, sx*Math.PI/2, 0);
     wbox(g, 0.06, 0.8, D, R.marble, sx*(W/2 + 0.02), 0, 0, 0, 1); }
   for (const sx of [-1, 1]) wbox(g, W/2 - 1.35, 0.8, 0.06, R.marble, sx*(W/4 + 0.675), 0, D/2 + 0.02, 0, 1);   // Sockel, an der Tür offen
-  for (const sx of [-1, 1]){ const dr = mk(new THREE.BoxGeometry(1.3, 4.4, 0.08), R.bronze, g, sx*1.66, 2.2, D/2 + 0.55, 0, -sx*1.1, 0); dr.castShadow = true; }
+  for (const sx of [-1, 1]){ const dr = mk(new THREE.BoxGeometry(1.3, 4.4, 0.08), R.bronze, g, sx*1.66, 2.2, D/2 + 0.55, 0, -sx*1.1, 0); dr.castShadow = true;
+    const th = -sx*1.1, cx = sx*1.66, cz = D/2 + 0.55; g.updateWorldMatrix(true, false); wallSeg(g, cx - 0.65*Math.cos(th), cz + 0.65*Math.sin(th), cx + 0.65*Math.cos(th), cz - 0.65*Math.sin(th), 0.08); }   // die offenen Türflügel sind fest
   for (let k=0;k<3;k++) wbox(g, 4.0 - k*0.3, 0.12, 0.45, R.marble, 0, -0.12 + k*0.0, D/2 + 0.2 + (2 - k)*0.0 + 0.25, 0, 1);
   // Boden mit farbigem Marmor
   { const ft = canvasTex(256, 256, (x, Wd, Hd) => { const r = mulberry32(633); for (let j=0;j<4;j++) for (let i=0;i<4;i++){ x.fillStyle = (i + j) % 2 ? '#e8e2d4' : '#b8a888'; x.fillRect(i*64, j*64, 64, 64);
@@ -5671,7 +5715,7 @@ function buildCityWall(){
       for (let s = p0 + 0.4; s < p1 - 0.3; s += 1.3){ const x = a[0] + ux*s + nx*(WT/2 - 0.2), z = a[1] + uz*s + nz*(WT/2 - 0.2); box(x, z, Math.abs(ux)*0.65 + Math.abs(uz)*0.4, Math.abs(uz)*0.65 + Math.abs(ux)*0.4, WH, WH + 0.8); }
       colliders.push({ ax:a[0] + ux*p0, az:a[1] + uz*p0, bx:a[0] + ux*p1, bz:a[1] + uz*p1, r:WT/2 + 0.1 }); }
     for (let s = 0; s <= L + 0.1; s += L/Math.round(L/24)){ const x = a[0] + ux*s, z = a[1] + uz*s; if (gaps.some(t => Math.abs(t - s) < 9)) continue;
-      box(x, z, 4.4, 4.4, base, WH + 2.8); pyramid(x, z, 2.6, WH + 2.8, 1.5); colliders.push({ x, z, r:2.6 }); } }
+      box(x, z, 4.4, 4.4, base, WH + 2.8); pyramid(x, z, 2.6, WH + 2.8, 1.5); colliders.push({ x, z, r:2.95 }); } }   // der Kreis deckt auch die Ecken des Turms
   // Tore: Torbau mit zwei Durchgängen, daneben zwei Türme
   for (const [gx, gz, side] of GATES){ const g = grp(gx, gz); g.rotation.y = side ? Math.PI/2 : 0; keep(g);
     // Im Süden ist der Triumphbogen das Tor: dort nur die beiden Tortürme
@@ -5791,6 +5835,7 @@ function buildTemplePrecinct(){
   const alt = new THREE.Group(); alt.position.set(0, 0, 4.6); g.add(alt); wbox(alt, 1.2, 1.0, 0.9, R.marble, 0, 0, 0, 0, 1); { const ff = new THREE.Group(); ff.position.y = 1.02; alt.add(ff); makeFireFx(ff, 0.15, 1.2, false); }
   g.updateWorldMatrix(true, false); wallSeg(g, -W/2, -D/2, W/2, -D/2, 0.3); wallSeg(g, -W/2, -D/2, -W/2, D/2, 0.3); wallSeg(g, W/2, -D/2, W/2, D/2, 0.3); wallSeg(g, -W/2, D/2, -1.2, D/2, 0.3); wallSeg(g, 1.2, D/2, W/2, D/2, 0.3);
   wallSeg(g, -2.8, -5.4, 2.8, -5.4, 0.2); wallSeg(g, -2.8, -5.4, -2.8, 2.2, 0.2); wallSeg(g, 2.8, -5.4, 2.8, 2.2, 0.2); wallSeg(g, -1.9, 3.6, 1.9, 3.6, 0.2); wallSeg(g, 0, 4.6, 0.01, 4.6, 0.7);
+  for (const sd of [-1, 1]) wallSeg(g, sd*2.8, 2.2, sd*1.9, 3.6, 0.2);   // die Ecken neben der Treppe schliessen: sonst kam man seitlich in den Tempel hinein
 }
 
 /* ===================== DER HAFEN ===================== */
@@ -6253,25 +6298,68 @@ function speechParts(plain){
   return parts.filter(Boolean);
 }
 function stopSpeech(){ speechRun++; if (tonAudio){ try { tonAudio.pause(); } catch(e){} tonAudio = null; }
-  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; }
-/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/roemerzeit/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts. */
-const TON = 'ton/roemerzeit/'; let tonAudio = null;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; }
+/* ---- Mitlesen: Das gerade gesprochene Wort wird weich hervorgehoben, und der Text läuft von selbst mit ---- */
+const KARA = { groups:[], n:0, cur:-1, raf:0, userT:0 };
+/* Jedes Wort der Karte bekommt eine eigene Hülle. Reihenfolge wie in der Tonaufnahme: Titel, Absätze, «Wusstest du?», Merksatz.
+   Ein Wort endet nur an einem Leerzeichen: «<b>Nomaden</b>,» bleibt ein Wort aus zwei Hüllen. */
+function karaWrap(){
+  if ($('#infoTitle').querySelector('.kw') && KARA.n) return;
+  const groups = []; let open = false;
+  const walk = el => { for (const n of [...el.childNodes]){
+    if (n.nodeType === 3){ const parts = n.nodeValue.split(/([ \t\n\r]+)/), f = document.createDocumentFragment();
+      for (const p of parts){ if (!p) continue; if (/^[ \t\n\r]+$/.test(p)){ f.appendChild(document.createTextNode(p)); open = false; continue; }
+        if (!open){ groups.push([]); open = true; } const s = document.createElement('span'); s.className = 'kw'; s.textContent = p; groups[groups.length - 1].push(s); f.appendChild(s); }
+      el.replaceChild(f, n); }
+    else if (n.nodeType === 1 && !n.classList.contains('clip')) walk(n); } };
+  const block = el => { open = false; walk(el); open = false; };
+  block($('#infoTitle')); document.querySelectorAll('#infoText p').forEach(block);
+  const h = document.querySelector('#infoCard .fact-h'); h.classList.add('kw'); groups.push([h]);
+  block($('#infoFact')); KARA.groups = groups; KARA.n = groups.length; KARA.cur = -1;
+}
+function karaSet(i){
+  if (i === KARA.cur) return; const g = KARA.groups;
+  if (g[KARA.cur]) for (const s of g[KARA.cur]) s.classList.remove('on');
+  KARA.cur = i; if (g[i]){ for (const s of g[i]) s.classList.add('on'); karaFollow(g[i][0]); }
+}
+/* Der Text läuft mit: Rutscht das Wort aus dem mittleren Bereich der Karte, gleitet die Karte nach. Wer selbst scrollt, wird ein paar Sekunden nicht gestört. */
+function karaFollow(el){
+  if (performance.now() - KARA.userT < 3500) return; const box = $('#infoCard'), br = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - br.top, vh = box.clientHeight;
+  if (top > vh*0.6 || top < vh*0.16){ const y = Math.max(0, box.scrollTop + top - vh*0.36); try { box.scrollTo({ top:y, behavior:'smooth' }); } catch(e){ box.scrollTop = y; } }
+}
+function karaEnd(){ cancelAnimationFrame(KARA.raf); KARA.raf = 0; if (KARA.groups[KARA.cur]) for (const s of KARA.groups[KARA.cur]) s.classList.remove('on'); KARA.cur = -1; $('#infoCard').classList.remove('reading'); }
+for (const ev of ['wheel', 'touchmove']) $('#infoCard').addEventListener(ev, () => { KARA.userT = performance.now(); }, { passive:true });
+/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/roemerzeit/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts.
+   zeiten.json enthält zu jedem Wort den Zeitpunkt in Hundertstelsekunden. */
+const TON = 'ton/roemerzeit/'; let tonAudio = null, ZEITEN = null;
+function zeiten(){ if (!ZEITEN) ZEITEN = new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', TON + 'zeiten.json'); x.onload = () => { try { res(JSON.parse(x.responseText) || {}); } catch(e){ res({}); } }; x.onerror = () => res({}); x.send(); }); return ZEITEN; }
 function readStation(id, text){
   if (speaking){ stopSpeech(); return; }
   const run = ++speechRun, a = new Audio(TON + id + '.mp3'); tonAudio = a; speaking = true; $('#btnRead').textContent = '⏹ Stopp';
-  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text); };
-  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  karaWrap(); $('#infoCard').classList.add('reading'); KARA.userT = 0;
+  zeiten().then(Z => { const z = Z[id]; if (run !== speechRun || !z || z.length !== KARA.n) return;
+    const tick = () => { if (run !== speechRun || tonAudio !== a) return; const t = a.currentTime*100 + 6; let lo = 0, hi = z.length - 1, i = -1;
+      while (lo <= hi){ const m = (lo + hi) >> 1; if (z[m] <= t){ i = m; lo = m + 1; } else hi = m - 1; }
+      if (!a.paused) karaSet(i); KARA.raf = requestAnimationFrame(tick); };
+    KARA.raf = requestAnimationFrame(tick); });
+  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text, true); };
+  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
   a.onerror = device;
   const p = a.play(); if (p && p.catch) p.catch(device);
 }
-function speak(text){
-  if (!window.speechSynthesis){ toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
+function speak(text, follow){
+  if (!window.speechSynthesis){ karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
   if (speaking){ stopSpeech(); return; }
   const parts = speechParts(forSpeech(text)), v = germanVoice(), soft = !!v && /natural|neural|premium|enhanced|erweitert|siri|google/i.test(v.name), run = ++speechRun;
-  const done = () => { if (run === speechRun){ speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  const done = () => { if (run === speechRun){ speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  /* Mitlesen mit der Gerätestimme: Satz für Satz, und Wort für Wort, wo das Gerät die Wortgrenzen meldet */
+  const words = p => p.split(/\s+/).filter(Boolean).length, cnt = parts.map(words), C = cnt.reduce((x, y) => x + y, 0) || 1, from = []; { let k = 0; for (const c of cnt){ from.push(k); k += c; } }
+  const mark = k => { if (follow && run === speechRun && KARA.n) karaSet(Math.max(0, Math.min(KARA.n - 1, Math.round(k/C*KARA.n)))); };
   speechSynthesis.cancel();
   parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p);
     u.lang = v ? v.lang : 'de-DE'; if (v) u.voice = v; u.rate = soft ? 0.96 : 0.9; u.pitch = soft ? 1 : 0.94; u.volume = 0.9;
+    u.onstart = () => mark(from[i]);
+    u.onboundary = e => { if (!e.name || e.name === 'word') mark(from[i] + words(p.slice(0, e.charIndex))); };
     if (i === parts.length - 1) u.onend = done;
     u.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled') done(); };
     speechSynthesis.speak(u); });
@@ -7232,7 +7320,8 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 7) drag.moved = true;
     const k = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
-    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + dy*k));
+    /* Mit dem Finger folgt der Blick der Wischrichtung: nach oben wischen = nach oben schauen. Mit der Maus zieht man das Bild wie bisher. */
+    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + (e.pointerType === 'mouse' ? dy : -dy)*k));
   }
 });
 function endDrag(e){ if (!drag || e.pointerId !== drag.id) return; const click = !drag.moved && performance.now() - drag.t < 650; drag = null; if (click) handleClick(e.clientX, e.clientY); }
@@ -7472,18 +7561,94 @@ $('#btnStart').addEventListener('click', () => closeModal());
 
 const clock = new THREE.Clock();
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0,0,0,'YXZ'), tmpV = new THREE.Vector3();
-/* Nur zeichnen und bewegen, was in der Nähe ist */
+/* ===== Die Umgebung wird nach und nach eingeblendet =====
+   Jede Szene (Zone) erscheint erst, wenn man näher kommt. Innerhalb einer Szene erscheinen kleine Dinge später als grosse,
+   und nur was nahe ist, wirft Schatten. So bleibt die Zahl der gezeichneten Teile klein, und die Welt läuft flüssig. */
+const VIEW = { k:HQ ? 1 : 0.85, level:0, shadowEvery:HQ ? 2 : 3 };
+function viewDist(r){ return r < 0.9 ? 34 : r < 2.6 ? 60 : r < 6 ? 85 : r < 14 ? 130 : 1e9; }
+const _mb = new THREE.Box3(), _ms = new THREE.Sphere();
+function memberInfo(m){
+  m.updateWorldMatrix(true, true); _mb.makeEmpty().expandByObject(m); const w = m.matrixWorld.elements, e = { m, ox:0, oy:0, oz:0, r:0, D:1e9, S:1e9, casters:null, on:true, sh:true, was:true };
+  if (!_mb.isEmpty()){ _mb.getBoundingSphere(_ms); e.r = _ms.radius; e.ox = _ms.center.x - w[12]; e.oy = _ms.center.y - w[13]; e.oz = _ms.center.z - w[14]; e.D = viewDist(e.r); if (e.r < 2.6) e.S = 22; }
+  if (m.isInstancedMesh){ const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const gh = g.boundingBox.max.y - g.boundingBox.min.y;   // Pflanzen und Steine in Feldern: nach Wuchshöhe
+    e.D = gh < 1.3 ? 56 : gh < 4.2 ? 110 : 1e9; e.S = gh < 1.3 ? 0 : 1e9; }
+  return e;
+}
+/* Grosse Gruppen (ein Haus mit Möbeln und Leuten) werden in ihre Teile zerlegt: so verschwindet der Krug früher als die Mauer. */
+function collectItems(m, out, depth, far){
+  const e = memberInfo(m);
+  if (depth < 3 && e.r > 5 && m.children.length > 1 && !m.isMesh && !m.isSprite && !m.isLight){ for (const c of m.children) if (c.visible && !c.isLight) collectItems(c, out, depth + 1, far); return; }
+  if (far && e.r >= 4 && !m.isInstancedMesh) e.D = 1e9;      // Mauern, Dächer und Säulen grosser Bauten bleiben von weitem sichtbar
+  if (e.S < 1e8){ e.casters = []; m.traverse(o => { if (o.castShadow && o.isMesh) e.casters.push(o); }); if (!e.casters.length){ e.casters = null; e.S = 1e9; } else if (e.S === 0){ for (const c of e.casters) c.castShadow = false; e.casters = null; e.S = 1e9; } }
+  out.push(e);
+}
 let zoneT = -1;
 function updateZones(t){
-  if (t - zoneT < 0.3) return; zoneT = t;
-  for (const z of ZONES){ const act = camera.position.distanceTo(z.center) - z.radius < z.R;
-    if (act !== z.active){ z.active = act; for (const m of z.members) m.visible = act; } }
+  if (t - zoneT < 0.25) return; zoneT = t; const cp = camera.position, k = VIEW.k;
+  for (const z of ZONES){ const act = cp.distanceTo(z.center) - z.radius < z.R*(z.R > 500 ? 1 : Math.max(0.8, k));
+    if (act !== z.active){ z.active = act; for (const m of z.members) m.visible = act; if (act) for (const e of z.items) if (!e.on && !e.wrap) e.m.visible = false; }
+    if (!act) continue;
+    for (const e of z.items){ const m = e.m, w = m.matrixWorld.elements, dx = w[12] + e.ox - cp.x, dy = w[13] + e.oy - cp.y, dz = w[14] + e.oz - cp.z, d = Math.sqrt(dx*dx + dy*dy + dz*dz) - e.r;
+      const on = d < e.D*k*(e.on ? 1.08 : 1);   // etwas Spielraum, damit an der Grenze nichts flackert
+      if (on !== e.on){ e.on = on; if (e.wrap) e.wrap.visible = on; else if (on) m.visible = e.was; else { e.was = m.visible; m.visible = false; } }
+      else if (!on && !e.wrap && m.visible && m.parent){      // das Teil blendet sich selbst ein und aus (z. B. Leute, die in ein Haus gehen): eine Hülle übernimmt das Ausblenden
+        const w = new THREE.Group(); w.userData.keep = true; m.parent.add(w); w.add(m); w.visible = false; e.wrap = w; }
+      if (on && e.casters){ const sh = d < e.S*(e.sh ? 1.12 : 1); if (sh !== e.sh){ e.sh = sh; for (const c of e.casters) c.castShadow = sh; } } } }
 }
+/* Die grossen Bauten sind immer da (Markierung keep). Ihre Einrichtung und ihre Leute erscheinen aber erst aus der Nähe. */
+function streamKept(){
+  const skip = new Set(); for (const h of markers){ skip.add(h.marker); if (h.ring) skip.add(h.ring); }
+  const z = { members:[], R:1e6, active:true, center:new THREE.Vector3(), radius:0, items:[] };
+  for (const o of scene.children){ if (!o.userData.keep || skip.has(o) || o.isLight || o.isSprite || o.isPoints || o.isLine) continue; collectItems(o, z.items, 0, true); }
+  ZONES.push(z);
+}
+/* Was unter einem Dach steht (Möbel, Geschirr, Leute in den Häusern), sieht man von draussen kaum: es erscheint erst kurz vor der Tür. */
+function classifyIndoor(){
+  const bigs = [], rc = new THREE.Raycaster(), o3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dn = new THREE.Vector3(0, -1, 0), nm = new THREE.Matrix3(), nv = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes.position && Math.abs(o.matrixWorld.determinant()) > 1e-9){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (bs && bs.radius*o.matrixWorld.getMaxScaleOnAxis() >= 3.5 && bs.radius < 400) bigs.push(o); } });
+  // ein Dach zählt nur, wenn es wirklich über dem Teil liegt und einigermassen waagrecht ist (keine Segel, keine Mauern)
+  const roof = (x, z, hits) => { for (const h of hits){ if (Math.hypot(h.point.x - x, h.point.z - z) > 0.3 || !h.face) continue; nv.copy(h.face.normal).applyMatrix3(nm.getNormalMatrix(h.object.matrixWorld)).normalize(); if (Math.abs(nv.y) > 0.35) return true; } return false; };
+  for (const z of ZONES) for (const e of z.items){ if (e.r >= 2.6 || e.m.isInstancedMesh) continue; const w = e.m.matrixWorld.elements, x = w[12] + e.ox, y = w[13] + e.oy, zz = w[14] + e.oz;
+    o3.set(x, y + Math.min(e.r, 0.8), zz); rc.set(o3, up); rc.far = 14; let hit = roof(x, zz, rc.intersectObjects(bigs, false));
+    if (!hit){ o3.set(x, y + 14, zz); rc.set(o3, dn); rc.far = 14 - e.r - 0.3; hit = roof(x, zz, rc.intersectObjects(bigs, false)); }
+    if (hit){ e.D = Math.min(e.D, e.r < 0.9 ? 17 : 23); if (e.casters) e.S = 11; e.indoor = true; } }
+}
+/* Lichter: Jedes Feuer und jede Lampe hat ein eigenes Punktlicht. Gerechnet werden aber nur die nächsten: ein kleiner Vorrat echter
+   Lichter übernimmt jeweils die nächstgelegenen Flammen, die weiter entfernten blenden weich aus. */
+const LIGHT_POOL = [], VLIGHTS = [], _lp = new THREE.Vector3();
+function poolLights(n){
+  scene.traverse(o => { if (o.isPointLight) VLIGHTS.push(o); });
+  for (const l of VLIGHTS){ l.isLight = false; l.isPointLight = false; l.userData.d = 0; }      // bleibt als Träger von Ort, Farbe und Stärke in der Szene
+  for (let i=0;i<n;i++){ const l = new THREE.PointLight(0xffffff, 0, 0, 2); l.userData.keep = true; scene.add(l); LIGHT_POOL.push(l); }
+}
+function updateLightPool(){
+  const n = LIGHT_POOL.length; if (!n) return; const cp = camera.position;
+  for (const l of VLIGHTS){ l.getWorldPosition(_lp); l.userData.d = l.visible && l.intensity > 0 ? _lp.distanceTo(cp) : 1e9; }
+  VLIGHTS.sort((a, b) => a.userData.d - b.userData.d);
+  const dc = Math.min(46, VLIGHTS.length > n ? VLIGHTS[n].userData.d : 46);
+  for (let i=0;i<n;i++){ const p = LIGHT_POOL[i], l = VLIGHTS[i]; if (!l || l.userData.d >= dc){ p.intensity = 0; continue; }
+    l.getWorldPosition(p.position); p.color.copy(l.color); p.distance = l.distance; p.decay = l.decay; p.intensity = l.intensity*(1 - sstep(dc*0.72, dc, l.userData.d)); }
+}
+/* Automatik: Kommt das Gerät nicht nach, wird zuerst die Sichtweite der kleinen Dinge gekürzt, dann die Auflösung gesenkt. */
+const GOV = { n:0, sum:0, t0:0 };
+function governor(raw, t){
+  if (raw > 0.25 || t < GOV.t0) return; GOV.n++; GOV.sum += raw; if (GOV.n < 90) return;
+  const avg = GOV.sum/GOV.n; GOV.n = 0; GOV.sum = 0; if (avg < 0.036 || VIEW.level >= 3) return;      // unter etwa 28 Bildern pro Sekunde wird es zäh
+  VIEW.level++; GOV.t0 = t + 2.5;
+  if (VIEW.level === 1){ VIEW.k *= 0.8; VIEW.shadowEvery++; }
+  else if (VIEW.level === 2){ VIEW.k *= 0.85; composer.setPixelRatio(0.8); if (bloomPass) bloomPass.enabled = false; }      // das Bild wird intern etwas kleiner gerechnet und vergrössert gezeigt
+  else { VIEW.k *= 0.85; VIEW.shadowEvery++; composer.setPixelRatio(0.66); }
+  zoneT = -1;
+}
+let frameNo = 0;
 function loop(){
   requestAnimationFrame(loop);
   if (paused){ clock.getDelta(); return; }
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.getElapsedTime();
-  updateZones(t);
+  updateZones(t); frameNo++;
+  renderer.shadowMap.needsUpdate = frameNo % VIEW.shadowEvery === 0 || frameNo < 4;      // die Schatten werden nur jedes zweite Bild neu gerechnet
+  if (started && !trans && !modal) governor(raw, t);
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*140, 75, Math.sin(a)*140);
     camera.lookAt(0, 0, 0);
@@ -7500,7 +7665,8 @@ function loop(){
   if (typeof fitSkirts === 'function') fitSkirts();
   for (const h of markers){ h.marker.position.y = h.baseY + Math.sin(t*2 + h.x)*0.12; const s = (h.id === hoverId ? 1.45 : 1.15); h.marker.scale.set(s,s,1);
     if (h.ring) h.ring.material.opacity = (h.id === hoverId || h.id === promptId) ? 0.6 : (visited.has(h.id) ? 0.12 : 0.18 + Math.sin(t*3 + h.x)*0.08); }
-  if (started) drawMinimap();
+  if (started && (frameNo & 1)) drawMinimap();
+  updateLightPool();
   composer.render();
 }
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
@@ -7517,6 +7683,7 @@ function zoned(fn, R, center){
     if (center){ z.center.set(center[0], groundH(center[0], center[1]), center[1]); z.radius = 6; }
     else if (made.length){ const box = new THREE.Box3(), sph = new THREE.Sphere(); for (const m of (z.members.length ? z.members : made)){ m.updateWorldMatrix(true, true); box.expandByObject(m); }
       if (!box.isEmpty()){ box.getBoundingSphere(sph); z.center.copy(sph.center); z.radius = Math.min(sph.radius, 45); } }
+    z.items = []; for (const m of z.members) collectItems(m, z.items, 0);
     ZONES.push(z); return res;
   };
 }
@@ -7525,7 +7692,8 @@ buildTriumphArch = zoned(buildTriumphArch, 62, [3, 78]); buildInsulaHouse = zone
 buildThermen = zoned(buildThermen); buildHypokaustum = zoned(buildHypokaustum); buildLatrine = zoned(buildLatrine);
 buildAqueduct = zoned(buildAqueduct); buildFountain = zoned(buildFountain); buildAmphitheater = zoned(buildAmphitheater, 55); buildRoadWorks = zoned(buildRoadWorks);
 buildDrill = zoned(buildDrill, 55, [DRILL.cx, DRILL.cz]); buildArmory = zoned(buildArmory); buildTestudo = zoned(buildTestudo, 55, P.schildkroete); buildCamp = zoned(buildCamp); buildLimes = zoned(buildLimes, 60);
-buildRomulus = zoned(buildRomulus); buildFounding = zoned(buildFounding, 58, [FIELD.cx, FIELD.cz]); buildTownsfolk = zoned(buildTownsfolk, 120, [0, 0]);
+buildRomulus = zoned(buildRomulus); buildFounding = zoned(buildFounding, 58, [FIELD.cx, FIELD.cz]); buildTownsfolk = zoned(buildTownsfolk, 1e6, [0, 0]);
+buildHarbor = zoned(buildHarbor, 1e6, [0, 0]); buildVillas = zoned(buildVillas, 1e6, [0, 0]); buildTombs = zoned(buildTombs, 1e6, [0, 0]); buildTemplePrecinct = zoned(buildTemplePrecinct, 1e6, [0, 0]); buildVegetation = zoned(buildVegetation, 1e6, [0, 0]);
 const loadMsg = $('#loadMsg'), loadBar = $('#loadBar');
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
 const buildErrors = [];
@@ -7580,6 +7748,7 @@ qBtn.addEventListener('click', () => {
     $('#start .actions').before(n);
   }
   if (visited.size) $('#btnStart').textContent = 'Weiter erkunden (' + visited.size + ' / ' + STATIONS.length + ') 🏛️';
+  streamKept(); classifyIndoor(); poolLights(HQ ? 6 : 4); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   try { renderer.compile(scene, camera); } catch(e){}
   $('#loading').remove(); $('#start').classList.remove('hidden'); modal = 'start';
   tell({ type:'ready', found:visited.size, total:STATIONS.length });

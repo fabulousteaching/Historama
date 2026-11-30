@@ -108,6 +108,12 @@ kbd{font-family:var(--font-head);font-weight:600;min-width:2em;text-align:center
 .info-text .clip.l{float:left;margin:.3em 16px .5em 0}
 .fact{background:var(--fact);border-left:6px solid var(--fact-line);padding:12px 16px;border-radius:4px;font-size:1.08rem;line-height:1.55}
 .fact-h{font-family:var(--font-head);font-weight:600;margin-bottom:2px}
+/* Mitlesen beim Vorlesen: das gesprochene Wort leuchtet weich auf */
+.kw{border-radius:.3em;transition:background-color .26s ease,box-shadow .26s ease}
+.kw.on{background-color:#ffd978;box-shadow:0 0 0 .13em #ffd978}
+.fact-h.kw{width:fit-content}
+.card.reading .actions{position:sticky;bottom:-1px;z-index:2;margin-left:-8px;margin-right:-8px;padding:10px 8px 6px;background:var(--paper);box-shadow:0 36px 0 0 var(--paper),0 -10px 12px -8px rgba(60,40,20,.28)}
+@media (prefers-reduced-motion: reduce){.kw{transition:none}}
 .info-video{margin:2px 0 16px}
 .vid-btn{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px;border:2px solid var(--line);border-radius:10px;background:var(--paper-2);color:var(--ink);text-decoration:none;font:inherit;font-size:1.05rem;cursor:pointer;text-align:left;box-shadow:0 3px 0 var(--line)}
 .vid-btn:hover{border-color:var(--charcoal)}.vid-btn:focus-visible{outline:3px solid #3c7fd6;outline-offset:2px}
@@ -1677,41 +1683,78 @@ function ashDecal(r){
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshStandardMaterial({ map:ASH_TEX, transparent:true, depthWrite:false, roughness:1, metalness:0, polygonOffset:true, polygonOffsetFactor:-2 }));
   m.rotation.x = -Math.PI/2; m.receiveShadow = true; return m;
 }
-function makeFireFx(parent, s, I, withBase){
+/* Flammen: weich bewegte Zungen. Jede Zunge ist eine Fläche, die sich zur Kamera dreht; Umriss, Farbe und Flackern rechnet der Shader aus Rauschen,
+   das nach oben wandert. So lodert das Feuer gleichmässig, ohne zu springen. */
+const FLAME_VS = `uniform vec2 uSize; varying vec2 vUv;
+void main(){ vUv = uv; vec4 c = modelViewMatrix*vec4(0., 0., 0., 1.); vec3 up = normalize((modelViewMatrix*vec4(0., 1., 0., 0.)).xyz), rt = normalize(cross(up, vec3(0., 0., 1.)));
+  gl_Position = projectionMatrix*vec4(c.xyz + rt*position.x*uSize.x + up*position.y*uSize.y, 1.); }`;
+const FLAME_FS = `uniform float uT, uSeed, uGain; varying vec2 vUv;
+float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
+float fbm(vec2 p){ return vn(p)*0.55 + vn(p*2.1 + 11.7)*0.3 + vn(p*4.3 + 5.1)*0.15; }
+void main(){ float y = vUv.y, x = (vUv.x - 0.5)*2., t = uT + uSeed*17.;
+  x += (fbm(vec2(y*1.7 - t*1.25, uSeed*7.)) - 0.5)*0.75*y*y + (vn(vec2(y*4.5 - t*2.9, uSeed*3. + 9.)) - 0.5)*0.16*y;
+  float w = 0.8*pow(max(0., 1. - y), 0.62);
+  float n = fbm(vec2(x*2.3 + uSeed*13., y*2.8 - t*2.4));
+  float f = 1. - abs(x)/max(w, 0.001); f += (n - 0.5)*(0.45 + 1.25*y);
+  float a = smoothstep(0.03, 0.42, f)*smoothstep(0., 0.09, y)*(1. - smoothstep(0.82, 1., y));
+  float heat = clamp(f*0.85 + 0.28 - y*0.6, 0., 1.);
+  vec3 col = mix(vec3(0.85, 0.13, 0.015), vec3(1., 0.42, 0.045), smoothstep(0.05, 0.4, heat));
+  col = mix(col, vec3(1., 0.74, 0.17), smoothstep(0.36, 0.7, heat)); col = mix(col, vec3(1., 0.93, 0.58), smoothstep(0.72, 1., heat));
+  gl_FragColor = vec4(col*uGain, a*0.94);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+let FLAME_GEO = null;
+function makeFlame(parent, w, h, x, y, z, seed, gain){
+  if (!FLAME_GEO){ FLAME_GEO = new THREE.PlaneGeometry(1, 1); FLAME_GEO.translate(0, 0.5, 0); }
+  const m = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, side:THREE.DoubleSide, vertexShader:FLAME_VS, fragmentShader:FLAME_FS,
+    uniforms:{ uT:{ value:0 }, uSeed:{ value:seed }, uGain:{ value:gain || 1.5 }, uSize:{ value:new THREE.Vector2(w, h) } } });
+  const f = new THREE.Mesh(FLAME_GEO, m); f.position.set(x, y, z); f.frustumCulled = false; f.renderOrder = 3; parent.add(f); return m;
+}
+/* Feuer: Glutbett, Flammen, Funken, Rauch und flackerndes Licht. s = Grösse, I = Lichtstärke.
+   withBase === false: nur Flammen (für Öfen und Fackeln). logs: angekohlte Scheite, sternförmig ins Feuer geschoben. */
+function makeFireFx(parent, s, I, withBase, logs){
   const g = new THREE.Group(); parent.add(g); const base = withBase !== false;
+  let emb = null;
   if (base){
-    const coals = []; for (let i=0;i<16;i++){ const a = R(0,TAU), d = R(0,0.45)*s; coals.push(part(ROCK_GEOS[i%8], '#1a1410', Math.cos(a)*d, 0.05*s, Math.sin(a)*d, R(0,3),R(0,3),R(0,3), 0.1*s, 0.06*s, 0.08*s)); }
-    const cm = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9, metalness:0, emissive:lin(1.0, 0.3, 0.05), emissiveIntensity:2.5 });
-    const coal = new THREE.Mesh(mergeParts(coals), cm); g.add(coal);
-    anims.push(t => { cm.emissiveIntensity = 2.3 + Math.sin(t*3.1)*0.5 + Math.sin(t*7.3)*0.3; });
+    // Glutbett: schwarze Holzkohle, dazwischen glühende Stücke
+    const coal = [], glow = []; for (let i=0;i<22;i++){ const a = R(0,TAU), d = Math.sqrt(R(0,1))*0.42*s, hot = i % 3 !== 0;
+      (hot ? glow : coal).push(part(ROCK_GEOS[i%8], hot ? '#3a1408' : '#16110d', Math.cos(a)*d, (hot ? 0.035 : 0.05)*s, Math.sin(a)*d, R(0,3),R(0,3),R(0,3), R(0.07,0.11)*s, R(0.04,0.06)*s, R(0.06,0.09)*s)); }
+    g.add(new THREE.Mesh(mergeParts(coal), new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, metalness:0 })));
+    emb = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9, metalness:0, emissive:lin(1.0, 0.24, 0.03), emissiveIntensity:1.5 }); g.add(new THREE.Mesh(mergeParts(glow), emb));
   }
-  const NF = Math.max(8, Math.round((HQ ? 24 : 12) * Math.min(1, s + 0.3)));
-  const flames = [];
-  for (let i=0;i<NF;i++){
-    const m = new THREE.SpriteMaterial({ map:TEX.flame.map, color:new THREE.Color(1,1,1), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false });
-    const sp = new THREE.Sprite(m); g.add(sp);
-    flames.push({ sp, m, ph:i/NF + R(0,0.05), v:R(0.85,1.25), dx:R(-0.24,0.24)*s, dz:R(-0.24,0.24)*s, sz:R(0.8,1.2) });
+  if (logs){
+    // Scheite: aussen Rinde, zur Mitte hin verkohlt, die Enden liegen übereinander in der Glut
+    const st = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0);
+    const stick = (r0, r1, a, b, hex) => { V.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = V.length(); Q.setFromUnitVectors(UP, V.normalize()); E.setFromQuaternion(Q);
+      st.push(part(new THREE.CylinderGeometry(r1, r0, L, 8), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, E.x, E.y, E.z)); };
+    const n = 5; for (let i=0;i<n;i++){ const a = i/n*TAU + 0.35, ca = Math.cos(a), sa = Math.sin(a), ro = 1.25*s, rm = 0.55*s, ri = 0.07*s, yo = 0.09*s, ym = 0.2*s, yi = (0.3 + (i % 2)*0.07)*s, rad = (0.105 + (i % 3)*0.012)*s;
+      stick(rad, rad*0.96, [ca*ro, yo, sa*ro], [ca*rm, ym, sa*rm], i % 2 ? '#4a3524' : '#553d29'); stick(rad*0.96, rad*0.85, [ca*rm, ym, sa*rm], [ca*ri, yi, sa*ri], '#15100c'); }
+    for (let i=0;i<4;i++){ const a = i/4*TAU + 1.1, ca = Math.cos(a), sa = Math.sin(a); stick(0.045*s, 0.03*s, [ca*0.5*s, 0.1*s, sa*0.5*s], [ca*-0.06*s, 0.62*s, sa*-0.06*s], '#1a130e'); }
+    const lm = new THREE.Mesh(mergeParts(st), VC); lm.castShadow = lm.receiveShadow = true; g.add(lm);
   }
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:lin(1.4, 0.55, 0.14), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0.4 }));
-  glow.scale.set(2.8*s, 2.0*s, 1); glow.position.y = 0.5*s; g.add(glow);
-  const NE = base ? (HQ ? 36 : 18) : 6, ep = new Float32Array(NE*3), ev = [];
-  for (let i=0;i<NE;i++) ev.push({ v:R(0.7,1.6), ph:R(0,1), dx:R(-0.5,0.5), dz:R(-0.5,0.5) });
+  // Flammen: eine grosse Zunge in der Mitte, kleinere daneben
+  const tiny = s < 0.1;   // Kerzen und Öllampen: eine ruhige kleine Flamme ohne Funken
+  const fl = [], y0 = (base ? 0.05 : 0)*s, FL = tiny ? [[0.9, 1.5, 0, 0, 0], [0.55, 1.0, 0.02, 0.02, 1]] : HQ ? [[1.0, 1.55, 0, 0, 0], [0.72, 1.12, -0.2, 0.1, 1], [0.68, 1.02, 0.19, -0.12, 2], [0.5, 0.75, 0.03, 0.2, 3]] : [[1.05, 1.5, 0, 0, 0], [0.75, 1.05, 0.12, 0.08, 1]];
+  for (const [w, h, dx, dz, k] of FL) fl.push(makeFlame(g, w*s, h*s, dx*s, y0, dz*s, R(0, 1) + k, k ? 1.35 : 1.55));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:lin(1.3, 0.5, 0.12), blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0.22 }));
+  glow.scale.set(2.3*s, 1.9*s, 1); glow.position.y = 0.5*s; g.add(glow);
+  // Funken steigen mit dem Rauch auf
+  const NE = tiny ? 0 : base ? (HQ ? 16 : 9) : 4, ep = new Float32Array(NE*3), ev = [];
+  for (let i=0;i<NE;i++) ev.push({ v:R(0.7,1.5), ph:R(0,1), dx:R(-0.4,0.4), dz:R(-0.4,0.4) });
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ep,3));
-  const pts = new THREE.Points(eg, new THREE.PointsMaterial({ map:softTex, color:lin(4.0, 1.4, 0.3), size:0.08*Math.max(0.5, s), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+  const pts = new THREE.Points(eg, new THREE.PointsMaterial({ map:softTex, color:lin(2.6, 1.0, 0.25), size:0.055*Math.max(0.5, s), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
   pts.frustumCulled = false; g.add(pts);
   if (base) addSmoke(g, HQ ? 10 : 6, 0, 1.4*s, 0, 1.2*s, '#6f6c68', 3.2*s);
   const light = I > 0 ? new THREE.PointLight(0xff8a3c, I, 0, 2) : null; if (light){ light.position.y = 0.8*s; g.add(light); }
   anims.push(t => {
-    for (const f of flames){
-      const k = (t*0.95*f.v + f.ph) % 1, sway = Math.sin(t*5 + f.ph*20)*0.06*s;
-      f.sp.position.set(f.dx*(1-k) + sway, (0.12 + k*1.15*f.sz)*s, f.dz*(1-k));
-      f.sp.scale.set((0.62 - k*0.38)*f.sz*s, (0.95 - k*0.35)*f.sz*s, 1);
-      const a = Math.pow(Math.sin(Math.min(1, k*1.15)*Math.PI), 0.8);
-      f.m.color.setRGB(3.2*a, Math.max(0, 1.55 - k*0.9)*a, Math.max(0, 0.55 - k*0.5)*a);
-    }
-    if (light) light.intensity = I * (0.85 + 0.12*Math.sin(t*13) + 0.08*Math.sin(t*29 + 1.3));
-    glow.material.opacity = 0.34 + 0.08*Math.sin(t*11);
-    for (let i=0;i<NE;i++){ const e = ev[i], k = (t*0.35*e.v + e.ph) % 1; ep[i*3] = (e.dx*k + Math.sin(t*3+i)*0.1*k)*s*1.4; ep[i*3+1] = (0.3 + k*3.4)*s; ep[i*3+2] = e.dz*k*s*1.4; }
+    for (const m of fl) m.uniforms.uT.value = t;
+    const fk = 0.5 + 0.28*Math.sin(t*2.3) + 0.14*Math.sin(t*5.9 + 1.1) + 0.08*Math.sin(t*13.7 + 0.4);   // ruhiges Flackern von Glut und Licht
+    if (emb) emb.emissiveIntensity = 1.2 + 0.7*fk;
+    if (light) light.intensity = I*(0.82 + 0.26*fk);
+    glow.material.opacity = 0.18 + 0.08*fk;
+    for (let i=0;i<NE;i++){ const e = ev[i], k = (t*0.3*e.v + e.ph) % 1; ep[i*3] = (e.dx*k + Math.sin(t*2.4 + i)*0.12*k)*s*1.3; ep[i*3+1] = (0.35 + k*2.6)*s; ep[i*3+2] = (e.dz*k + Math.cos(t*2.1 + i*1.7)*0.1*k)*s*1.3; }
     eg.attributes.position.needsUpdate = true;
   });
   return { group:g, light };
@@ -3922,10 +3965,10 @@ function fwHouse(o){
   // Kamin aus Stein bei Stadthäusern
   if (o.chimney){ wbox(g, 0.6, rise + 1.1, 0.6, MT.stone2, (ridgeZ ? 0.8 : 0) - W*0.15, HT, ridgeZ ? -D*0.2 : 0.4, 0, 1); }
   // Hindernisse: Wände ringsum, bei begehbaren Häusern mit Lücken für die Türen
-  const w2 = W/2 + 0.05, d2 = D/2 + 0.05;
-  const segX = (z, gaps) => { let x0 = -w2; for (const [c, wd] of (gaps || []).sort((a, b) => a[0] - b[0])){ wallSeg(g, x0, z, c - wd/2, z); x0 = c + wd/2; } wallSeg(g, x0, z, w2, z); };
+  const w2 = W/2 + 0.05, d2 = D/2 + 0.05, cr = FH < 2.5 && !o.enter ? 0.4 : 0.12;   // bei niedrigen Häusern hängt die Dachkante auf Kopfhöhe: mehr Abstand
+  const segX = (z, gaps) => { let x0 = -w2; for (const [c, wd] of (gaps || []).sort((a, b) => a[0] - b[0])){ wallSeg(g, x0, z, c - wd/2, z, cr); x0 = c + wd/2; } wallSeg(g, x0, z, w2, z, cr); };
   segX(d2, o.enter && o.door ? [[o.door[0], o.door[1] + 0.1]] : []); segX(-d2, o.enter && o.backDoor ? [[-o.backDoor[0], o.backDoor[1] + 0.1]] : []);
-  wallSeg(g, -w2, -d2, -w2, d2); wallSeg(g, w2, -d2, w2, d2);
+  wallSeg(g, -w2, -d2, -w2, d2, cr); wallSeg(g, w2, -d2, w2, d2, cr);
   if (o.enter){ const fl = mk(boxUV(W - 2*T, 0.06, D - 2*T, 1.6), o.dirtFloor ? houseMats().floor : MT.floor, g, 0, 0.06, 0); fl.receiveShadow = true;
     // Decke, damit man von innen nicht ins Dach sieht
     wbox(g, W, 0.12, D, MT.floor, 0, HT - 0.12, 0, 0, 2); }
@@ -3967,7 +4010,7 @@ function squareTower(x, z, w, H, ry, o){ o = o || {}; const MT = mMats(), g = ne
   vmesh(sl, g);
   if (o.roof){ const rg = new THREE.ConeGeometry(w*0.76, w*(o.steep || 1.3), 4, 1, true).rotateY(Math.PI/4); scaleUV(rg, w*2/1.6, w*1.3/1.6); mk(rg, o.roof, g, 0, H + 0.5 + w*(o.steep || 1.3)/2, 0).material.side = THREE.DoubleSide; }
   else { const zk = []; for (let s=0;s<4;s++) for (let i=0;i<4;i++){ const a = s*Math.PI/2, lx = -w/2 + (i + 0.5)*w/4; zk.push(xf(boxUV(w/4*0.55, 0.9, 0.5, 1.2), Math.sin(a)*(w/2 - 0.25) + Math.cos(a)*lx, H + 0.95, Math.cos(a)*(w/2 - 0.25) - Math.sin(a)*lx, 0, a, 0)); } mk(mergeGeo(zk), MT.stone, g); }
-  if (o.collide !== false){ const h2 = w/2 + 0.05; if (o.gate){ const gw = o.gate/2 + 0.05; wallSeg(g, -h2, -h2, -gw, -h2); wallSeg(g, gw, -h2, h2, -h2); wallSeg(g, -h2, h2, -gw, h2); wallSeg(g, gw, h2, h2, h2); wallSeg(g, -gw, -h2, -gw, h2); wallSeg(g, gw, -h2, gw, h2); }
+  if (o.collide !== false){ const h2 = w/2 + 0.05; if (o.gate){ const gw = o.gate/2 + 0.05; wallSeg(g, -h2, -h2, -gw, -h2); wallSeg(g, gw, -h2, h2, -h2); wallSeg(g, -h2, h2, -gw, h2); wallSeg(g, gw, h2, h2, h2); wallSeg(g, -gw, -h2, -gw, h2); wallSeg(g, gw, -h2, gw, h2); wallSeg(g, -h2, -h2, -h2, h2); wallSeg(g, h2, -h2, h2, h2); }
     else { wallSeg(g, -h2, -h2, h2, -h2); wallSeg(g, -h2, h2, h2, h2); wallSeg(g, -h2, -h2, -h2, h2); wallSeg(g, h2, -h2, h2, h2); } }
   keep(g); return g; }
 /* Spitzbogenfenster oder Rundbogenfenster als dunkle Fläche mit Steinrahmen */
@@ -5080,7 +5123,7 @@ function buildTownWall(){
     else { const w = 4.4, th = Math.atan2(oz, ox); stone.push(xf(boxUV(w, TH, w, 2), x, gy + TH/2, z, 0, -th, 0));
       const cone = new THREE.ConeGeometry(w*0.76, w*1.5, 4, 1, true).rotateY(Math.PI/4 - th); scaleUV(cone, w*2/1.6, w*1.5/1.6); tiles.push(xf(cone, x, gy + TH + w*0.75, z));
       for (let i=0;i<4;i++){ const a = i*Math.PI/2 - th + Math.PI/2; dark.push(part(new THREE.BoxGeometry(0.14, 0.9, 0.06), '#14110e', x + Math.sin(a)*(w/2 + 0.02), gy + 6, z + Math.cos(a)*(w/2 + 0.02), 0, a, 0)); }
-      const c = hcorners({ x, z, ry:-th, w, d:w }, 0.05); for (let i=0;i<4;i++) colliders.push({ ax:c[i][0], az:c[i][1], bx:c[(i + 1) % 4][0], bz:c[(i + 1) % 4][1], r:0.1 }); }
+      const c = hcorners({ x, z, ry:-th, w, d:w }, 0.05); for (let i=0;i<4;i++) colliders.push({ ax:c[i][0], az:c[i][1], bx:c[(i + 1) % 4][0], bz:c[(i + 1) % 4][1], r:0.1 }); colliders.push({ x, z, r:w*0.71 - 0.25 }); }
     dark.push(part(new THREE.SphereGeometry(0.14, 8, 6), '#c8a040', x, gy + TH + (round ? 2.7*2.6 : 4.4*1.5) + 0.05, z)); }
   mk(mergeGeo(stone), MT.stone, g); mk(mergeGeo(tiles), TR, g); vmesh(dark, g); keep(g);
   // Tore: das Haupttor im Süden (gross, mit Schieferdach), das Westtor und das Wassertor zum Hafen
@@ -5318,11 +5361,14 @@ function buildMuenster(){
     mk(new THREE.CircleGeometry(1.4, 24), new THREE.MeshBasicMaterial({ map:ro, color:C('#d8d0c0') }), gs, Mu.tx0 - 0.02, 8.0, cz, 0, -Math.PI/2, 0).castShadow = false; }
   // Hindernisse: Wände des Schiffs, Chor, Turm mit Durchgang
   const X = v => v, seg = (ax, az, bx, bz, r) => colliders.push({ ax:X(ax), az, bx:X(bx), bz, r:r || 0.2 });
-  seg(Mu.tx0, Mu.z0 + 0.3, Mu.x1, Mu.z0 + 0.3); seg(Mu.tx0, Mu.z1 - 0.3, Mu.x1, Mu.z1 - 0.3);
+  seg(Mu.tx0, Mu.z0 + 0.3, Mu.x1, Mu.z0 + 0.3, 0.4); seg(Mu.tx0, Mu.z1 - 0.3, Mu.x1, Mu.z1 - 0.3, 0.4);
+  seg(Mu.x0 + 0.6, Mu.z0 + 0.3, Mu.x0 + 0.6, cz - 1.3, 0.3); seg(Mu.x0 + 0.6, cz + 1.3, Mu.x0 + 0.6, Mu.z1 - 0.3, 0.3);   // Westwand des Schiffs beidseits des Durchgangs
   seg(Mu.tx0, cz - tW/2, Mu.tx0, cz - 1.3); seg(Mu.tx0, cz + 1.3, Mu.tx0, cz + tW/2); seg(Mu.tx0, cz - 1.3, Mu.x0 + 0.9, cz - 1.3, 0.1); seg(Mu.tx0, cz + 1.3, Mu.x0 + 0.9, cz + 1.3, 0.1);
   seg(Mu.tx0, cz - tW/2, Mu.tx0 - 0.5, Mu.z0 + 0.3); seg(Mu.tx0, cz + tW/2, Mu.tx0 - 0.5, Mu.z1 - 0.3);
   for (let k=0;k<5;k++){ const a0 = -Math.PI/2 + k*Math.PI/4, a1 = a0 + Math.PI/4; seg(ccx + Math.cos(a0)*(cr - 0.4), cz + Math.sin(a0)*(cr - 0.4), ccx + Math.cos(a1)*(cr - 0.4), cz + Math.sin(a1)*(cr - 0.4)); }
   for (const sd of [-1, 1]) for (let i=0;i<=nW;i++) colliders.push({ x:Mu.x0 + i*bay, z:(sd > 0 ? Mu.z1 : Mu.z0) + sd*0.6, r:0.65 });
+  for (const sd of [-1, 1]) for (let i=0;i<=nW;i++) colliders.push({ x:Mu.x0 + i*bay, z:(sd > 0 ? Mu.z1 : Mu.z0) - sd*0.7, r:0.5 });   // Wandpfeiler innen
+  seg(Mu.tx0 - 0.5, Mu.z0 + 0.3, Mu.tx0 - 0.5, cz - 1.7, 0.3); seg(Mu.tx0 - 0.5, cz + 1.7, Mu.tx0 - 0.5, Mu.z1 - 0.3, 0.3);   // Vorsprünge an der Turmfront neben dem Portal
   // Menschen beten im Münster, ein Priester am Altar
   const pr = mPerson(g, { skin:'#d8b090', hair:'#a8a29a', cloth:'#f2ece0', long:true, sleeves:true, cloak:'#6a2a6a', leggings:'#2a2a2a' }, ccx - 1.2, cz, -Math.PI/2);
   const fol = [[69, -54.0], [70.2, -56.2], [68.0, -56.6]].map(([x, z], i) => { const p = mPerson(g, i === 1 ? peasantO(265, true) : burgherO(266 + i, i === 2), x, z, Math.PI/2); if (i !== 1){ p.hips.position.y = 0.38; for (const l of p.legs){ l.hip.rotation.x = -0.1; l.knee.rotation.x = 1.6; } } return p; });
@@ -5929,40 +5975,82 @@ function buildSquire(){
   addHotspot('knappe', [kn.root, sq.root], P.knappe[0], gy(P.knappe[0], P.knappe[1]) + 2.6, P.knappe[1], 0);
 }
 /* ---------- Pagen üben: einer mit dem Holzschwert, einer mit der Lanze an der drehbaren Quintana ---------- */
+/* Ein Werkzeug in der Faust in eine Richtung der Welt drehen: dir = wohin die Spitze zeigt, flat = wohin die flache Seite schaut. Der Griff (Höhe gripY im Werkzeug) bleibt in der Faust. */
+const _atQ = new THREE.Quaternion(), _atH = new THREE.Quaternion(), _atM = new THREE.Matrix4(), _atX = new THREE.Vector3(), _atZ = new THREE.Vector3(), _atG = new THREE.Vector3();
+function aimTool(tool, hand, dir, flat, gripY){
+  hand.updateWorldMatrix(true, false); hand.getWorldQuaternion(_atH);
+  _atZ.copy(flat).addScaledVector(dir, -flat.dot(dir)); if (_atZ.lengthSq() < 1e-6) _atZ.set(dir.y, -dir.x, 0); _atZ.normalize(); _atX.crossVectors(dir, _atZ);
+  _atM.makeBasis(_atX, dir, _atZ); _atQ.setFromRotationMatrix(_atM); tool.quaternion.copy(_atH.invert()).multiply(_atQ);
+  _atG.set(0, gripY || 0, 0).applyQuaternion(tool.quaternion); tool.position.set(0, -0.06, 0.01).sub(_atG);
+}
 function buildPage(){
   const [px, pz] = P.page, g = grp(px + 1.2, pz - 1.8); g.rotation.y = -Math.PI/2;
-  // Quintana: Pfosten mit drehbarem Arm, vorne ein Schild, hinten ein Sandsack
+  // Quintana: Pfosten mit drehbarem Arm, an einem Ende ein Schild, am anderen ein Sandsack
   const q = []; q.push(part(new THREE.CylinderGeometry(0.1, 0.12, 2.0, 10), '#6a4a2e', 0, 1.0, 0)); vmesh(q, g);
   const arm = new THREE.Group(); arm.position.set(0, 1.9, 0); g.add(arm); mk(new THREE.BoxGeometry(2.0, 0.1, 0.1), M('#7a5636', { tex:'wood' }), arm);
   const sh = heaterShield('#a8242a', '#f2ece0', 'checky'); sh.position.set(-0.9, -0.25, 0.08); sh.scale.setScalar(1.3); arm.add(sh);
   const bag = new THREE.Group(); bag.position.set(0.95, 0, 0); arm.add(bag); mk(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4).translate(0, -0.25, 0), M('#8a7450', { tex:'leather' }), bag); mk(new THREE.SphereGeometry(0.18, 12, 8).scale(1, 1.3, 1), M('#c8b48a', { tex:'weave' }), bag, 0, -0.62, 0);
   colliders.push({ x:px + 1.2, z:pz - 1.8, r:0.4 });
-  // Page auf einem Holzpferd auf Rädern, ein Knecht schiebt ihn auf die Quintana zu
+  // Page auf einem Holzpferd auf Rädern, ein Knecht schiebt ihn im Laufschritt an der Quintana vorbei
   const cart = new THREE.Group(); g.add(cart); const wh = [];
   wh.push(part(new THREE.BoxGeometry(0.5, 0.35, 1.2), '#a8804a', 0, 0.75, 0), part(new THREE.BoxGeometry(0.22, 0.6, 0.2), '#a8804a', 0, 1.1, 0.62, -0.5, 0, 0), part(new THREE.BoxGeometry(0.2, 0.22, 0.42), '#a8804a', 0, 1.42, 0.82));
   for (const [x, z] of [[-0.3, -0.45], [0.3, -0.45], [-0.3, 0.45], [0.3, 0.45]]) wh.push(part(new THREE.BoxGeometry(0.06, 0.6, 0.06), '#7a5636', x*0.7, 0.32, z), part(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12).rotateZ(Math.PI/2), '#5a3e28', x, 0.12, z));
   wh.push(part(new THREE.BoxGeometry(0.3, 0.03, 0.4), '#c8302a', 0, 0.94, 0)); vmesh(wh, cart);
   const page = mPerson(cart, { skin:'#e8c4a0', hair:'#c8a060', cloth:'#5a8a3a', sleeves:true, scale:0.66, hose:['#a8242a', '#a8242a'], beret:'#a8242a', feather:'#f4f0e6' }, 0, -0.05, 0);
   page.g.position.y = 0.5; poseSit(page, 0.5); page.legs[0].hip.rotation.z = -0.5; page.legs[1].hip.rotation.z = 0.5;
-  const lance = new THREE.Group(); mk(new THREE.CylinderGeometry(0.02, 0.025, 2.0, 8).translate(0, 0.6, 0), M('#c8b48a', { tex:'wood' }), lance); fist(lance, page.arms[0].hand, 0.3);
+  const lance = new THREE.Group(); mk(new THREE.CylinderGeometry(0.032, 0.05, 3.0, 10).translate(0, 1.1, 0), M('#a8763e', { tex:'wood' }), lance); mk(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 0.8, 1), M('#5a3e28', { tex:'leather' }), lance, 0, 2.6, 0);   /* stumpfe Übungslanze */ fist(lance, page.arms[0].hand, 0.3);
   const pusher = mPerson(g, peasantO(820, false), 0, -1.0, 0);
-  // Ein zweiter Page übt mit dem Holzschwert an einem Pfahl, der Ritter schaut zu
-  const pell = new THREE.Group(); pell.position.set(-2.4, 0, 1.6); g.add(pell); mk(new THREE.CylinderGeometry(0.12, 0.14, 1.5, 10).translate(0, 0.75, 0), M('#7a5636', { tex:'wood' }), pell);
-  const p2 = mPerson(g, { skin:'#e0b898', hair:'#6a4a2a', cloth:'#c8a050', sleeves:true, scale:0.64, hose:['#2e4a8a', '#2e4a8a'] }, -2.4, 0.7, Math.PI);
+  // Ein zweiter Page übt abseits mit dem Holzschwert an einem Pfahl, der Ritter schaut zu
+  const pell = new THREE.Group(); pell.position.set(-4.6, 0, -1.0); g.add(pell); mk(new THREE.CylinderGeometry(0.12, 0.14, 1.5, 10).translate(0, 0.75, 0), M('#7a5636', { tex:'wood' }), pell);
+  const p2 = mPerson(g, { skin:'#e0b898', hair:'#6a4a2a', cloth:'#c8a050', sleeves:true, scale:0.64, hose:['#2e4a8a', '#2e4a8a'] }, -4.6, -0.2, Math.PI);
   const ws = new THREE.Group(); mk(new THREE.BoxGeometry(0.04, 0.55, 0.012), M('#b08a5a', { tex:'wood' }), ws, 0, 0.3, 0); mk(new THREE.BoxGeometry(0.16, 0.03, 0.03), M('#7a5636', { tex:'wood' }), ws, 0, 0.04, 0); fist(ws, p2.arms[0].hand, 0.02);
-  const mast = mPerson(g, { skin:'#d8b090', hair:'#3a2616', beard:true, cloth:'#7a7a80', sleeves:true, mail:true, surcoat:['#6a2a6a', '#e8c040'], leggings:'#555' }, -1.0, 2.6, Math.PI + 0.6);
+  const mast = mPerson(g, { skin:'#d8b090', hair:'#3a2616', beard:true, cloth:'#7a7a80', sleeves:true, mail:true, surcoat:['#6a2a6a', '#e8c040'], leggings:'#555' }, -5.7, 0.5, 2.1);
+  { g.updateWorldMatrix(true, false); for (const [lx, lz, r] of [[-4.6, -1.0, 0.3], [-4.6, -0.2, 0.3], [-5.7, 0.5, 0.35]]){ const v = new THREE.Vector3(lx, 0, lz); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r }); } }
   const colM = { x:0, z:0, r:0.6 }; colliders.push(colM);
-  let spin = 0, vs = 0, hitDone = -1; const H = new THREE.Vector3();
-  anims.push((t, dt) => { const T = 9, c = (t % T)/T, cyc = Math.floor(t/T);
-    const z = c < 0.15 ? -5 : c < 0.5 ? -5 + sstep(0.15, 0.5, c)*4.3 : c < 0.6 ? -0.7 : -0.7 - sstep(0.6, 1, c)*4.3;
-    cart.position.set(-0.55, 0, z); pusher.g.position.set(-0.55, localGround(g, -0.55, z - 1.0), z - 1.0); if (c > 0.15 && c < 0.5 || c > 0.6) walkPose(pusher, t*5, 1, 0.3, false); else standPose(pusher);
-    cart.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.2 : 0.2, 0.9, -0.6); cart.localToWorld(H); ikWorld(pusher, i, H); } pusher.spine.rotation.x = 0.3;
-    page.arms[0].sh.rotation.set(-1.4, 0.2, -0.2); page.arms[0].el.rotation.x = -0.2; page.arms[1].sh.rotation.set(-0.6, 0, 0.3); page.arms[1].el.rotation.x = -1.0;
-    if (c > 0.48 && hitDone !== cyc){ hitDone = cyc; vs = 7; }
-    vs *= Math.exp(-dt*1.2); spin += vs*dt; arm.rotation.y = spin;
-    colM.x = g.position.x - z; colM.z = g.position.z + 0.55;
-    const s = Math.sin(t*3.2); pell.updateWorldMatrix(true, false); H.set(0.15 + s*0.15, 1.0 + s*0.2, 0.3); pell.localToWorld(H); ikWorld(p2, 0, H); p2.spine.rotation.y = s*0.2;
-    mast.head.rotation.y = Math.sin(t*0.4)*0.4; mast.face.talk = Math.max(0, Math.sin(t*5))*0.4*(Math.sin(t*0.3) > 0.4 ? 1 : 0); mast.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.2 : -0.2; });
+  /* Die Bahn: zwei Geraden links und rechts am Pfosten vorbei, an den Enden ein Bogen zum Wenden. So bleibt der Pfosten immer links vom Reiter,
+     wie beim echten Lanzenstechen. Die Bahn liegt ausserhalb des Kreises, den Schild und Sandsack beschreiben. */
+  const TX = 1.8, Z0 = 3.0, ARC = Math.PI*TX, LEN = 4*Z0 + 2*ARC, SPEED = 2.5, tp = { x:0, z:0, h:0 }, tq = { x:0, z:0, h:0 };
+  const track = (d, o) => { d = ((d % LEN) + LEN) % LEN;
+    if (d < 2*Z0){ o.x = -TX; o.z = -Z0 + d; o.h = 0; }
+    else if (d < 2*Z0 + ARC){ const a = (d - 2*Z0)/TX; o.x = -TX*Math.cos(a); o.z = Z0 + TX*Math.sin(a); o.h = a; }
+    else if (d < 4*Z0 + ARC){ o.x = TX; o.z = Z0 - (d - 2*Z0 - ARC); o.h = Math.PI; }
+    else { const a = (d - 4*Z0 - ARC)/TX; o.x = TX*Math.cos(a); o.z = -Z0 - TX*Math.sin(a); o.h = Math.PI + a; }
+    return o; };
+  let spin = 0, spin0 = -3*Math.PI, hitT = -99, om = 0;   // Ruhelage am Anfang: Schild links (bei x < 0)
+  const H = new THREE.Vector3(), HW = new THREE.Vector3(), SW = new THREE.Vector3(), LD = new THREE.Vector3(), FL = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), PT = new THREE.Vector3(), SD = new THREE.Vector3(), aimD = new THREE.Vector3(0, 0, 1);
+  anims.push((t, dt) => { g.updateWorldMatrix(true, false);
+    // Holzpferd und Knecht auf der Bahn
+    track(t*SPEED, tp); cart.position.set(tp.x, 0, tp.z); cart.rotation.y = tp.h;
+    track(t*SPEED - 1.05, tq); pusher.g.position.set(tq.x, localGround(g, tq.x, tq.z), tq.z); pusher.g.rotation.y = tq.h; walkPose(pusher, t*8, 1, 0.55, false);
+    cart.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.2 : 0.2, 0.92, -0.6); cart.localToWorld(H); ikWorld(pusher, i, H); } pusher.spine.rotation.x = 0.32;
+    colM.x = g.position.x - tp.z; colM.z = g.position.z + tp.x;
+    // Die Quintana dreht sich nach jedem Treffer anderthalb Mal und bleibt mit dem Schild auf der anderen Seite stehen
+    const u = Math.min(1, (t - hitT)/3.0), e = 1 - Math.pow(1 - u, 3), last = spin; spin = spin0 + e*3*Math.PI; om = dt > 0 ? (spin - last)/dt : 0; arm.rotation.y = spin;
+    bag.rotation.z = Math.min(0.35, om*om*0.95/9.8*0.25);                              // der Sandsack fliegt beim Drehen nach aussen
+    // Der Page: linke Hand am Hals des Holzpferds, rechts die Lanze unter dem Arm; er zielt auf den Schild
+    page.spine.updateWorldMatrix(true, false); H.set(0.06, 1.24, 0.46); cart.localToWorld(H); ikWorld(page, 1, H);
+    HW.set(-0.17, 0.24, 0.2); page.spine.localToWorld(HW); ikWorld(page, 0, HW);
+    const hand = page.arms[0].hand; sh.getWorldPosition(SW);
+    LD.set(0.543, 0.242, 0.804).transformDirection(cart.matrixWorld);                  // die Lanze zeigt schräg nach links vorn über den Hals des Holzpferds, leicht nach oben
+    aimD.lerp(LD, Math.min(1, dt*8)).normalize(); aimTool(lance, hand, aimD, UP, 0.3);
+    lance.getWorldPosition(PT); PT.addScaledVector(aimD, 2.6*0.66);                    // die Lanzenspitze
+    const still = u >= 1, dist = Math.hypot(PT.x - SW.x, PT.z - SW.z);
+    if (still && dist < 0.42){ hitT = t; spin0 = spin; }                               // die Spitze trifft den Schild
+    FL.set(0, 0, 1).transformDirection(cart.matrixWorld); SD.subVectors(SW, PT); const ahead = SD.dot(FL) > 0;
+    page.head.rotation.y = 0.1 + 0.3*(still && ahead ? sstep(5, 2, SD.length()) : 0); page.spine.rotation.x = 0.12;
+    // Der zweite Page: ausholen, zuschlagen, zurück in die Ausgangsstellung
+    const c = (t/1.9) % 1, wind = sstep(0.0, 0.34, c)*(1 - sstep(0.36, 0.46, c)), hit = sstep(0.36, 0.46, c)*(1 - sstep(0.62, 0.95, c));
+    p2.spine.rotation.y = -0.4*wind + 0.32*hit; p2.spine.rotation.x = 0.06 + 0.16*hit; p2.head.rotation.y = 0.2*wind - 0.12*hit; p2.g.position.z = -0.2 - 0.07*hit;
+    p2.legs[0].hip.rotation.x = 0.28 + 0.05*hit; p2.legs[1].hip.rotation.x = -0.34 - 0.1*hit; p2.legs[1].knee.rotation.x = 0.3 + 0.25*hit; p2.legs[0].knee.rotation.x = 0.12; p2.hips.position.y = 0.86 - 0.03*hit;
+    p2.spine.updateWorldMatrix(true, false);
+    H.set(-0.13 - 0.12*wind + 0.1*hit, 0.36 + 0.42*wind + 0.1*hit, 0.3 - 0.36*wind + 0.1*hit); p2.spine.localToWorld(H); ikWorld(p2, 0, H);
+    H.set(0.2 + 0.05*wind, 0.28 + 0.1*wind, 0.22 - 0.1*hit); p2.spine.localToWorld(H); ikWorld(p2, 1, H);
+    ws.getWorldPosition(PT); pell.updateWorldMatrix(true, false); H.set(0, 1.12, 0); pell.localToWorld(H); SD.subVectors(H, PT).normalize();        // Schlag: Klinge zum Pfahl
+    LD.set(0.05, 0.75, 0.66).normalize().transformDirection(p2.g.matrixWorld);                                                        // Ausgangsstellung: schräg nach vorn oben
+    FL.set(-0.25, 0.9, -0.45).normalize().transformDirection(p2.g.matrixWorld);                                                       // ausgeholt: über der rechten Schulter
+    LD.lerp(FL, wind).lerp(SD, hit).normalize(); FL.set(1, 0, 0).transformDirection(p2.g.matrixWorld); aimTool(ws, p2.arms[0].hand, LD, FL, 0.02);
+    // Der Ritter schaut zu und gibt Anweisungen
+    mast.head.rotation.y = Math.sin(t*0.4)*0.25; mast.face.talk = Math.max(0, Math.sin(t*5))*0.4*(Math.sin(t*0.3) > 0.4 ? 1 : 0); mast.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.2 : -0.2; });
   addHotspot('page', [page.root, p2.root], P.page[0], gy(P.page[0], P.page[1]) + 2.4, P.page[1], 0);
 }
 /* ---------- Schwertleite: der Herr gürtet dem jungen Mann das Schwert um und gibt ihm den Ritterschlag ---------- */
@@ -5980,13 +6068,24 @@ function buildDubbing(){
   const priest = mPerson(g, { skin:'#d8b090', hair:'#c8c4bc', cloth:'#f2ece0', sleeves:true, long:true, cloak:'#2e6a3a' }, -1.3, -0.3, 0.6); priest.g.position.y = 0.15;
   const book = new THREE.Group(); mk(new THREE.BoxGeometry(0.26, 0.04, 0.2), M('#6a2a1a', { tex:'leather' }), book); priest.spine.add(book); book.position.set(0, 0.42, 0.3); book.rotation.x = -0.4;
   const lady = mPerson(g, { skin:'#e8c4a0', hair:'#a8783a', female:true, long:true, cloth:'#6a2a6a', sleeves:true, veil:'#f4f0e6', wimple:'#f4f0e6', fur:'#f4f0e6' }, 1.4, -0.4, -0.6); lady.g.position.y = 0.15;
-  const H = new THREE.Vector3();
-  anims.push(t => { const c = (t/8) % 1; g.updateWorldMatrix(true, false);
-    // Schwert erheben, dann sanft auf die linke und die rechte Schulter legen
-    if (c < 0.3){ lord.arms[0].sh.rotation.set(-0.8 - c*3, 0, -0.2); lord.arms[0].el.rotation.x = -0.4; sw.rotation.x = 0; }
-    else if (c < 0.75){ const sd = c < 0.52 ? 1 : -1; youth.spine.updateWorldMatrix(true, false); H.set(sd*0.18, 0.62, 0); youth.spine.localToWorld(H); H.y += 0.05; ikWorld(lord, 0, H.set(H.x, H.y + 0.5, H.z)); sw.rotation.x = -1.2; }
-    else { lord.arms[0].sh.rotation.set(-0.3, 0, -0.1); lord.arms[0].el.rotation.x = -0.3; sw.rotation.x = 0; }
+  /* Ritterschlag: Der König streckt den Arm vor und legt die flache Klinge erst auf die eine, dann über den Kopf hinweg auf die andere Schulter. */
+  const H = new THREE.Vector3(), HP = new THREE.Vector3(), SA = new THREE.Vector3(), SB = new THREE.Vector3(), AIM = new THREE.Vector3(), PW = new THREE.Vector3(), FW = new THREE.Vector3();
+  const bD = new THREE.Vector3();
+  const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a)/(b - a))); return k*k*(3 - 2*k); };
+  anims.push(t => { const c = (t/9) % 1; g.updateWorldMatrix(true, false);
+    // Der Knappe kniet mit gesenktem Kopf, die Hände vor der Brust
     youth.spine.rotation.x = 0.2; youth.head.rotation.x = 0.35; youth.spine.updateWorldMatrix(true, false); H.set(0, 0.45, 0.3); youth.spine.localToWorld(H); for (const i of [0, 1]) ikWorld(youth, i, H);
+    youth.spine.updateWorldMatrix(true, true); youth.arms[1].sh.getWorldPosition(SA); youth.arms[0].sh.getWorldPosition(SB); SA.y += 0.085; SB.y += 0.085;   // die beiden Schulterkuppen
+    // down: 0 = Schwert senkrecht erhoben, 1 = Klinge liegt auf der Schulter; side: 0 = erste, 1 = zweite Schulter
+    const down = sm(0.10, 0.26, c)*(1 - sm(0.74, 0.90, c)), side = sm(0.42, 0.58, c), arc = Math.sin(side*Math.PI);
+    lord.head.rotation.x = 0.12 + 0.2*down; lord.spine.rotation.x = 0.06*down;
+    lord.spine.updateWorldMatrix(true, false); HP.set(-0.2 + 0.05*down, 0.3 + 0.16*down + 0.05*arc, 0.26 + 0.2*down); lord.spine.localToWorld(HP); ikWorld(lord, 0, HP);
+    lord.arms[0].hand.updateWorldMatrix(true, false); sw.getWorldPosition(PW);
+    FW.set(0, 0, 1).transformDirection(lord.g.matrixWorld);
+    AIM.lerpVectors(SA, SB, side); AIM.y += arc*0.34;                                   // im Bogen über den Kopf
+    H.copy(PW).addScaledVector(FW, 0.1); H.y += 0.8; AIM.lerp(H, 1 - down);             // erhoben: Spitze nach oben
+    bD.subVectors(AIM, PW).normalize();
+    H.set(0, 1, 0).lerp(FW, 1 - down); aimTool(sw, lord.arms[0].hand, bD, H, 0.05);          // flache Seite: erhoben nach vorn, auf der Schulter nach oben
     priest.arms[0].sh.rotation.set(-0.6, 0, -0.2); priest.arms[0].el.rotation.x = -1.0; priest.arms[1].sh.rotation.set(-0.6, 0, 0.2); priest.arms[1].el.rotation.x = -1.0; priest.face.talk = Math.max(0, Math.sin(t*6))*0.4; priest.head.rotation.x = 0.3;
     lady.head.rotation.y = Math.sin(t*0.4)*0.2; });
   colliders.push({ x:g.position.x, z:g.position.z, r:2.0 });
@@ -6017,22 +6116,34 @@ function buildMotte(){
   for (let i=0;i<4;i++) tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.12, 0.8), '#8a6a44', 0, H, 0, 0, i*Math.PI/2, 0).translate(0, 0, 0));
   tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.12, W + 1.6), '#8a6a44', 0, H, 0));
   for (let i=0;i<4;i++){ const a = i*Math.PI/2; for (let k=0;k<7;k++){ const lx = -W/2 - 0.7 + k*(W + 1.4)/6; tw.push(part(new THREE.BoxGeometry(0.1, 1.0, 0.1), '#5a3e28', Math.sin(a)*(W/2 + 0.75) + Math.cos(a)*lx, H + 0.5, Math.cos(a)*(W/2 + 0.75) - Math.sin(a)*lx)); }
-    tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.08, 0.08), '#5a3e28', Math.sin(a)*(W/2 + 0.75), H + 1.0, Math.cos(a)*(W/2 + 0.75), 0, a + Math.PI/2, 0)); }
-  tw.push(part(new THREE.BoxGeometry(0.9, 1.6, 0.06), '#2a1a10', 0, 1.0, W/2 + 0.2));
+    tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.08, 0.08), '#5a3e28', Math.sin(a)*(W/2 + 0.75), H + 1.0, Math.cos(a)*(W/2 + 0.75), 0, a, 0)); }
+  tw.push(part(new THREE.BoxGeometry(0.06, 1.7, 0.9), '#2a1a10', W/2 + 0.2, 0.95, 0), part(new THREE.BoxGeometry(0.1, 0.14, 1.2), '#4a3220', W/2 + 0.2, 1.87, 0));   // Tür zur Treppe hin
   vmesh(tw, g);
   const rf = new THREE.ConeGeometry(W*0.95, 3.2, 4).rotateY(Math.PI/4); mk(rf, MT.shingle, g, 0, H + 1.0 + 1.6, 0);
   for (let i=0;i<4;i++){ const a = i*Math.PI/2 + Math.PI/4; mk(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), M('#5a3e28', { tex:'wood' }), g, Math.sin(a)*1.7, H + 0.7, Math.cos(a)*1.7); }
   colliders.push({ x:Mo.x, z:Mo.z, r:W/2 + 0.5 });
-  // Palisade oben auf dem Hügel und Wächter
-  const pts = []; for (let i=0;i<14;i++){ const a = i/14*TAU; pts.push([Mo.x + Math.sin(a)*(Mo.top + 0.4), Mo.z + Math.cos(a)*(Mo.top + 0.4)]); } makePalisade(pts, pts.map((_, i) => i === 2 ? [0.15, 1.65] : null), 2.0);
+  // Palisade oben auf dem Hügel und Wächter. Das Tor liegt genau über der Treppe (Richtung Osten).
+  const pts = []; for (let i=0;i<11;i++){ const a = Math.PI/2 + (i - 0.5)/11*TAU; pts.push([Mo.x + Math.sin(a)*(Mo.top + 0.4), Mo.z + Math.cos(a)*(Mo.top + 0.4)]); } makePalisade(pts, pts.map((_, i) => i === 0 ? [0.2, 2.05] : null), 2.0);
   const gd = mPerson(g, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:'#2e6a3a', kettle:true, leggings:'#3a2a1c' }, 1.6, 1.6, 0.8); gd.g.position.y = H + 0.06;
   anims.push(t => { gd.g.position.y = H + 0.06; gd.g.rotation.y = 0.8 + Math.sin(t*0.2)*1.2; gd.head.rotation.y = Math.sin(t*0.5)*0.4; });
-  // Holzsteg vom Graben die Böschung hinauf
-  const sg = new THREE.Group(); scene.add(sg); keep(sg); const a0 = Math.PI/2 - 0.35, x0 = Mo.x + Math.sin(a0)*(Mo.d1 + 1), z0 = Mo.z + Math.cos(a0)*(Mo.d1 + 1), x1 = Mo.x + Math.sin(a0)*(Mo.top + 0.6), z1 = Mo.z + Math.cos(a0)*(Mo.top + 0.6);
-  const y0 = groundH(x0, z0) + 0.4, y1 = top + 0.15, br = [], L = Math.hypot(x1 - x0, z1 - z0, y1 - y0);
-  const N = 22; for (let i=0;i<=N;i++){ const k = i/N, x = x0 + (x1 - x0)*k, z = z0 + (z1 - z0)*k, y = y0 + (y1 - y0)*k; const p = part(new THREE.BoxGeometry(1.4, 0.08, L/N*0.9), '#8a6a44', x, y, z, 0, Math.atan2(x1 - x0, z1 - z0), 0); br.push(p);
-    if (i % 4 === 0) br.push(part(new THREE.CylinderGeometry(0.08, 0.08, Math.max(0.3, y - groundH(x, z) + 0.2), 6), '#5a3e28', x, (y + groundH(x, z))/2, z)); }
-  vmesh(br, sg);
+  // Steintreppe: vom äusseren Grabenrand in einem Zug über den Graben und die Böschung hinauf bis zum Tor in der Palisade
+  { const ST = mMats(), W = 1.6, xF = Mo.x + Mo.d1 + 1.2, xE = Mo.x + Mo.top + 0.8, xL = Mo.x + Mo.top - 0.3, yF = groundH(xF, Mo.z) + 0.02, yT = top + 0.03;
+    const N = 36, tr = (xF - xE)/N, ri = (yT - yF)/N, sg = new THREE.Group(); scene.add(sg); keep(sg);
+    const solid = (pts, w, z0, mat) => { const sh = new THREE.Shape(); pts.forEach((q, i) => i ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1])); sh.closePath();
+      const ge = new THREE.ExtrudeGeometry(sh, { depth:w, bevelEnabled:false, steps:1 }); scaleUV(ge, 0.5, 0.5); const m = mk(ge, mat, sg, 0, 0, z0); return m; };
+    // Unterkante des Mauerwerks: überall tief im Boden, auch im Graben
+    const under = [[xL, yT - 1.4], [Mo.x + Mo.r0, yF - 2.5], [Mo.x + Mo.d1 + 0.1, yF - 2.5], [xF + 0.3, yF - 0.9]];
+    // Stufen als ein gezackter Block, oben geht die letzte Stufe als Podest durch das Tor
+    const prof = [[xF, yF - 0.9]]; for (let i=0;i<N;i++){ prof.push([xF - i*tr, yF + (i + 1)*ri], [i < N - 1 ? xF - (i + 1)*tr : xL, yF + (i + 1)*ri]); }
+    solid(prof.concat(under.slice(0, 3)), W, Mo.z - W/2, ST.stone2);
+    // Helle Trittplatten mit kleiner Nase: so sieht man jede Stufe deutlich
+    { const tp = []; for (let i=0;i<N;i++){ const x1 = i < N - 1 ? xF - (i + 1)*tr : xL, x0 = xF - i*tr + 0.03, y = yF + (i + 1)*ri; tp.push(part(new THREE.BoxGeometry(x0 - x1, 0.06, W), i % 2 ? '#d6cebc' : '#cbc3b1', (x0 + x1)/2, y + 0.005, Mo.z)); }
+      vmesh(tp, sg); }
+    // Wangen links und rechts: niedrige Mauern, die mit der Treppe ansteigen
+    const ch = 0.55, cheek = [[xF + 0.3, yF - 0.9], [xF + 0.3, yF + ch], [xE - 0.1, yT + ch], [xE - 0.1, yT - 1.4]].concat(under.slice(1, 3));
+    for (const sd of [-1, 1]){ solid(cheek, 0.32, Mo.z + sd*(W/2 + 0.16) - 0.16, ST.stone2);
+      colliders.push({ ax:xF + 0.3, az:Mo.z + sd*(W/2 + 0.16), bx:xE - 0.1, bz:Mo.z + sd*(W/2 + 0.16), r:0.16 }); }
+    DECKS.push({ x0:xL, x1:xF, z0:Mo.z - W/2 - 0.2, z1:Mo.z + W/2 + 0.2, ramp:{ axis:'x', a0:xF, a1:xE, y0:yF, y1:yT, stairs:true } }); }
   // Vorburg: Zaun, Halle und Hütte, eine Bäuerin mit Ziege
   const bx = -71, bz = 23; makeFence([[bx - 7, bz - 6], [bx + 7, bz - 6], [bx + 7, bz + 6], [bx - 7, bz + 6]], true, [[5, 8.5], null, null, [3, 6.5]]);
   fwHouse({ x:bx + 3, z:bz + 1.5, ry:-Math.PI/2, w:5, d:4, floors:1, fh:2.2, roof:'thatch', door:[0, 1.0], seed:91, plaster:'#c8b08a', beamHex:'#5a4030' });
@@ -6177,25 +6288,68 @@ function speechParts(plain){
   return parts.filter(Boolean);
 }
 function stopSpeech(){ speechRun++; if (tonAudio){ try { tonAudio.pause(); } catch(e){} tonAudio = null; }
-  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; }
-/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/mittelalter/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts. */
-const TON = 'ton/mittelalter/'; let tonAudio = null;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; }
+/* ---- Mitlesen: Das gerade gesprochene Wort wird weich hervorgehoben, und der Text läuft von selbst mit ---- */
+const KARA = { groups:[], n:0, cur:-1, raf:0, userT:0 };
+/* Jedes Wort der Karte bekommt eine eigene Hülle. Reihenfolge wie in der Tonaufnahme: Titel, Absätze, «Wusstest du?», Merksatz.
+   Ein Wort endet nur an einem Leerzeichen: «<b>Nomaden</b>,» bleibt ein Wort aus zwei Hüllen. */
+function karaWrap(){
+  if ($('#infoTitle').querySelector('.kw') && KARA.n) return;
+  const groups = []; let open = false;
+  const walk = el => { for (const n of [...el.childNodes]){
+    if (n.nodeType === 3){ const parts = n.nodeValue.split(/([ \t\n\r]+)/), f = document.createDocumentFragment();
+      for (const p of parts){ if (!p) continue; if (/^[ \t\n\r]+$/.test(p)){ f.appendChild(document.createTextNode(p)); open = false; continue; }
+        if (!open){ groups.push([]); open = true; } const s = document.createElement('span'); s.className = 'kw'; s.textContent = p; groups[groups.length - 1].push(s); f.appendChild(s); }
+      el.replaceChild(f, n); }
+    else if (n.nodeType === 1 && !n.classList.contains('clip')) walk(n); } };
+  const block = el => { open = false; walk(el); open = false; };
+  block($('#infoTitle')); document.querySelectorAll('#infoText p').forEach(block);
+  const h = document.querySelector('#infoCard .fact-h'); h.classList.add('kw'); groups.push([h]);
+  block($('#infoFact')); KARA.groups = groups; KARA.n = groups.length; KARA.cur = -1;
+}
+function karaSet(i){
+  if (i === KARA.cur) return; const g = KARA.groups;
+  if (g[KARA.cur]) for (const s of g[KARA.cur]) s.classList.remove('on');
+  KARA.cur = i; if (g[i]){ for (const s of g[i]) s.classList.add('on'); karaFollow(g[i][0]); }
+}
+/* Der Text läuft mit: Rutscht das Wort aus dem mittleren Bereich der Karte, gleitet die Karte nach. Wer selbst scrollt, wird ein paar Sekunden nicht gestört. */
+function karaFollow(el){
+  if (performance.now() - KARA.userT < 3500) return; const box = $('#infoCard'), br = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - br.top, vh = box.clientHeight;
+  if (top > vh*0.6 || top < vh*0.16){ const y = Math.max(0, box.scrollTop + top - vh*0.36); try { box.scrollTo({ top:y, behavior:'smooth' }); } catch(e){ box.scrollTop = y; } }
+}
+function karaEnd(){ cancelAnimationFrame(KARA.raf); KARA.raf = 0; if (KARA.groups[KARA.cur]) for (const s of KARA.groups[KARA.cur]) s.classList.remove('on'); KARA.cur = -1; $('#infoCard').classList.remove('reading'); }
+for (const ev of ['wheel', 'touchmove']) $('#infoCard').addEventListener(ev, () => { KARA.userT = performance.now(); }, { passive:true });
+/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/mittelalter/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts.
+   zeiten.json enthält zu jedem Wort den Zeitpunkt in Hundertstelsekunden. */
+const TON = 'ton/mittelalter/'; let tonAudio = null, ZEITEN = null;
+function zeiten(){ if (!ZEITEN) ZEITEN = new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', TON + 'zeiten.json'); x.onload = () => { try { res(JSON.parse(x.responseText) || {}); } catch(e){ res({}); } }; x.onerror = () => res({}); x.send(); }); return ZEITEN; }
 function readStation(id, text){
   if (speaking){ stopSpeech(); return; }
   const run = ++speechRun, a = new Audio(TON + id + '.mp3'); tonAudio = a; speaking = true; $('#btnRead').textContent = '⏹ Stopp';
-  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text); };
-  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  karaWrap(); $('#infoCard').classList.add('reading'); KARA.userT = 0;
+  zeiten().then(Z => { const z = Z[id]; if (run !== speechRun || !z || z.length !== KARA.n) return;
+    const tick = () => { if (run !== speechRun || tonAudio !== a) return; const t = a.currentTime*100 + 6; let lo = 0, hi = z.length - 1, i = -1;
+      while (lo <= hi){ const m = (lo + hi) >> 1; if (z[m] <= t){ i = m; lo = m + 1; } else hi = m - 1; }
+      if (!a.paused) karaSet(i); KARA.raf = requestAnimationFrame(tick); };
+    KARA.raf = requestAnimationFrame(tick); });
+  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text, true); };
+  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
   a.onerror = device;
   const p = a.play(); if (p && p.catch) p.catch(device);
 }
-function speak(text){
-  if (!window.speechSynthesis){ toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
+function speak(text, follow){
+  if (!window.speechSynthesis){ karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
   if (speaking){ stopSpeech(); return; }
   const parts = speechParts(forSpeech(text)), v = germanVoice(), soft = !!v && /natural|neural|premium|enhanced|erweitert|siri|google/i.test(v.name), run = ++speechRun;
-  const done = () => { if (run === speechRun){ speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  const done = () => { if (run === speechRun){ speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  /* Mitlesen mit der Gerätestimme: Satz für Satz, und Wort für Wort, wo das Gerät die Wortgrenzen meldet */
+  const words = p => p.split(/\s+/).filter(Boolean).length, cnt = parts.map(words), C = cnt.reduce((x, y) => x + y, 0) || 1, from = []; { let k = 0; for (const c of cnt){ from.push(k); k += c; } }
+  const mark = k => { if (follow && run === speechRun && KARA.n) karaSet(Math.max(0, Math.min(KARA.n - 1, Math.round(k/C*KARA.n)))); };
   speechSynthesis.cancel();
   parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p);
     u.lang = v ? v.lang : 'de-DE'; if (v) u.voice = v; u.rate = soft ? 0.96 : 0.9; u.pitch = soft ? 1 : 0.94; u.volume = 0.9;
+    u.onstart = () => mark(from[i]);
+    u.onboundary = e => { if (!e.name || e.name === 'word') mark(from[i] + words(p.slice(0, e.charIndex))); };
     if (i === parts.length - 1) u.onend = done;
     u.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled') done(); };
     speechSynthesis.speak(u); });
@@ -6711,7 +6865,8 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 7) drag.moved = true;
     const k = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
-    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + dy*k));
+    /* Mit dem Finger folgt der Blick der Wischrichtung: nach oben wischen = nach oben schauen. Mit der Maus zieht man das Bild wie bisher. */
+    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + (e.pointerType === 'mouse' ? dy : -dy)*k));
   }
 });
 function endDrag(e){ if (!drag || e.pointerId !== drag.id) return; const click = !drag.moved && performance.now() - drag.t < 650; drag = null; if (click) handleClick(e.clientX, e.clientY); }
@@ -6759,7 +6914,7 @@ function collide(nx, nz, ox, oz){
     for (let i=0;i<n;i++){ const r = pushOut(x + mx/n, z + mz/n, 0.45, undefined, typeof LV !== 'undefined' ? LV.y : undefined); x = r[0]; z = r[1]; } nx = x; nz = z; }
   const r = Math.hypot(nx,nz); let edge = false; const RW = typeof WORLD_R !== 'undefined' ? WORLD_R : 54; if (r > RW){ nx *= RW/r; nz *= RW/r; edge = true; }
   let wet = false;
-  const deep = (x, z) => onDeck(x, z) === null && Math.abs(x - riverX(z)) < 24 && RIVER_Y - groundH(x, z) > 0.5;
+  const deep = (x, z) => onDeck(x, z) === null && ((Math.abs(x - riverX(z)) < 24 && RIVER_Y - groundH(x, z) > 0.5) || (moatK(x, z) > 0.3 && groundH(x, z) < CASTLE.MY));   // Fluss und Burggraben (der Tordurchgang liegt höher und bleibt frei)
   if (deep(nx, nz)){ wet = true; if (!deep(nx, oz)) nz = oz; else if (!deep(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }
   if (nx > riverX(nz) - 3 && onDeck(nx, nz) === null){ nx = riverX(nz) - 3; wet = true; }
   return [nx, nz, edge, wet];

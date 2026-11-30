@@ -1,0 +1,112 @@
+/* Übungsinhalte Bronzezeit. Aufbau der Einträge: siehe ueben/alt.js */
+UEBEN.add({ id:'bronze',
+  ziele:[
+    ['b1', 'Ich kann erklären, was Palisadenzäune sind und wozu sie dienten.'],
+    ['b2', 'Ich kann neue Nahrungsmittel nennen und erklären, woraus sie gemacht werden (Hirsebrei, Käse).'],
+    ['b3', 'Ich kann erklären, was man aus den Grabbeisetzungen schliessen kann.'],
+    ['b4', 'Ich kann erklären, weshalb die Himmelsscheibe von Nebra wichtig war.'],
+    ['b5', 'Ich kann erklären, wieso Bronze wichtig war, wie sie entsteht und welche Auswirkungen sie hatte.']
+  ],
+  begriffe:[
+    ['Bronze', 'Mischung aus viel Kupfer und ein wenig Zinn', 'b5', 'bronze'],
+    ['Legierung', 'Mischung aus zwei Metallen', 'b5', 'bronze'],
+    ['Erz', 'Gestein, in dem Metall steckt', 'b5', 'bergbau'],
+    ['Blasebalg', 'Gerät aus Leder, mit dem man Luft ins Feuer pumpt, damit es heisser wird', 'b5', 'schmelzen'],
+    ['Gussform', 'ausgehöhlte Form aus Stein, in die man flüssige Bronze giesst', 'b5', 'giessen'],
+    ['Tiegel', 'kleines Gefäss aus Ton, in dem das Metall geschmolzen wird', 'b5', 'giessen'],
+    ['Palisade', 'hohe Wand aus angespitzten Baumstämmen rund um das Dorf', 'b1', 'palisade'],
+    ['Hirse', 'Getreide mit ganz kleinen, runden Körnern, das man als Brei isst', 'b2', 'hirse'],
+    ['Molke', 'Flüssigkeit, die beim Käsemachen abtropft', 'b2', 'kaese'],
+    ['Grabbeigaben', 'wertvolle Dinge, die man den Toten ins Grab mitgab', 'b3', 'graeber'],
+    ['Grabhügel', 'grosser Erdhügel über dem Grab eines reichen Menschen', 'b3', 'graeber'],
+    ['Urne', 'Tongefäss für die Asche der Toten', 'b3', 'graeber'],
+    ['Plejaden', 'Sternbild aus sieben eng stehenden Sternen auf der Himmelsscheibe', 'b4', 'himmelsscheibe'],
+    ['Tauschhandel', 'Waren gegen andere Waren geben, weil es noch kein Geld gibt', 'b5', 'tausch'],
+    ['Bernstein', 'versteinertes Harz von uralten Bäumen, damals sehr wertvoll', 'b5', 'haendler']
+  ],
+  aussagen:[
+    ['Eine Palisade ist eine Wand aus angespitzten Baumstämmen.', true, '', 'b1'],
+    ['Die Palisade schützte das Dorf vor wilden Tieren und vor Feinden.', true, '', 'b1'],
+    ['Durch die Palisade konnte man überall hindurchgehen.', false, 'Nur durch das Tor kam man ins Dorf.', 'b1'],
+    ['Eine Palisade konnte ein einzelner Mann an einem Tag bauen.', false, 'Es brauchte Hunderte von Baumstämmen. Das ganze Dorf musste mithelfen.', 'b1'],
+    ['Die Hirse kam in der Bronzezeit als neues Getreide dazu.', true, '', 'b2'],
+    ['Aus Hirse wurde vor allem Brot gebacken.', false, 'Hirse wurde als nahrhafter Brei gegessen.', 'b2'],
+    ['Käse macht man aus der Milch von Kühen, Ziegen und Schafen.', true, '', 'b2'],
+    ['Käse wird schneller schlecht als frische Milch.', false, 'Käse hält viel länger als Milch.', 'b2'],
+    ['Fische konnte man frisch essen, räuchern oder trocknen.', true, '', 'b2'],
+    ['An den Gräbern sieht man, dass manche Menschen reicher waren als andere.', true, '', 'b3'],
+    ['In der Bronzezeit wurden alle Menschen genau gleich begraben.', false, 'Manche wurden ganz einfach begraben, andere bekamen wertvolle Grabbeigaben und einen Grabhügel.', 'b3'],
+    ['Reiche Menschen bekamen Waffen, Werkzeuge oder Schmuck mit ins Grab.', true, '', 'b3'],
+    ['Durch den Handel wurden einige Menschen reicher als andere.', true, '', 'b3'],
+    ['Die Himmelsscheibe von Nebra zeigt Sonne, Mond und Sterne.', true, '', 'b4'],
+    ['Die Himmelsscheibe war ein Teller für das Essen.', false, 'Sie war eine Art Kalender: Sie zeigte den Zeitpunkt für Aussaat und Ernte.', 'b4'],
+    ['Die Himmelsscheibe half den Bauern, den richtigen Zeitpunkt für die Aussaat zu finden.', true, '', 'b4'],
+    ['Die Himmelsscheibe ist die älteste bekannte Abbildung des Sternenhimmels.', true, '', 'b4'],
+    ['Bronze ist ein Stein, den man im Fluss findet.', false, 'Bronze ist eine Mischung aus Kupfer und Zinn.', 'b5'],
+    ['Bronze ist härter und formbarer als Stein.', true, '', 'b5'],
+    ['Kupfer und Zinn stecken im Erz und müssen herausgeschmolzen werden.', true, '', 'b5'],
+    ['Ein normales Lagerfeuer ist heiss genug, um Kupfer zu schmelzen.', false, 'Es braucht über 1000 Grad. Darum pumpten die Männer mit Blasebälgen Luft ins Feuer.', 'b5'],
+    ['Durch die Bronze entstanden neue Berufe wie Bergleute, Bronzegiesser und Händler.', true, '', 'b5'],
+    ['In der Bronzezeit bezahlte man mit Münzen.', false, 'Geld gab es noch nicht. Die Menschen tauschten Waren.', 'b5'],
+    ['Weil Zinn selten war, gab es Streit und Kämpfe um die Rohstoffe.', true, '', 'b5'],
+    ['In der Bronzezeit wurden die ersten Schwerter hergestellt.', true, '', 'b5']
+  ],
+  fragen:[
+    ['Wozu bauten die Menschen eine Palisade um ihr Dorf?', ['Zum Schutz vor wilden Tieren und vor Feinden', 'Damit die Kinder nicht weglaufen', 'Als Stütze für die Häuser', 'Um Regenwasser zu sammeln'], 'Wölfe, Bären und Feinde kamen nicht so leicht ins Dorf.', 'b1', 'palisade'],
+    ['Woraus besteht eine Palisade?', ['Aus angespitzten Baumstämmen', 'Aus Steinen und Mörtel', 'Aus geflochtenen Ästen und Lehm', 'Aus Eisenstangen'], 'Die Stämme stehen dicht nebeneinander und sind oben spitz.', 'b1', 'palisade'],
+    ['Warum bewachten Krieger das Tor des Dorfes?', ['Weil es um die begehrten Rohstoffe Streit und Kämpfe gab', 'Weil sie Eintritt verlangten', 'Weil das Tor sonst umfiel', 'Weil sie auf den Händler warteten'], 'Zinn gab es nur an wenigen Orten. Alle wollten an die Rohstoffe kommen.', 'b1', 'zinn'],
+    ['Woraus wird Hirsebrei gemacht?', ['Aus den kleinen, runden Körnern der Hirse, die man im Topf kocht', 'Aus gemahlenem Weizenmehl', 'Aus Milch und Molke', 'Aus Eicheln und Nüssen'], 'Hirse wird nicht zu Mehl gemahlen, sondern als Brei gegessen.', 'b2', 'hirse'],
+    ['Wie entsteht Käse?', ['Milch wird erwärmt und dick, die Flüssigkeit tropft ab', 'Hirse wird lange gekocht', 'Getreide wird gemahlen', 'Fleisch wird geräuchert'], 'Übrig bleibt der Käse. Er wird geformt und getrocknet.', 'b2', 'kaese'],
+    ['Welchen Vorteil hat Käse gegenüber Milch?', ['Er hält viel länger', 'Er ist flüssiger', 'Er wächst auf dem Feld', 'Man braucht dafür keine Tiere'], 'So konnte man die Milch als Vorrat aufbewahren.', 'b2', 'kaese'],
+    ['Was kann man aus den Gräbern der Bronzezeit schliessen?', ['Dass es arme und reiche Menschen gab', 'Dass alle gleich viel besassen', 'Dass niemand Schmuck trug', 'Dass es keine Händler gab'], 'Reiche bekamen wertvolle Grabbeigaben und einen Grabhügel.', 'b3', 'graeber'],
+    ['Woran erkennt man das Grab eines reichen Menschen?', ['An wertvollen Grabbeigaben und einem Grabhügel', 'An einem Holzkreuz', 'An einer Palisade', 'An einem Mahlstein'], 'Beigaben waren Werkzeuge, Waffen oder Schmuck aus Bronze, Gold oder Silber.', 'b3', 'graeber'],
+    ['Wodurch wurden einige Menschen reicher als andere?', ['Durch den Handel', 'Durch die Jagd auf Mammuts', 'Durch das Sammeln von Beeren', 'Durch das Malen in Höhlen'], 'Wer begehrte Rohstoffe wie Zinn hatte, konnte viel dafür eintauschen.', 'b3', 'zinn'],
+    ['Weshalb war die Himmelsscheibe von Nebra für die Bauern wichtig?', ['Sie zeigte, wann es Zeit für Aussaat und Ernte war', 'Sie zeigte den Weg zum nächsten Dorf', 'Mit ihr konnte man Feuer machen', 'Sie hielt Feinde fern'], 'Die Scheibe war eine Art Kalender.', 'b4', 'himmelsscheibe'],
+    ['Was stellen die sieben eng stehenden Sterne auf der Scheibe dar?', ['Das Sternbild der Plejaden', 'Die sieben Tage der Woche', 'Sieben Dörfer', 'Sieben Könige'], 'An den Plejaden erkannten die Bauern den Zeitpunkt für Aussaat und Ernte.', 'b4', 'himmelsscheibe'],
+    ['Woraus ist die Himmelsscheibe gemacht?', ['Aus Bronze mit Sonne, Mond und Sternen aus Gold', 'Aus Holz und Leder', 'Aus Stein und Ton', 'Aus Eisen und Silber'], 'Sie ist etwa 3600 Jahre alt und wurde in Deutschland gefunden.', 'b4', 'himmelsscheibe'],
+    ['Wieso war Bronze so wichtig?', ['Sie ist härter und formbarer als Stein und perfekt für Werkzeuge und Waffen', 'Sie ist leichter als Holz', 'Man kann sie essen', 'Sie wächst von selbst nach'], 'Aus Bronze machte man Messer, Schwerter, Sicheln und Schmuck.', 'b5', 'bronze'],
+    ['Wie entsteht Bronze?', ['Kupfer und Zinn werden aus dem Erz geschmolzen und gemischt', 'Man schleift einen Stein, bis er glänzt', 'Man brennt Ton im Feuer', 'Man hämmert Gold flach'], 'Am besten war die Mischung aus neun Teilen Kupfer und einem Teil Zinn.', 'b5', 'schmelzen'],
+    ['Welche Auswirkung hatte die Bronze auf das Leben der Menschen?', ['Es entstanden neue Berufe und ein Handel über weite Strecken', 'Die Menschen wurden wieder Nomaden', 'Es gab keine Bauern mehr', 'Niemand brauchte mehr Werkzeuge'], 'Bergleute, Bronzegiesser, Schmiede und Händler kamen neu dazu.', 'b5', 'werkstatt']
+  ],
+  quiz:{ 0:'b5', 1:'b5', 2:'b5', 4:'b5', 5:'b5', 6:'b5', 7:'b5', 9:'b5', 11:'b2', 12:'b2', 14:'b1', 17:'b3', 18:'b4', 19:'b4' },
+  reihen:[
+    ['Vom Erz zum Beil aus Bronze.', ['Bergleute schlagen das Erz aus dem Fels', 'Das Erz kommt mit Holzkohle in den Schmelzofen', 'Mit Blasebälgen wird das Feuer über 1000 Grad heiss', 'Die flüssige Bronze wird in eine Gussform gegossen', 'Das abgekühlte Beil wird geschliffen und poliert'], 'b5', 'giessen'],
+    ['So entsteht Käse.', ['Kühe, Ziegen oder Schafe werden gemolken', 'Die Milch wird im Topf erwärmt und wird dick', 'In einem Tuch tropft die Molke ab', 'Der Käse wird geformt und getrocknet'], 'b2', 'kaese'],
+    ['Ein Tauschgeschäft.', ['Der Händler kommt mit seinem Wagen ins Dorf', 'Die Bäuerin bietet Getreide und ein Fell an', 'Beide überlegen, wie viel ihre Ware wert ist', 'Sie verhandeln', 'Die Bäuerin bekommt ein Beil aus Bronze'], 'b5', 'tausch']
+  ],
+  sortieren:[
+    ['Einfaches Grab oder Grab eines Reichen?', { 'Einfaches Grab':['ohne Beigaben', 'kein Hügel'], 'Grab eines Reichen':['Schwert aus Bronze', 'Schmuck aus Gold', 'grosser Grabhügel', 'wertvolle Werkzeuge'] }, 'b3'],
+    ['Woraus wird es gemacht?', { 'Aus Hirse':['nahrhafter Brei'], 'Aus Milch':['Käse', 'Molke'], 'Aus Kupfer und Zinn':['Schwert', 'Sichel', 'Armreif'] }, 'b2'],
+    ['Wozu diente es?', { 'Schutz des Dorfes':['Palisade', 'Krieger am Tor', 'nur ein Tor'], 'Kalender für die Bauern':['Himmelsscheibe von Nebra', 'Sternbild der Plejaden'], 'Herstellung von Bronze':['Schmelzofen', 'Blasebalg', 'Gussform'] }, 'b4']
+  ],
+  luecken:[
+    ['Rund um das Dorf steht eine Wand aus angespitzten [Baumstämmen]. Sie heisst [Palisade].', 'b1'],
+    ['Die Palisade schützt vor wilden [Tieren] und vor [Feinden]. Nur durch das Tor kommt man ins Dorf.', 'b1'],
+    ['Neu dazu kommt die [Hirse]. Sie wird nicht zu Brot verarbeitet, sondern als [Brei] gegessen.', 'b2'],
+    ['Aus der [Milch] von Kühen, Ziegen und Schafen macht man [Käse]. So hält sie viel länger.', 'b2'],
+    ['Reiche Menschen erhielten wertvolle [Grabbeigaben]. Über ihrem Grab schüttete man einen [Grabhügel] auf.', 'b3'],
+    ['Die Himmelsscheibe zeigt Sonne, Mond und [Sterne]. Sie war eine Art [Kalender] für Aussaat und Ernte.', 'b4'],
+    ['Bronze ist eine Mischung aus viel [Kupfer] und ein wenig [Zinn].', 'b5'],
+    ['Geld gibt es noch nicht. Darum wird [getauscht]. Die Händler reisen mit dem Wagen oder dem [Schiff].', 'b5'],
+    ['Bronze ist viel [härter] als Stein. Man braucht sie für Werkzeuge und [Waffen].', 'b5']
+  ],
+  karten:[
+    ['Was ist ein Palisadenzaun, und wozu diente er?', ['Eine hohe Wand aus angespitzten Baumstämmen', 'Sie steht rund um das Dorf', 'Schutz vor wilden Tieren wie Wölfen und Bären', 'Schutz vor Feinden; nur durch das Tor kommt man hinein'], 'b1', 'palisade'],
+    ['Nenne zwei neue Nahrungsmittel und erkläre, woraus sie gemacht werden.', ['Hirsebrei: aus den kleinen Körnern der Hirse', 'Die Hirse wird im Topf zu Brei gekocht, nicht zu Brot gebacken', 'Käse: aus der Milch von Kühen, Ziegen und Schafen', 'Die Milch wird dick, die Molke tropft ab; Käse hält länger'], 'b2', 'hirse'],
+    ['Was kann man aus den Gräbern der Bronzezeit schliessen?', ['Es gab arme und reiche Menschen', 'Einfache Gräber haben keine Beigaben', 'Reiche bekamen Waffen, Werkzeuge oder Schmuck mit ins Grab', 'Über den Gräbern der Reichen liegt ein Grabhügel; reich wurde man durch den Handel'], 'b3', 'graeber'],
+    ['Weshalb war die Himmelsscheibe von Nebra wichtig?', ['Sie zeigt Sonne, Mond und Sterne', 'Die sieben Sterne sind das Sternbild der Plejaden', 'Damit bestimmte man den Zeitpunkt für Aussaat und Ernte', 'Sie war eine Art Kalender für die Bauern'], 'b4', 'himmelsscheibe'],
+    ['Wieso war Bronze wichtig, und wie entsteht sie?', ['Bronze ist härter und formbarer als Stein', 'Gut für Werkzeuge, Waffen und Schmuck', 'Sie ist eine Mischung (Legierung) aus Kupfer und Zinn', 'Das Erz wird im Ofen geschmolzen und die Bronze in Formen gegossen'], 'b5', 'bronze'],
+    ['Welche Auswirkungen hatte die Bronze?', ['Neue Berufe: Bergleute, Bronzegiesser, Schmiede, Händler', 'Handel über weite Strecken (Tauschhandel)', 'Einige Menschen wurden reich', 'Streit und Kämpfe um die Rohstoffe; die ersten Schwerter'], 'b5', 'zinn']
+  ],
+  raetsel:[
+    [['Ich stehe rund um das Dorf.', 'Ich bestehe aus Hunderten von Baumstämmen.', 'Meine Stämme sind oben angespitzt.'], 'Palisade', ['Grabhügel', 'Langhaus', 'Schmelzofen'], 'b1'],
+    [['Ich bin etwa 3600 Jahre alt.', 'Auf mir glänzen Sonne, Mond und Sterne aus Gold.', 'Die Bauern lasen an mir ab, wann sie säen sollten.'], 'Himmelsscheibe von Nebra', ['Bronzeschild', 'Mahlstein', 'Töpferscheibe'], 'b4'],
+    [['Meine Körner sind winzig und rund.', 'Ich wachse schnell.', 'Aus mir kocht man einen nahrhaften Brei.'], 'Hirse', ['Gerste', 'Lein', 'Emmer'], 'b2'],
+    [['Ich bin kein reines Metall.', 'Poliert glänze ich fast wie Gold.', 'Ich bestehe aus Kupfer und Zinn.'], 'Bronze', ['Eisen', 'Silber', 'Bernstein'], 'b5'],
+    [['Ich reise weite Wege mit Wagen oder Schiff.', 'Ich bringe Zinn, Salz und Bernstein ins Dorf.', 'Bei mir wird getauscht, nicht bezahlt.'], 'Händler', ['Bergmann', 'Bronzegiesser', 'Fischer'], 'b5'],
+    [['Mich gibt man den Toten mit.', 'Bei reichen Menschen bin ich aus Bronze oder Gold.', 'Forscher finden mich heute in den Gräbern.'], 'Grabbeigaben', ['Vorräte', 'Gussformen', 'Opfergaben'], 'b3']
+  ],
+  bilder:[['z3-bronzegiessen', 'Bronze giessen'], ['z3-hirsebrei', 'Hirsebrei'], ['z3-sichel', 'Sichel aus Bronze'], ['z3-zaun', 'Palisadenzaun'], ['z3-fischerei', 'Fischen mit dem Boot'], ['irish-flat-axe', 'Beil aus Bronze'], ['urn', 'Urne'], ['necklace-amber-and-glass', 'Kette aus Bernstein']],
+  merkmale:['Palisade aus angespitzten Baumstämmen', 'Himmelsscheibe von Nebra', 'Hirsebrei', 'Werkzeuge aus Kupfer und Zinn', 'Tauschhandel mit Zinn und Bernstein', 'Grabhügel mit wertvollen Beigaben', 'Die ersten Schwerter', 'Das Pferd als neues Nutztier'],
+  vergleich:{ bauten:'Holzhäuser mit tiefem Strohdach, das Dorf hinter einer Palisade', berufe:'Neu: Bergleute, Bronzegiesser, Schmiede und Händler', kleidung:'Gewebte Stoffe, zusammengehalten mit Nadeln und Schmuck aus Bronze' }
+});

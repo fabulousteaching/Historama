@@ -78,6 +78,11 @@ button{font:inherit;color:inherit}
 .zs-line.gap{background:repeating-linear-gradient(90deg,var(--charcoal) 0 4px,transparent 4px 7px)}
 .zs-tog{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:var(--paper-2);cursor:pointer;font-size:.8rem;line-height:1;display:grid;place-items:center;padding:0}
 .zs-tog:hover{border-color:var(--charcoal)}
+/* Zum Übungsraum */
+.zs-ueb{flex:none;display:flex;align-items:center;gap:5px;border:2px solid var(--charcoal);border-radius:999px;background:var(--paper-2);color:inherit;text-decoration:none;
+  padding:3px 10px 3px 7px;font-weight:600;font-size:.88rem;line-height:1.1;white-space:nowrap;box-shadow:0 2px 0 var(--charcoal)}
+.zs-ueb:hover{background:var(--ochre);color:#2b2118}
+.zs-ueb:focus-visible{outline:3px solid #3c7fd6;outline-offset:2px}
 /* Eingeklappt: nur noch ein kleiner Knopf */
 .zs-open{position:fixed;z-index:20;top:calc(env(safe-area-inset-top,0px) + 12px);left:calc(395px + (100vw - 565px)/2);transform:translateX(-50%);
   display:none;align-items:center;gap:6px;font-family:var(--font-head);font-weight:600;font-size:.88rem;background:var(--hud);border:2px solid var(--charcoal);
@@ -109,6 +114,8 @@ body.zs-zu .zs-open{display:flex}
   .zs:not(.atstart) .zs-era{padding:4px}
   .zs-open:not(.atstart){left:auto;right:12px;transform:none;top:calc(env(safe-area-inset-top,0px) + 176px)}
   .zs-open:not(.atstart) .zs-lbl{display:none}
+  .zs:not(.atstart) .zs-ueb{padding:4px}
+  .zs:not(.atstart) .zs-ueb .zs-lbl{display:none}
   .zs.atstart .zs-era:not([aria-current="true"]) .zs-txt{display:none}
 }
 @media (max-width:640px){
@@ -121,7 +128,7 @@ body.zs-zu .zs-open{display:flex}
   .zs.atstart .zs-era:not([aria-current="true"]){padding:3px 4px}
   .zs.atstart .zs-line{width:6px}
 }
-@media (max-width:430px){ .zs.atstart .zs-head{display:none} }
+@media (max-width:430px){ .zs.atstart .zs-head{display:none} .zs.atstart .zs-ueb{padding:3px 6px} .zs.atstart .zs-ueb .zs-lbl{display:none} }
 @media (prefers-reduced-motion: reduce){
   .world.go{transition:opacity .5s ease}
   .world.leaving,.world.pre{filter:none;transform:none}
@@ -147,6 +154,7 @@ body.zs-zu .zs-open{display:flex}
 <nav class="zs" id="zs" aria-label="Zeitstrahl">
   <span class="zs-head" aria-hidden="true" title="Zeitstrahl">⏳</span>
   <div class="zs-track" id="zsTrack"></div>
+  <a class="zs-ueb" href="ueben.html" title="Übungsraum: für die Prüfung üben"><span class="zs-ico" aria-hidden="true">📝</span><span class="zs-lbl">Üben</span></a>
   <button class="zs-tog" id="zsTog" aria-label="Zeitstrahl ausblenden" aria-expanded="true" aria-controls="zsTrack" title="Zeitstrahl ausblenden">▲</button>
 </nav>
 <button class="zs-open" id="zsOpen" aria-label="Zeitstrahl einblenden" title="Zeitstrahl einblenden"><span class="zs-ico" aria-hidden="true">⏳</span><span class="zs-lbl">Zeitstrahl</span></button>
