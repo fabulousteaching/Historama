@@ -1437,7 +1437,7 @@ const VCHURCH = rect(-61, 35, 3.2, 5.5, -0.2);
 const TOURNEY = rect(42, 46, 30, 12);
 const TILT = { x0:22, x1:62, z:46 };
 /* Die Motte (Turmhügelburg) im Westen */
-const MOTTE = { x:-92, z:6, r0:10.5, top:3.6, H:7, d0:11.5, d1:14.5 };
+const MOTTE = { x:-92, z:6, r0:10.5, top:3.6, H:7, ex:-86, ez:8, R:18, m0:19.5, m1:24 };   // Hügel mit Turm; rundherum Vorburg, Palisade (R) und Wassergraben (m0 bis m1), Tor im Osten
 /* Felder des Dorfes (Dreifelderwirtschaft: Wintergetreide, Sommergetreide, Brache) */
 const FIELDS = [rect(-72, 74, 9, 6, 0.1), rect(-52, 80, 8, 6, 0.1), rect(-86, 58, 6, 9, 0.1)];
 const PYRAMID = [13, 74];
@@ -1448,9 +1448,9 @@ const PATHS = [
   [[5,-46],[-4,-30],[-12,-8],[-20,10]],                     // vom Westtor der Stadt zur Burgstrasse
   [[0,40],[-26,44],[-40,46]],                               // ins Dorf
   [[0,40],[12,44]],                                         // zum Turnierplatz
-  [[-56,48],[-72,28],[-76.5,13]],                           // vom Dorf zur Motte
+  [[-56,48],[-60,30],[-58.5,14],[-60.8,8.8]],               // vom Dorf zur Motte
   [[-50,56],[-60,70]],                                      // zu den Feldern
-  [[-33,-4],[-58,-2],[-70,-1],[-76.4,10]],                   // von der Burg zur Motte
+  [[-33,-4],[-50,-1.5],[-58,3.5],[-60.8,7.2]],              // von der Burg zur Motte
   [[87,-44],[92,-44]],                                      // vom Wassertor zum Hafen
   [[1.5,77],[7,80]]                                         // zur Ständepyramide
 ];
@@ -1464,18 +1464,18 @@ function pathDist(x,z){ let d=1e9; for (const p of PATHS) for (let i=0;i<p.lengt
 function streetDist(x, z){ let d = 1e9; for (const [a, b, w] of STREETS) d = Math.min(d, segDist(x, z, a[0], a[1], b[0], b[1]) - w/2); return d; }
 /* Wassergraben der Burg: 0 ausserhalb, 1 am flachen Grund */
 function moatK(x, z){ const d = castleSD(x, z), C = CASTLE; if (d < C.M0 - 0.1 || d > C.M1 + 0.2) return 0; return sstep(C.M0 - 0.1, C.M0 + 0.9, d)*sstep(C.M1 + 0.2, C.M1 - 1.6, d); }
-/* Motte: Erdhügel mit flacher Kuppe, rundherum ein Graben */
+/* Motte: Erdhügel mit flacher Kuppe. Der Wassergraben liegt aussen um die ganze Anlage (0 ausserhalb, 1 am Grund). */
+function motteMoatK(x, z){ const M = MOTTE, d = Math.hypot(x - M.ex, z - M.ez); if (d < M.m0 - 0.3 || d > M.m1 + 0.3) return 0; return sstep(M.m0 - 0.3, M.m0 + 1.1, d)*sstep(M.m1 + 0.3, M.m1 - 1.1, d); }
 function motteH(x, z){ const d = Math.hypot(x - MOTTE.x, z - MOTTE.z), M = MOTTE;
-  let h = d < M.top ? M.H : d < M.r0 ? M.H*Math.pow(1 - (d - M.top)/(M.r0 - M.top), 1.15) : 0;
-  if (d > M.d0 - 0.5 && d < M.d1 + 0.5) h -= 1.6*sstep(M.d0 - 0.5, M.d0 + 0.8, d)*sstep(M.d1 + 0.5, M.d1 - 0.8, d);
-  return h; }
+  const h = d < M.top ? M.H : d < M.r0 ? M.H*Math.pow(1 - (d - M.top)/(M.r0 - M.top), 1.15) : 0;
+  return h - 1.5*motteMoatK(x, z); }
 /* Wie stark das Gelände an einer Stelle eingeebnet ist (1 = ganz flach) */
 function flatK(x, z){ let k = 0;
   k = Math.max(k, 1 - sstep(30, 40, castleD(x, z)));
   k = Math.max(k, 1 - sstep(2, 14, townD(x, z)));
   k = Math.max(k, 1 - sstep(24, 36, Math.hypot(x - VILLAGE[0], z - VILLAGE[1])));
   k = Math.max(k, 1 - sstep(2, 12, rectD(TOURNEY, x, z)));
-  k = Math.max(k, 1 - sstep(16, 26, Math.hypot(x - MOTTE.x, z - MOTTE.z)));
+  k = Math.max(k, 1 - sstep(27, 37, Math.hypot(x - MOTTE.ex, z - MOTTE.ez)));
   k = Math.max(k, 1 - sstep(2, 10, pathDist(x, z))*0.6);
   return k; }
 function groundH(x,z){
@@ -1513,11 +1513,11 @@ const P = {
   stadt:[50.5, -3.0], markt:[44.2, -38.4], rathaus:[41.0, -49.4], pranger:[57.4, -40.6], handwerk:[46.2, -24.6], weberin:[49.5, -29.6], hygiene:[26.6, -50.0], pest:[90.4, -40.6], pestarzt:[64.0, -63.4],
   burg:[-52, -8], zugbruecke:[-34.2, -13.4], torturm:[-37, -22.8], wehrgang:[-65.7, -34.4], wachtturm:[-49, -23], bergfried:[-63.5, -59], palas:[-36.4, -54.6], kueche:[-36.5, -55.6], kemenate:[-37.2, -53.6], abort:[-25, -58.1],
   kapelle:[-47.5, -52], stall:[-54.6, -56.4], garten:[-55.2, -50.6], brunnen:[-48, -43], burghof:[-30.6, -39.4], gaukler:[-41.8, -35.4],
-  ritter:[47.2, 54.0], page:[69.4, 52.6], knappe:[31.0, 54.0], schwertleite:[19.6, 53.6], turnier:[15.4, 42.6], tjost:[36.0, 50.2], motte:[-75.4, 12.8]
+  ritter:[47.2, 54.0], page:[69.4, 52.6], knappe:[31.0, 54.0], schwertleite:[19.6, 53.6], turnier:[15.4, 42.6], tjost:[36.0, 50.2], motte:[-80.4, 7.6]
 };
 const START = { x:0, z:98, yaw:0 };
 /* Feste Standplätze beim Sprung von der Karte, wo der Blick sonst verdeckt wäre */
-const STANDS = { adel:[41.3, 40.7], burg:[-45.8, -12.9], page:[69.4, 58.6], tjost:[43.9, 56.8], pranger:[52.2, -39.0], handwerk:[49.3, -23.8], muenster:[65.8, -55.0], markt:[47.6, -36.2], ritter:[43.6, 54.4], pest:[92.0, -37.0], abgaben:[-39.0, 43.2], turnier:[19.6, 42.4],
+const STANDS = { motte:[-70.8, 6.0], adel:[41.3, 40.7], burg:[-45.8, -12.9], page:[69.4, 58.6], tjost:[43.9, 56.8], pranger:[52.2, -39.0], handwerk:[49.3, -23.8], muenster:[65.8, -55.0], markt:[47.6, -36.2], ritter:[43.6, 54.4], pest:[92.0, -37.0], abgaben:[-39.0, 43.2], turnier:[19.6, 42.4],
   // in der Burg, teils in oberen Stockwerken: [x, z, Fusshöhe]
   torturm:[-35.4, -24.6, 6.0], wehrgang:[-65.7, -38, 8.0], wachtturm:[-50.8, -24.4, 1.04], bergfried:[-63.5, -56.6, 8.0], palas:[-34.6, -50.6, 5.4], koenig:[-33.7, -54, 5.4],
   kemenate:[-35.4, -51.2, 9.8], abort:[-29.1, -58.1, 9.8], zugbruecke:[-30.5, -9], kueche:[-35.2, -50.4, 1.0], kapelle:[-49, -52, 1.05], stall:[-54.6, -53.6], garten:[-55.1, -46.8], brunnen:[-48, -39.4], burghof:[-33.8, -39] };
@@ -1645,7 +1645,7 @@ function drawMinimapBase(){
   box(MANOR, '#8a3a2a'); box(VCHURCH, '#6a6a74');
   // Turnierplatz und Motte
   box(TOURNEY, '#e0cc9a', '#8a6a42'); c.strokeStyle = '#6a4a2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(...w2m(TILT.x0, TILT.z)); c.lineTo(...w2m(TILT.x1, TILT.z)); c.stroke();
-  circ(MOTTE.x, MOTTE.z, (MOTTE.d0 + MOTTE.d1)/2, null, '#6a8a6a', 3*MSC); circ(MOTTE.x, MOTTE.z, MOTTE.r0, '#6a9a3a', '#4a6a2a', 1.5);
+  circ(MOTTE.ex, MOTTE.ez, (MOTTE.m0 + MOTTE.m1)/2, null, '#5aa0c8', (MOTTE.m1 - MOTTE.m0)*MSC); circ(MOTTE.ex, MOTTE.ez, MOTTE.R, '#c4bca8', '#6a4a2a', 1.5); circ(MOTTE.x, MOTTE.z, MOTTE.r0 - 1, '#6a9a3a', '#4a6a2a', 1);
   { const [px, py] = w2m(PYRAMID[0], PYRAMID[1]); c.fillStyle = '#e8c040'; c.beginPath(); c.moveTo(px, py - 5); c.lineTo(px + 5, py + 4); c.lineTo(px - 5, py + 4); c.closePath(); c.fill(); }
   c.strokeStyle = '#5aa0c8'; c.lineWidth = 18*MSC; c.beginPath(); for (let z=-160; z<=160; z+=4){ const [mx,my] = w2m(riverX(z), z); z === -160 ? c.moveTo(mx,my) : c.lineTo(mx,my); } c.stroke();
   c.restore();
@@ -3464,8 +3464,7 @@ function inBuilt(x, z, m){
   if (Math.hypot(x - VILLAGE[0], z - VILLAGE[1]) < 21 + m) return true;
   if (rectD(MANOR, x, z) < m + 6) return true;
   if (rectD(TOURNEY, x, z) < m + 3) return true;
-  if (Math.hypot(x - MOTTE.x, z - MOTTE.z) < MOTTE.d1 + m + 2) return true;
-  if (x > -79 - m && x < -63 + m && z > 16 - m && z < 30 + m) return true;
+  if (Math.hypot(x - MOTTE.ex, z - MOTTE.ez) < MOTTE.m1 + m + 2) return true;
   for (const f of FIELDS) if (rectD(f, x, z) < m + 0.8) return true;
   if (Math.hypot(x - PYRAMID[0], z - PYRAMID[1]) < m + 9) return true;
   if (Math.hypot(x - P.frondienst[0], z - P.frondienst[1]) < m + 8) return true;
@@ -6157,48 +6156,64 @@ function buildKnightTent(){
 }
 /* ---------- Motte: Turmhügelburg mit Holzturm auf dem Erdhügel, Palisaden, Vorburg mit Hütten ---------- */
 function buildMotte(){
-  const Mo = MOTTE, top = groundH(Mo.x, Mo.z), MT = mMats();
-  // Holzturm mit umlaufendem Wehrgang und Dach
+  /* Aufbau wie auf dem Bild der Infokarte: aussen ein Wassergraben, dahinter ringsum eine Palisade mit Tor und kleiner Brücke,
+     im Hof zwei Fachwerkhäuser, daneben der Erdhügel. Eine Steintreppe führt hinauf, oben steht nur der Turm. */
+  const Mo = MOTTE, top = groundH(Mo.x, Mo.z), MT = mMats(), gx = Mo.ex + Mo.R, gz = Mo.ez, base = groundH(gx - 2, gz);
+  // Turm aus Stein mit vorkragendem Obergeschoss und Zeltdach
   const g = grp(Mo.x, Mo.z); g.position.y = top - 0.1;
-  const tw = []; const W = 3.6, H = 7;
-  for (let i=0;i<4;i++){ const a = i*Math.PI/2; for (let k=0;k<9;k++){ const lx = -W/2 + 0.2 + k*(W - 0.4)/8; tw.push(part(new THREE.CylinderGeometry(0.2, 0.2, H, 7), k % 2 ? '#7a5a3a' : '#6a4a2e', Math.sin(a)*(W/2) + Math.cos(a)*lx, H/2, Math.cos(a)*(W/2) - Math.sin(a)*lx)); } }
-  for (let i=0;i<4;i++) tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.12, 0.8), '#8a6a44', 0, H, 0, 0, i*Math.PI/2, 0).translate(0, 0, 0));
-  tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.12, W + 1.6), '#8a6a44', 0, H, 0));
-  for (let i=0;i<4;i++){ const a = i*Math.PI/2; for (let k=0;k<7;k++){ const lx = -W/2 - 0.7 + k*(W + 1.4)/6; tw.push(part(new THREE.BoxGeometry(0.1, 1.0, 0.1), '#5a3e28', Math.sin(a)*(W/2 + 0.75) + Math.cos(a)*lx, H + 0.5, Math.cos(a)*(W/2 + 0.75) - Math.sin(a)*lx)); }
-    tw.push(part(new THREE.BoxGeometry(W + 1.6, 0.08, 0.08), '#5a3e28', Math.sin(a)*(W/2 + 0.75), H + 1.0, Math.cos(a)*(W/2 + 0.75), 0, a, 0)); }
-  tw.push(part(new THREE.BoxGeometry(0.06, 1.7, 0.9), '#2a1a10', W/2 + 0.2, 0.95, 0), part(new THREE.BoxGeometry(0.1, 0.14, 1.2), '#4a3220', W/2 + 0.2, 1.87, 0));   // Tür zur Treppe hin
-  vmesh(tw, g);
-  const rf = new THREE.ConeGeometry(W*0.95, 3.2, 4).rotateY(Math.PI/4); mk(rf, MT.shingle, g, 0, H + 1.0 + 1.6, 0);
-  for (let i=0;i<4;i++){ const a = i*Math.PI/2 + Math.PI/4; mk(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), M('#5a3e28', { tex:'wood' }), g, Math.sin(a)*1.7, H + 0.7, Math.cos(a)*1.7); }
-  colliders.push({ x:Mo.x, z:Mo.z, r:W/2 + 0.5 });
-  // Palisade oben auf dem Hügel und Wächter. Das Tor liegt genau über der Treppe (Richtung Osten).
-  const pts = []; for (let i=0;i<11;i++){ const a = Math.PI/2 + (i - 0.5)/11*TAU; pts.push([Mo.x + Math.sin(a)*(Mo.top + 0.4), Mo.z + Math.cos(a)*(Mo.top + 0.4)]); } makePalisade(pts, pts.map((_, i) => i === 0 ? [0.2, 2.05] : null), 2.0);
-  const gd = mPerson(g, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:'#2e6a3a', kettle:true, leggings:'#3a2a1c' }, 1.6, 1.6, 0.8); gd.g.position.y = H + 0.06;
-  anims.push(t => { gd.g.position.y = H + 0.06; gd.g.rotation.y = 0.8 + Math.sin(t*0.2)*1.2; gd.head.rotation.y = Math.sin(t*0.5)*0.4; });
-  // Steintreppe: vom äusseren Grabenrand in einem Zug über den Graben und die Böschung hinauf bis zum Tor in der Palisade
-  { const ST = mMats(), W = 1.6, xF = Mo.x + Mo.d1 + 1.2, xE = Mo.x + Mo.top + 0.8, xL = Mo.x + Mo.top - 0.3, yF = groundH(xF, Mo.z) + 0.02, yT = top + 0.03;
-    const N = 36, tr = (xF - xE)/N, ri = (yT - yF)/N, sg = new THREE.Group(); scene.add(sg); keep(sg);
+  const W = 3.4, H = 6.2, W2 = W + 0.9, H2 = 1.8;
+  wbox(g, W, H, W, MT.stone, 0, 0, 0, 0, 2); wbox(g, W2, H2, W2, MT.stone, 0, H + 0.16, 0, 0, 2);
+  { const tw = [part(new THREE.BoxGeometry(W2 + 0.1, 0.18, W2 + 0.1), '#6a6258', 0, H + 0.08, 0), part(new THREE.BoxGeometry(W2 + 0.14, 0.14, W2 + 0.14), '#6a6258', 0, H + 0.16 + H2 + 0.05, 0)];
+    for (let i=0;i<4;i++){ const a = i*Math.PI/2, s = Math.sin(a), c = Math.cos(a);
+      for (let k=0;k<4;k++){ const l = -W/2 + 0.25 + k*(W - 0.5)/3; tw.push(part(new THREE.BoxGeometry(0.2, 0.3, 0.55), '#5a5248', s*(W/2 + 0.22) + c*l, H - 0.12, c*(W/2 + 0.22) - s*l, 0, a, 0)); }          // Kragsteine
+      for (let k=0;k<3;k++){ const l = (k - 1)*1.15; tw.push(part(new THREE.BoxGeometry(0.42, 0.75, 0.08), '#1c1814', s*(W2/2 + 0.01) + c*l, H + 0.16 + H2*0.55, c*(W2/2 + 0.01) - s*l, 0, a, 0)); }   // Fensteröffnungen
+      if (i !== 1) tw.push(part(new THREE.BoxGeometry(0.16, 0.8, 0.08), '#1c1814', s*(W/2 + 0.01), H*0.62, c*(W/2 + 0.01), 0, a, 0)); }                                                          // Schiessscharten
+    tw.push(part(new THREE.BoxGeometry(0.08, 1.9, 1.0), '#3a2616', W/2 + 0.03, 1.0, 0), part(new THREE.BoxGeometry(0.14, 0.2, 1.3), '#6a6258', W/2 + 0.05, 2.05, 0), part(new THREE.BoxGeometry(0.6, 0.12, 1.5), '#cbc3b1', W/2 + 0.3, 0.06, 0));   // Tür zur Treppe
+    vmesh(tw, g); }
+  { const rf = new THREE.ConeGeometry(W2*0.78, 2.6, 4).rotateY(Math.PI/4); scaleUV(rf, 3, 2); mk(rf, MT.tiles, g, 0, H + 0.16 + H2 + 1.4, 0); mk(new THREE.SphereGeometry(0.12, 8, 6), MT.iron, g, 0, H + 0.16 + H2 + 2.75, 0); }
+  colliders.push({ x:Mo.x, z:Mo.z, r:W*0.71 });
+  // Steintreppe vom Hof gerade den Hügel hinauf bis vor die Turmtür
+  { const SW = 1.6, xF = Mo.x + 13.2, xE = Mo.x + Mo.top + 0.8, xL = Mo.x + W/2 + 0.55, yF = groundH(xF, Mo.z) + 0.02, yT = top + 0.03;
+    const N = 30, tr = (xF - xE)/N, ri = (yT - yF)/N, sg = new THREE.Group(); scene.add(sg); keep(sg);
     const solid = (pts, w, z0, mat) => { const sh = new THREE.Shape(); pts.forEach((q, i) => i ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1])); sh.closePath();
-      const ge = new THREE.ExtrudeGeometry(sh, { depth:w, bevelEnabled:false, steps:1 }); scaleUV(ge, 0.5, 0.5); const m = mk(ge, mat, sg, 0, 0, z0); return m; };
-    // Unterkante des Mauerwerks: überall tief im Boden, auch im Graben
-    const under = [[xL, yT - 1.4], [Mo.x + Mo.r0, yF - 2.5], [Mo.x + Mo.d1 + 0.1, yF - 2.5], [xF + 0.3, yF - 0.9]];
-    // Stufen als ein gezackter Block, oben geht die letzte Stufe als Podest durch das Tor
+      const ge = new THREE.ExtrudeGeometry(sh, { depth:w, bevelEnabled:false, steps:1 }); scaleUV(ge, 0.5, 0.5); return mk(ge, mat, sg, 0, 0, z0); };
+    const under = [[xL, yT - 1.4], [Mo.x + Mo.r0, yF - 1.2], [xF + 0.3, yF - 0.9]];      // Unterkante des Mauerwerks, überall im Boden
     const prof = [[xF, yF - 0.9]]; for (let i=0;i<N;i++){ prof.push([xF - i*tr, yF + (i + 1)*ri], [i < N - 1 ? xF - (i + 1)*tr : xL, yF + (i + 1)*ri]); }
-    solid(prof.concat(under.slice(0, 3)), W, Mo.z - W/2, ST.stone2);
-    // Helle Trittplatten mit kleiner Nase: so sieht man jede Stufe deutlich
-    { const tp = []; for (let i=0;i<N;i++){ const x1 = i < N - 1 ? xF - (i + 1)*tr : xL, x0 = xF - i*tr + 0.03, y = yF + (i + 1)*ri; tp.push(part(new THREE.BoxGeometry(x0 - x1, 0.06, W), i % 2 ? '#d6cebc' : '#cbc3b1', (x0 + x1)/2, y + 0.005, Mo.z)); }
-      vmesh(tp, sg); }
-    // Wangen links und rechts: niedrige Mauern, die mit der Treppe ansteigen
-    const ch = 0.55, cheek = [[xF + 0.3, yF - 0.9], [xF + 0.3, yF + ch], [xE - 0.1, yT + ch], [xE - 0.1, yT - 1.4]].concat(under.slice(1, 3));
-    for (const sd of [-1, 1]){ solid(cheek, 0.32, Mo.z + sd*(W/2 + 0.16) - 0.16, ST.stone2);
-      colliders.push({ ax:xF + 0.3, az:Mo.z + sd*(W/2 + 0.16), bx:xE - 0.1, bz:Mo.z + sd*(W/2 + 0.16), r:0.16 }); }
-    DECKS.push({ x0:xL, x1:xF, z0:Mo.z - W/2 - 0.2, z1:Mo.z + W/2 + 0.2, ramp:{ axis:'x', a0:xF, a1:xE, y0:yF, y1:yT, stairs:true } }); }
-  // Vorburg: Zaun, Halle und Hütte, eine Bäuerin mit Ziege
-  const bx = -71, bz = 23; makeFence([[bx - 7, bz - 6], [bx + 7, bz - 6], [bx + 7, bz + 6], [bx - 7, bz + 6]], true, [[5, 8.5], null, null, [3, 6.5]]);
-  fwHouse({ x:bx + 3, z:bz + 1.5, ry:-Math.PI/2, w:5, d:4, floors:1, fh:2.2, roof:'thatch', door:[0, 1.0], seed:91, plaster:'#c8b08a', beamHex:'#5a4030' });
-  fwHouse({ x:bx - 3, z:bz + 3.2, ry:Math.PI, w:4, d:3.6, floors:1, fh:2.0, roof:'thatch', door:[0.4, 1.0], seed:92, plaster:'#c8b08a', beamHex:'#5a4030' });
-  const goat = makeAnimal('goat', 840); goat.position.set(bx - 2, groundH(bx - 2, bz - 2), bz - 2); scene.add(goat); wander(goat, rr => [bx - 4 + rr()*4, bz - 4 + rr()*3], { seed:841, speed:0.3, rest:5 });
-  const fm = mPerson(scene, peasantO(842, true), bx - 4.5, bz - 3.0, 0.6); anims.push(t => { fm.head.rotation.y = Math.sin(t*0.4)*0.5; }); colliders.push({ x:bx - 4.5, z:bz - 3.0, r:0.35 });
+    solid(prof.concat(under.slice(0, 2)), SW, Mo.z - SW/2, MT.stone2);
+    { const tp = []; for (let i=0;i<N;i++){ const x1 = i < N - 1 ? xF - (i + 1)*tr : xL, x0 = xF - i*tr + 0.03, y = yF + (i + 1)*ri; tp.push(part(new THREE.BoxGeometry(x0 - x1, 0.06, SW), i % 2 ? '#d6cebc' : '#cbc3b1', (x0 + x1)/2, y + 0.005, Mo.z)); } vmesh(tp, sg); }
+    const ch = 0.5, cheek = [[xF + 0.3, yF - 0.9], [xF + 0.3, yF + ch], [xE - 0.1, yT + ch], [xE - 0.1, yT - 1.4], under[1]];
+    for (const sd of [-1, 1]){ solid(cheek, 0.3, Mo.z + sd*(SW/2 + 0.15) - 0.15, MT.stone2); colliders.push({ ax:xF + 0.3, az:Mo.z + sd*(SW/2 + 0.15), bx:xE - 0.1, bz:Mo.z + sd*(SW/2 + 0.15), r:0.15 }); }
+    DECKS.push({ x0:xL, x1:xF, z0:Mo.z - SW/2 - 0.2, z1:Mo.z + SW/2 + 0.2, ramp:{ axis:'x', a0:xF, a1:xE, y0:yF, y1:yT, stairs:true } }); }
+  // Palisade rund um die ganze Anlage, das Tor liegt im Osten
+  { const N = 44, pts = []; for (let i=0;i<N;i++){ const a = (i + 0.5)/N*TAU; pts.push([Mo.ex + Math.cos(a)*Mo.R, Mo.ez + Math.sin(a)*Mo.R]); }
+    const L = 2*Mo.R*Math.sin(Math.PI/N); makePalisade(pts, pts.map((_, i) => i === N - 1 ? [L/2 - 1.2, L/2 + 1.2] : null), 2.7); }
+  // Wassergraben
+  { const wg = new THREE.RingGeometry(Mo.m0 - 0.2, Mo.m1 + 0.2, 72, 1).rotateX(-Math.PI/2); const uv = wg.attributes.uv, pp = wg.attributes.position; for (let i=0;i<uv.count;i++) uv.setXY(i, pp.getX(i)/6, pp.getZ(i)/6);
+    const water = mk(wg, waterMat(1.2, 1.2, '#3f6a6a', 0.86), scene, Mo.ex, base - 0.62, Mo.ez); water.castShadow = false; water.renderOrder = 2; keep(water); }
+  // Torhaus und kleine Brücke über den Graben
+  { const tg = new THREE.Group(); scene.add(tg); keep(tg); const dy = base + 0.1, x1 = Mo.ex + Mo.m1 + 0.9, wd = [], V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0);
+    const rod = (a, b, r, hex) => { V.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = V.length(); Q.setFromUnitVectors(UP, V.normalize()); E.setFromQuaternion(Q); wd.push(part(new THREE.CylinderGeometry(r, r, L, 6), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, E.x, E.y, E.z)); };
+    for (const sd of [-1, 1]){ wd.push(part(new THREE.BoxGeometry(0.3, 3.3, 0.3), '#5a3e28', gx, base + 1.6, gz + sd*1.35), part(new THREE.BoxGeometry(0.24, 3.3, 0.24), '#5a3e28', gx + 1.5, base + 1.6, gz + sd*1.35));
+      wd.push(part(new THREE.BoxGeometry(1.8, 0.2, 0.2), '#4a3220', gx + 0.75, base + 3.2, gz + sd*1.35));
+      wd.push(part(new THREE.BoxGeometry(x1 - gx + 0.4, 0.22, 0.2), '#4a3220', (gx + x1)/2 - 0.2, dy - 0.1, gz + sd*1.2));                                   // Tragbalken der Brücke
+      for (let k=0;k<4;k++){ const x = gx + 1.9 + k*(x1 - gx - 2.2)/3; wd.push(part(new THREE.BoxGeometry(0.1, 0.95, 0.1), '#5a3e28', x, dy + 0.45, gz + sd*1.2)); }
+      wd.push(part(new THREE.BoxGeometry(x1 - gx - 1.7, 0.08, 0.08), '#5a3e28', (gx + 1.7 + x1)/2, dy + 0.9, gz + sd*1.2));                                      // Geländer
+      rod([gx + 1.5, base + 3.1, gz + sd*1.2], [x1 - 0.4, dy + 0.08, gz + sd*1.2], 0.03, '#2a2622');                                                              // Seile der Zugbrücke
+      colliders.push({ x:gx, z:gz + sd*1.35, r:0.22 }, { ax:gx + 0.2, az:gz + sd*1.28, bx:x1 - 0.2, bz:gz + sd*1.28, r:0.1 }); }
+    wd.push(part(new THREE.BoxGeometry(0.22, 0.22, 3.0), '#4a3220', gx, base + 3.2, gz), part(new THREE.BoxGeometry(0.2, 0.2, 3.0), '#4a3220', gx + 1.5, base + 3.2, gz));
+    for (let i=0;i<Math.round((x1 - gx + 0.6)/0.3);i++) wd.push(part(new THREE.BoxGeometry(0.27, 0.09, 2.5), i % 3 ? '#7a5636' : '#6a4a2e', gx - 0.5 + i*0.3, dy - 0.045, gz));       // Bohlen
+    vmesh(wd, tg);
+    for (const sd of [-1, 1]){ const rg = boxUV(1.45, 0.1, 3.5, 1.2); mk(rg, MT.shingle, tg, gx + 0.75 + sd*0.55, base + 3.72, gz, 0, 0, -sd*0.62); }                                // kleines Dach über dem Tor
+    DECKS.push({ x0:gx - 0.7, x1:x1 + 0.1, z0:gz - 1.22, z1:gz + 1.22, y:dy }); }
+  // Hof mit Kiesboden, zwei Fachwerkhäuser mit Strohdach
+  pavedStrip(Mo.x + 13.0, Mo.z, gx - 0.4, gz, 5.2, MT.cobble, 0.05); pavedStrip(-76.2, -2.5, -76.2, 18.5, 6.4, MT.cobble, 0.045);
+  fwHouse({ x:-77.2, z:18.2, ry:Math.PI, w:5, d:4, floors:1, fh:2.3, roof:'thatch', door:[0, 1.0], seed:91, plaster:'#e6dcc4', beamHex:'#4a3424' });
+  fwHouse({ x:-77.6, z:-2.6, ry:0, w:4.4, d:3.6, floors:1, fh:2.2, roof:'thatch', door:[0.4, 1.0], seed:92, plaster:'#e6dcc4', beamHex:'#4a3424' });
+  // Wächter am Tor, eine Bäuerin mit Ziege im Hof
+  const gd = mPerson(scene, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:'#2e6a3a', kettle:true, leggings:'#3a2a1c' }, gx - 1.4, gz + 2.5, Math.PI/2 - 0.5);
+  anims.push(t => { gd.head.rotation.y = Math.sin(t*0.5)*0.5; }); colliders.push({ x:gx - 1.4, z:gz + 2.5, r:0.35 });
+  const goat = makeAnimal('goat', 840); goat.position.set(-73, groundH(-73, 13), 13); scene.add(goat); wander(goat, rr => [-74.5 + rr()*3.5, 11.5 + rr()*3.5], { seed:841, speed:0.3, rest:5 });
+  const fm = mPerson(scene, peasantO(842, true), -75.6, 14.6, 2.2); anims.push(t => { fm.head.rotation.y = Math.sin(t*0.4)*0.5; }); colliders.push({ x:-75.6, z:14.6, r:0.35 });
   addHotspot('motte', [g], P.motte[0], gy(P.motte[0], P.motte[1]) + 2.8, P.motte[1], 0);
 }
 /* ===================== STÄNDEPYRAMIDE, WEGWEISER UND LEUTE ===================== */
@@ -6963,7 +6978,7 @@ function collide(nx, nz, ox, oz){
     for (let i=0;i<n;i++){ const r = pushOut(x + mx/n, z + mz/n, 0.45, undefined, typeof LV !== 'undefined' ? LV.y : undefined); x = r[0]; z = r[1]; } nx = x; nz = z; }
   const r = Math.hypot(nx,nz); let edge = false; const RW = typeof WORLD_R !== 'undefined' ? WORLD_R : 54; if (r > RW){ nx *= RW/r; nz *= RW/r; edge = true; }
   let wet = false;
-  const deep = (x, z) => onDeck(x, z) === null && ((Math.abs(x - riverX(z)) < 24 && RIVER_Y - groundH(x, z) > 0.5) || (moatK(x, z) > 0.3 && groundH(x, z) < CASTLE.MY));   // Fluss und Burggraben (der Tordurchgang liegt höher und bleibt frei)
+  const deep = (x, z) => onDeck(x, z) === null && ((Math.abs(x - riverX(z)) < 24 && RIVER_Y - groundH(x, z) > 0.5) || (moatK(x, z) > 0.3 && groundH(x, z) < CASTLE.MY) || motteMoatK(x, z) > 0.3);   // Fluss, Burggraben (der Tordurchgang liegt höher und bleibt frei) und Graben der Motte
   if (deep(nx, nz)){ wet = true; if (!deep(nx, oz)) nz = oz; else if (!deep(ox, nz)) nx = ox; else { nx = ox; nz = oz; } }
   if (nx > riverX(nz) - 3 && onDeck(nx, nz) === null){ nx = riverX(nz) - 3; wet = true; }
   return [nx, nz, edge, wet];
