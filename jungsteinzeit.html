@@ -2819,11 +2819,22 @@ function buildGranary(){
 }
 /* ===================== PFERCH MIT SCHAFEN UND ZIEGEN ===================== */
 /* Tor aus einem Flechtgitter, das quer vor der Öffnung an der Ostseite eines Geheges steht */
+/* Gattertor in der Zaunlücke (Seite rechts im Rechteck, Mitte bei lz). Es schwingt von selbst auf, wenn man nahe davor steht,
+   und zwar von einem weg, und fällt wieder zu, wenn man weitergeht. So kommt man in jedes Gehege hinein und wieder hinaus. */
 function makeGate(rc, lz){
-  const HMt = houseMats(), [gx0, gz0] = rcW(rc, rc.hw + 0.25, lz), gate = new THREE.Group(); gate.position.set(gx0, groundH(gx0, gz0), gz0); gate.rotation.y = rc.yaw + Math.PI/2 + 0.05; scene.add(gate);
-  const wg = new THREE.PlaneGeometry(1.9, 0.9); wg.translate(0, 0.5, 0); scaleUV(wg, 1.9, 1); mk(wg, HMt.wattle, gate);
-  for (const sx of [-0.95, 0.95]) mk(new THREE.CylinderGeometry(0.04, 0.05, 1.15, 6), M('#5a4028', { tex:'wood' }), gate, sx, 0.52, 0);
-  wallSeg(gate, -0.95, 0, 0.95, 0, 0.1);
+  const HMt = houseMats(), W = 1.7, [hx, hz] = rcW(rc, rc.hw, lz - W/2), [mx, mz] = rcW(rc, rc.hw, lz), f0 = rc.yaw - Math.PI/2;
+  const gate = new THREE.Group(); gate.position.set(hx, groundH(hx, hz), hz); gate.rotation.y = f0; scene.add(gate);
+  const wg = new THREE.PlaneGeometry(W - 0.1, 0.86); wg.translate(W/2, 0.5, 0); scaleUV(wg, W, 1); mk(wg, HMt.wattle, gate);
+  const wood = M('#5a4028', { tex:'wood' });
+  for (const x of [0.03, W - 0.05]) mk(new THREE.CylinderGeometry(0.04, 0.05, 1.15, 6), wood, gate, x, 0.52, 0);
+  for (const y of [0.14, 0.9]) mk(new THREE.CylinderGeometry(0.025, 0.025, W - 0.08, 6).rotateZ(Math.PI/2), wood, gate, W/2, y, 0);
+  const col = { ax:hx, az:hz, bx:hx + Math.cos(f0)*W, bz:hz - Math.sin(f0)*W, r:0.1 }; colliders.push(col);
+  let a = 0, target = 0;
+  anims.push((t, dt) => { const d = Math.hypot(player.x - mx, player.z - mz);
+    if (d > 3.1) target = 0;
+    else if (d < 2.4 && target === 0){ const c = Math.cos(rc.yaw), sn = Math.sin(rc.yaw), lx = (player.x - rc.cx)*c - (player.z - rc.cz)*sn; target = lx > rc.hw ? -1.7 : 1.7; }   // steht man draussen, schwingt es nach innen
+    if (Math.abs(target - a) < 0.002) return;
+    a += (target - a)*Math.min(1, dt*(target ? 3.5 : 2.4)); const f = f0 + a; gate.rotation.y = f; col.bx = hx + Math.cos(f)*W; col.bz = hz - Math.sin(f)*W; });
   return gate;
 }
 /* Punkt (Welt) in ein Rechteck zurückholen */
