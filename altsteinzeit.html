@@ -4043,7 +4043,8 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 7) drag.moved = true;
     const k = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
-    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + dy*k));
+    /* Mit dem Finger folgt der Blick der Wischrichtung: nach oben wischen = nach oben schauen. Mit der Maus zieht man das Bild wie bisher. */
+    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + (e.pointerType === 'mouse' ? dy : -dy)*k));
   }
 });
 function endDrag(e){ if (!drag || e.pointerId !== drag.id) return; const click = !drag.moved && performance.now() - drag.t < 650; drag = null; if (click) handleClick(e.clientX, e.clientY); }
