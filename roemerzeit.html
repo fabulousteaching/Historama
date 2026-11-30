@@ -7510,18 +7510,94 @@ $('#btnStart').addEventListener('click', () => closeModal());
 
 const clock = new THREE.Clock();
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0,0,0,'YXZ'), tmpV = new THREE.Vector3();
-/* Nur zeichnen und bewegen, was in der Nähe ist */
+/* ===== Die Umgebung wird nach und nach eingeblendet =====
+   Jede Szene (Zone) erscheint erst, wenn man näher kommt. Innerhalb einer Szene erscheinen kleine Dinge später als grosse,
+   und nur was nahe ist, wirft Schatten. So bleibt die Zahl der gezeichneten Teile klein, und die Welt läuft flüssig. */
+const VIEW = { k:HQ ? 1 : 0.85, level:0, shadowEvery:HQ ? 2 : 3 };
+function viewDist(r){ return r < 0.9 ? 34 : r < 2.6 ? 60 : r < 6 ? 85 : r < 14 ? 130 : 1e9; }
+const _mb = new THREE.Box3(), _ms = new THREE.Sphere();
+function memberInfo(m){
+  m.updateWorldMatrix(true, true); _mb.makeEmpty().expandByObject(m); const w = m.matrixWorld.elements, e = { m, ox:0, oy:0, oz:0, r:0, D:1e9, S:1e9, casters:null, on:true, sh:true, was:true };
+  if (!_mb.isEmpty()){ _mb.getBoundingSphere(_ms); e.r = _ms.radius; e.ox = _ms.center.x - w[12]; e.oy = _ms.center.y - w[13]; e.oz = _ms.center.z - w[14]; e.D = viewDist(e.r); if (e.r < 2.6) e.S = 22; }
+  if (m.isInstancedMesh){ const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const gh = g.boundingBox.max.y - g.boundingBox.min.y;   // Pflanzen und Steine in Feldern: nach Wuchshöhe
+    e.D = gh < 1.3 ? 56 : gh < 4.2 ? 110 : 1e9; e.S = gh < 1.3 ? 0 : 1e9; }
+  return e;
+}
+/* Grosse Gruppen (ein Haus mit Möbeln und Leuten) werden in ihre Teile zerlegt: so verschwindet der Krug früher als die Mauer. */
+function collectItems(m, out, depth, far){
+  const e = memberInfo(m);
+  if (depth < 3 && e.r > 5 && m.children.length > 1 && !m.isMesh && !m.isSprite && !m.isLight){ for (const c of m.children) if (c.visible && !c.isLight) collectItems(c, out, depth + 1, far); return; }
+  if (far && e.r >= 4 && !m.isInstancedMesh) e.D = 1e9;      // Mauern, Dächer und Säulen grosser Bauten bleiben von weitem sichtbar
+  if (e.S < 1e8){ e.casters = []; m.traverse(o => { if (o.castShadow && o.isMesh) e.casters.push(o); }); if (!e.casters.length){ e.casters = null; e.S = 1e9; } else if (e.S === 0){ for (const c of e.casters) c.castShadow = false; e.casters = null; e.S = 1e9; } }
+  out.push(e);
+}
 let zoneT = -1;
 function updateZones(t){
-  if (t - zoneT < 0.3) return; zoneT = t;
-  for (const z of ZONES){ const act = camera.position.distanceTo(z.center) - z.radius < z.R;
-    if (act !== z.active){ z.active = act; for (const m of z.members) m.visible = act; } }
+  if (t - zoneT < 0.25) return; zoneT = t; const cp = camera.position, k = VIEW.k;
+  for (const z of ZONES){ const act = cp.distanceTo(z.center) - z.radius < z.R*(z.R > 500 ? 1 : Math.max(0.8, k));
+    if (act !== z.active){ z.active = act; for (const m of z.members) m.visible = act; if (act) for (const e of z.items) if (!e.on && !e.wrap) e.m.visible = false; }
+    if (!act) continue;
+    for (const e of z.items){ const m = e.m, w = m.matrixWorld.elements, dx = w[12] + e.ox - cp.x, dy = w[13] + e.oy - cp.y, dz = w[14] + e.oz - cp.z, d = Math.sqrt(dx*dx + dy*dy + dz*dz) - e.r;
+      const on = d < e.D*k*(e.on ? 1.08 : 1);   // etwas Spielraum, damit an der Grenze nichts flackert
+      if (on !== e.on){ e.on = on; if (e.wrap) e.wrap.visible = on; else if (on) m.visible = e.was; else { e.was = m.visible; m.visible = false; } }
+      else if (!on && !e.wrap && m.visible && m.parent){      // das Teil blendet sich selbst ein und aus (z. B. Leute, die in ein Haus gehen): eine Hülle übernimmt das Ausblenden
+        const w = new THREE.Group(); w.userData.keep = true; m.parent.add(w); w.add(m); w.visible = false; e.wrap = w; }
+      if (on && e.casters){ const sh = d < e.S*(e.sh ? 1.12 : 1); if (sh !== e.sh){ e.sh = sh; for (const c of e.casters) c.castShadow = sh; } } } }
 }
+/* Die grossen Bauten sind immer da (Markierung keep). Ihre Einrichtung und ihre Leute erscheinen aber erst aus der Nähe. */
+function streamKept(){
+  const skip = new Set(); for (const h of markers){ skip.add(h.marker); if (h.ring) skip.add(h.ring); }
+  const z = { members:[], R:1e6, active:true, center:new THREE.Vector3(), radius:0, items:[] };
+  for (const o of scene.children){ if (!o.userData.keep || skip.has(o) || o.isLight || o.isSprite || o.isPoints || o.isLine) continue; collectItems(o, z.items, 0, true); }
+  ZONES.push(z);
+}
+/* Was unter einem Dach steht (Möbel, Geschirr, Leute in den Häusern), sieht man von draussen kaum: es erscheint erst kurz vor der Tür. */
+function classifyIndoor(){
+  const bigs = [], rc = new THREE.Raycaster(), o3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dn = new THREE.Vector3(0, -1, 0), nm = new THREE.Matrix3(), nv = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes.position && Math.abs(o.matrixWorld.determinant()) > 1e-9){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (bs && bs.radius*o.matrixWorld.getMaxScaleOnAxis() >= 3.5 && bs.radius < 400) bigs.push(o); } });
+  // ein Dach zählt nur, wenn es wirklich über dem Teil liegt und einigermassen waagrecht ist (keine Segel, keine Mauern)
+  const roof = (x, z, hits) => { for (const h of hits){ if (Math.hypot(h.point.x - x, h.point.z - z) > 0.3 || !h.face) continue; nv.copy(h.face.normal).applyMatrix3(nm.getNormalMatrix(h.object.matrixWorld)).normalize(); if (Math.abs(nv.y) > 0.35) return true; } return false; };
+  for (const z of ZONES) for (const e of z.items){ if (e.r >= 2.6 || e.m.isInstancedMesh) continue; const w = e.m.matrixWorld.elements, x = w[12] + e.ox, y = w[13] + e.oy, zz = w[14] + e.oz;
+    o3.set(x, y + Math.min(e.r, 0.8), zz); rc.set(o3, up); rc.far = 14; let hit = roof(x, zz, rc.intersectObjects(bigs, false));
+    if (!hit){ o3.set(x, y + 14, zz); rc.set(o3, dn); rc.far = 14 - e.r - 0.3; hit = roof(x, zz, rc.intersectObjects(bigs, false)); }
+    if (hit){ e.D = Math.min(e.D, e.r < 0.9 ? 17 : 23); if (e.casters) e.S = 11; e.indoor = true; } }
+}
+/* Lichter: Jedes Feuer und jede Lampe hat ein eigenes Punktlicht. Gerechnet werden aber nur die nächsten: ein kleiner Vorrat echter
+   Lichter übernimmt jeweils die nächstgelegenen Flammen, die weiter entfernten blenden weich aus. */
+const LIGHT_POOL = [], VLIGHTS = [], _lp = new THREE.Vector3();
+function poolLights(n){
+  scene.traverse(o => { if (o.isPointLight) VLIGHTS.push(o); });
+  for (const l of VLIGHTS){ l.isLight = false; l.isPointLight = false; l.userData.d = 0; }      // bleibt als Träger von Ort, Farbe und Stärke in der Szene
+  for (let i=0;i<n;i++){ const l = new THREE.PointLight(0xffffff, 0, 0, 2); l.userData.keep = true; scene.add(l); LIGHT_POOL.push(l); }
+}
+function updateLightPool(){
+  const n = LIGHT_POOL.length; if (!n) return; const cp = camera.position;
+  for (const l of VLIGHTS){ l.getWorldPosition(_lp); l.userData.d = l.visible && l.intensity > 0 ? _lp.distanceTo(cp) : 1e9; }
+  VLIGHTS.sort((a, b) => a.userData.d - b.userData.d);
+  const dc = Math.min(46, VLIGHTS.length > n ? VLIGHTS[n].userData.d : 46);
+  for (let i=0;i<n;i++){ const p = LIGHT_POOL[i], l = VLIGHTS[i]; if (!l || l.userData.d >= dc){ p.intensity = 0; continue; }
+    l.getWorldPosition(p.position); p.color.copy(l.color); p.distance = l.distance; p.decay = l.decay; p.intensity = l.intensity*(1 - sstep(dc*0.72, dc, l.userData.d)); }
+}
+/* Automatik: Kommt das Gerät nicht nach, wird zuerst die Sichtweite der kleinen Dinge gekürzt, dann die Auflösung gesenkt. */
+const GOV = { n:0, sum:0, t0:0 };
+function governor(raw, t){
+  if (raw > 0.25 || t < GOV.t0) return; GOV.n++; GOV.sum += raw; if (GOV.n < 90) return;
+  const avg = GOV.sum/GOV.n; GOV.n = 0; GOV.sum = 0; if (avg < 0.036 || VIEW.level >= 3) return;      // unter etwa 28 Bildern pro Sekunde wird es zäh
+  VIEW.level++; GOV.t0 = t + 2.5;
+  if (VIEW.level === 1){ VIEW.k *= 0.8; VIEW.shadowEvery++; }
+  else if (VIEW.level === 2){ VIEW.k *= 0.85; composer.setPixelRatio(0.8); if (bloomPass) bloomPass.enabled = false; }      // das Bild wird intern etwas kleiner gerechnet und vergrössert gezeigt
+  else { VIEW.k *= 0.85; VIEW.shadowEvery++; composer.setPixelRatio(0.66); }
+  zoneT = -1;
+}
+let frameNo = 0;
 function loop(){
   requestAnimationFrame(loop);
   if (paused){ clock.getDelta(); return; }
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.getElapsedTime();
-  updateZones(t);
+  updateZones(t); frameNo++;
+  renderer.shadowMap.needsUpdate = frameNo % VIEW.shadowEvery === 0 || frameNo < 4;      // die Schatten werden nur jedes zweite Bild neu gerechnet
+  if (started && !trans && !modal) governor(raw, t);
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*140, 75, Math.sin(a)*140);
     camera.lookAt(0, 0, 0);
@@ -7538,7 +7614,8 @@ function loop(){
   if (typeof fitSkirts === 'function') fitSkirts();
   for (const h of markers){ h.marker.position.y = h.baseY + Math.sin(t*2 + h.x)*0.12; const s = (h.id === hoverId ? 1.45 : 1.15); h.marker.scale.set(s,s,1);
     if (h.ring) h.ring.material.opacity = (h.id === hoverId || h.id === promptId) ? 0.6 : (visited.has(h.id) ? 0.12 : 0.18 + Math.sin(t*3 + h.x)*0.08); }
-  if (started) drawMinimap();
+  if (started && (frameNo & 1)) drawMinimap();
+  updateLightPool();
   composer.render();
 }
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
@@ -7555,6 +7632,7 @@ function zoned(fn, R, center){
     if (center){ z.center.set(center[0], groundH(center[0], center[1]), center[1]); z.radius = 6; }
     else if (made.length){ const box = new THREE.Box3(), sph = new THREE.Sphere(); for (const m of (z.members.length ? z.members : made)){ m.updateWorldMatrix(true, true); box.expandByObject(m); }
       if (!box.isEmpty()){ box.getBoundingSphere(sph); z.center.copy(sph.center); z.radius = Math.min(sph.radius, 45); } }
+    z.items = []; for (const m of z.members) collectItems(m, z.items, 0);
     ZONES.push(z); return res;
   };
 }
@@ -7563,7 +7641,8 @@ buildTriumphArch = zoned(buildTriumphArch, 62, [3, 78]); buildInsulaHouse = zone
 buildThermen = zoned(buildThermen); buildHypokaustum = zoned(buildHypokaustum); buildLatrine = zoned(buildLatrine);
 buildAqueduct = zoned(buildAqueduct); buildFountain = zoned(buildFountain); buildAmphitheater = zoned(buildAmphitheater, 55); buildRoadWorks = zoned(buildRoadWorks);
 buildDrill = zoned(buildDrill, 55, [DRILL.cx, DRILL.cz]); buildArmory = zoned(buildArmory); buildTestudo = zoned(buildTestudo, 55, P.schildkroete); buildCamp = zoned(buildCamp); buildLimes = zoned(buildLimes, 60);
-buildRomulus = zoned(buildRomulus); buildFounding = zoned(buildFounding, 58, [FIELD.cx, FIELD.cz]); buildTownsfolk = zoned(buildTownsfolk, 120, [0, 0]);
+buildRomulus = zoned(buildRomulus); buildFounding = zoned(buildFounding, 58, [FIELD.cx, FIELD.cz]); buildTownsfolk = zoned(buildTownsfolk, 1e6, [0, 0]);
+buildHarbor = zoned(buildHarbor, 1e6, [0, 0]); buildVillas = zoned(buildVillas, 1e6, [0, 0]); buildTombs = zoned(buildTombs, 1e6, [0, 0]); buildTemplePrecinct = zoned(buildTemplePrecinct, 1e6, [0, 0]); buildVegetation = zoned(buildVegetation, 1e6, [0, 0]);
 const loadMsg = $('#loadMsg'), loadBar = $('#loadBar');
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
 const buildErrors = [];
@@ -7618,6 +7697,7 @@ qBtn.addEventListener('click', () => {
     $('#start .actions').before(n);
   }
   if (visited.size) $('#btnStart').textContent = 'Weiter erkunden (' + visited.size + ' / ' + STATIONS.length + ') 🏛️';
+  streamKept(); classifyIndoor(); poolLights(HQ ? 6 : 4); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   try { renderer.compile(scene, camera); } catch(e){}
   $('#loading').remove(); $('#start').classList.remove('hidden'); modal = 'start';
   tell({ type:'ready', found:visited.size, total:STATIONS.length });
