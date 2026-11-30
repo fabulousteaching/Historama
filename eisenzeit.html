@@ -108,6 +108,12 @@ kbd{font-family:var(--font-head);font-weight:600;min-width:2em;text-align:center
 .info-text .clip.l{float:left;margin:.3em 16px .5em 0}
 .fact{background:var(--fact);border-left:6px solid var(--fact-line);padding:12px 16px;border-radius:4px;font-size:1.08rem;line-height:1.55}
 .fact-h{font-family:var(--font-head);font-weight:600;margin-bottom:2px}
+/* Mitlesen beim Vorlesen: das gesprochene Wort leuchtet weich auf */
+.kw{border-radius:.3em;transition:background-color .26s ease,box-shadow .26s ease}
+.kw.on{background-color:#ffd978;box-shadow:0 0 0 .13em #ffd978}
+.fact-h.kw{width:fit-content}
+.card.reading .actions{position:sticky;bottom:-1px;z-index:2;margin-left:-8px;margin-right:-8px;padding:10px 8px 6px;background:var(--paper);box-shadow:0 36px 0 0 var(--paper),0 -10px 12px -8px rgba(60,40,20,.28)}
+@media (prefers-reduced-motion: reduce){.kw{transition:none}}
 .info-video{margin:2px 0 16px}
 .vid-btn{display:flex;align-items:center;gap:14px;width:100%;padding:10px 14px;border:2px solid var(--line);border-radius:10px;background:var(--paper-2);color:var(--ink);text-decoration:none;font:inherit;font-size:1.05rem;cursor:pointer;text-align:left;box-shadow:0 3px 0 var(--line)}
 .vid-btn:hover{border-color:var(--charcoal)}.vid-btn:focus-visible{outline:3px solid #3c7fd6;outline-offset:2px}
@@ -2430,6 +2436,9 @@ function houseColliders(g, D, doorOpen){
   const w = D.W/2 + 0.04, l = D.L/2 + 0.02;
   wallSeg(g, -w, -l, -w, l); wallSeg(g, w, -l, w, l); wallSeg(g, -w, -l, w, -l);
   if (doorOpen){ wallSeg(g, -w, l, -0.9, l); wallSeg(g, 0.9, l, w, l); } else wallSeg(g, -w, l, w, l);
+  /* Hängt das Dach neben der Wand auf Kopfhöhe, hält eine zweite Linie Abstand bis zur Dachkante: sonst taucht der Kopf ins Stroh */
+  { const pitch = D.rise/D.run, top = D.wallH + 0.35, dc = 0.61, yt = top - pitch*dc, yu = yt - D.th*Math.hypot(1, pitch) - 0.05;
+    if (yu < 1.75 && yt > 1.3){ const db = Math.min(D.ov + 0.12, (top - 1.2)/pitch), xs = D.W/2 + db - 0.53, le = D.L/2 + 0.6; for (const sd of [-1, 1]) wallSeg(g, sd*xs, -le, sd*xs, le, 0.08); } }
 }
 function makeLonghouse(h, opt){
   opt = opt || {};
@@ -2622,6 +2631,8 @@ function makeRoundhouse(x, z, r, yaw, opt){
   for (let i=0;i<N;i++){ const a0 = g2 + i/N*(TAU - 2*g2), a1 = g2 + (i + 1)/N*(TAU - 2*g2);
     wallSeg(g, Math.sin(a0)*rr0, Math.cos(a0)*rr0, Math.sin(a1)*rr0, Math.cos(a1)*rr0, cr); }
   for (const sd of [-1, 1]) wallSeg(g, sd*XM, r - th - 0.1, sd*XM, zF, (XO - XI)/2);
+  // Unter der tief hängenden Traufe kann man nicht stehen (der Kopf wäre im Stroh): ein zweiter Ring hält Abstand bis zur Dachkante
+  { const re = R - 0.45, a3 = Math.asin(Math.min(1, (XM + 0.1)/re)), M2 = 24; for (let i=0;i<M2;i++){ const a0 = a3 + i/M2*(TAU - 2*a3), a1 = a3 + (i + 1)/M2*(TAU - 2*a3); wallSeg(g, Math.sin(a0)*re, Math.cos(a0)*re, Math.sin(a1)*re, Math.cos(a1)*re, 0.1); } }
   if (!opt.interior) wallSeg(g, -XI, r - th/2, XI, r - th/2, 0.15);
   return { g, r, wallH, roofY, rh, gap };
 }
@@ -4510,25 +4521,68 @@ function speechParts(plain){
   return parts.filter(Boolean);
 }
 function stopSpeech(){ speechRun++; if (tonAudio){ try { tonAudio.pause(); } catch(e){} tonAudio = null; }
-  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; }
-/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/eisenzeit/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts. */
-const TON = 'ton/eisenzeit/'; let tonAudio = null;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; }
+/* ---- Mitlesen: Das gerade gesprochene Wort wird weich hervorgehoben, und der Text läuft von selbst mit ---- */
+const KARA = { groups:[], n:0, cur:-1, raf:0, userT:0 };
+/* Jedes Wort der Karte bekommt eine eigene Hülle. Reihenfolge wie in der Tonaufnahme: Titel, Absätze, «Wusstest du?», Merksatz.
+   Ein Wort endet nur an einem Leerzeichen: «<b>Nomaden</b>,» bleibt ein Wort aus zwei Hüllen. */
+function karaWrap(){
+  if ($('#infoTitle').querySelector('.kw') && KARA.n) return;
+  const groups = []; let open = false;
+  const walk = el => { for (const n of [...el.childNodes]){
+    if (n.nodeType === 3){ const parts = n.nodeValue.split(/([ \t\n\r]+)/), f = document.createDocumentFragment();
+      for (const p of parts){ if (!p) continue; if (/^[ \t\n\r]+$/.test(p)){ f.appendChild(document.createTextNode(p)); open = false; continue; }
+        if (!open){ groups.push([]); open = true; } const s = document.createElement('span'); s.className = 'kw'; s.textContent = p; groups[groups.length - 1].push(s); f.appendChild(s); }
+      el.replaceChild(f, n); }
+    else if (n.nodeType === 1 && !n.classList.contains('clip')) walk(n); } };
+  const block = el => { open = false; walk(el); open = false; };
+  block($('#infoTitle')); document.querySelectorAll('#infoText p').forEach(block);
+  const h = document.querySelector('#infoCard .fact-h'); h.classList.add('kw'); groups.push([h]);
+  block($('#infoFact')); KARA.groups = groups; KARA.n = groups.length; KARA.cur = -1;
+}
+function karaSet(i){
+  if (i === KARA.cur) return; const g = KARA.groups;
+  if (g[KARA.cur]) for (const s of g[KARA.cur]) s.classList.remove('on');
+  KARA.cur = i; if (g[i]){ for (const s of g[i]) s.classList.add('on'); karaFollow(g[i][0]); }
+}
+/* Der Text läuft mit: Rutscht das Wort aus dem mittleren Bereich der Karte, gleitet die Karte nach. Wer selbst scrollt, wird ein paar Sekunden nicht gestört. */
+function karaFollow(el){
+  if (performance.now() - KARA.userT < 3500) return; const box = $('#infoCard'), br = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - br.top, vh = box.clientHeight;
+  if (top > vh*0.6 || top < vh*0.16){ const y = Math.max(0, box.scrollTop + top - vh*0.36); try { box.scrollTo({ top:y, behavior:'smooth' }); } catch(e){ box.scrollTop = y; } }
+}
+function karaEnd(){ cancelAnimationFrame(KARA.raf); KARA.raf = 0; if (KARA.groups[KARA.cur]) for (const s of KARA.groups[KARA.cur]) s.classList.remove('on'); KARA.cur = -1; $('#infoCard').classList.remove('reading'); }
+for (const ev of ['wheel', 'touchmove']) $('#infoCard').addEventListener(ev, () => { KARA.userT = performance.now(); }, { passive:true });
+/* Vorlesen mit der aufgenommenen Stimme: eine Tondatei je Station in ton/eisenzeit/. Fehlt sie oder lädt sie nicht, liest die Stimme des Geräts.
+   zeiten.json enthält zu jedem Wort den Zeitpunkt in Hundertstelsekunden. */
+const TON = 'ton/eisenzeit/'; let tonAudio = null, ZEITEN = null;
+function zeiten(){ if (!ZEITEN) ZEITEN = new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', TON + 'zeiten.json'); x.onload = () => { try { res(JSON.parse(x.responseText) || {}); } catch(e){ res({}); } }; x.onerror = () => res({}); x.send(); }); return ZEITEN; }
 function readStation(id, text){
   if (speaking){ stopSpeech(); return; }
   const run = ++speechRun, a = new Audio(TON + id + '.mp3'); tonAudio = a; speaking = true; $('#btnRead').textContent = '⏹ Stopp';
-  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text); };
-  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  karaWrap(); $('#infoCard').classList.add('reading'); KARA.userT = 0;
+  zeiten().then(Z => { const z = Z[id]; if (run !== speechRun || !z || z.length !== KARA.n) return;
+    const tick = () => { if (run !== speechRun || tonAudio !== a) return; const t = a.currentTime*100 + 6; let lo = 0, hi = z.length - 1, i = -1;
+      while (lo <= hi){ const m = (lo + hi) >> 1; if (z[m] <= t){ i = m; lo = m + 1; } else hi = m - 1; }
+      if (!a.paused) karaSet(i); KARA.raf = requestAnimationFrame(tick); };
+    KARA.raf = requestAnimationFrame(tick); });
+  const device = () => { if (run !== speechRun) return; tonAudio = null; speaking = false; speak(text, true); };
+  a.onended = () => { if (run === speechRun){ tonAudio = null; speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
   a.onerror = device;
   const p = a.play(); if (p && p.catch) p.catch(device);
 }
-function speak(text){
-  if (!window.speechSynthesis){ toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
+function speak(text, follow){
+  if (!window.speechSynthesis){ karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; toast('Vorlesen geht auf diesem Gerät leider nicht.'); return; }
   if (speaking){ stopSpeech(); return; }
   const parts = speechParts(forSpeech(text)), v = germanVoice(), soft = !!v && /natural|neural|premium|enhanced|erweitert|siri|google/i.test(v.name), run = ++speechRun;
-  const done = () => { if (run === speechRun){ speaking = false; $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  const done = () => { if (run === speechRun){ speaking = false; karaEnd(); $('#btnRead').textContent = '🔊 Vorlesen'; } };
+  /* Mitlesen mit der Gerätestimme: Satz für Satz, und Wort für Wort, wo das Gerät die Wortgrenzen meldet */
+  const words = p => p.split(/\s+/).filter(Boolean).length, cnt = parts.map(words), C = cnt.reduce((x, y) => x + y, 0) || 1, from = []; { let k = 0; for (const c of cnt){ from.push(k); k += c; } }
+  const mark = k => { if (follow && run === speechRun && KARA.n) karaSet(Math.max(0, Math.min(KARA.n - 1, Math.round(k/C*KARA.n)))); };
   speechSynthesis.cancel();
   parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p);
     u.lang = v ? v.lang : 'de-DE'; if (v) u.voice = v; u.rate = soft ? 0.96 : 0.9; u.pitch = soft ? 1 : 0.94; u.volume = 0.9;
+    u.onstart = () => mark(from[i]);
+    u.onboundary = e => { if (!e.name || e.name === 'word') mark(from[i] + words(p.slice(0, e.charIndex))); };
     if (i === parts.length - 1) u.onend = done;
     u.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled') done(); };
     speechSynthesis.speak(u); });
