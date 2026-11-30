@@ -1279,7 +1279,7 @@ const CURIA = [-15.5, -11];                             // Senatsgebäude (Front
 const SCHOOL = [9.6, 9.1];                            // Schule (Ludus) an der Ecke der Hauptstrassen, Eingang im Norden
 const INSULA = [15.5, -5];                            // Häuserblock (Läden nach Westen)
 const DOMUS = [-15.5, 8.5];                           // Wohnhaus mit Atrium (Eingang nach Osten)
-const THERMEN = [17, -16.6];                          // Thermen: Halle mit grossem Becken, Warmbad, Heizraum im Osten
+const THERMEN = [17.7, -16.6];                        // Thermen: Halle mit grossem Becken, im Ostflügel das Warmbad und tiefer der Heizraum
 const LATRINE = [16, -28];                            // öffentliche Toilette (offen nach Süden)
 const LACUS = [-16.5, -27.2];                         // öffentlicher Brunnen
 const TEMPLE2 = rect(64, -29, 10, 8);                 // grosser Tempelbezirk mit Säulenhalle
@@ -1309,7 +1309,7 @@ const STREETS = (() => { const S = [];
     else if (z === 61) S.push([[-98, z], [48, z], 4]);
     else S.push([[-98, z], [98, z], 4]); }
   S.push([[-98, 1], [112, 1], 3.6]);
-  S.push([[9, -24], [9, -0.8], 2.6], [[-9, -24], [-9, 13], 2.6], [[-27, -24], [-5.2, -24], 2.6], [[5.2, -24], [27, -24], 2.6]);
+  S.push([[9, -24.8], [9, -0.8], 2.6], [[-9, -24], [-9, 13], 2.6], [[-27, -24], [-5.2, -24], 2.6], [[5.2, -24.8], [27, -24.8], 2.2]);
   S.push([[0, 80], [0, 140], 4.2], [[0, -80], [0, -140], 4.2], [[-98, 1], [-140, 1], 3.6]);
   return S; })();
 function segDist(px,pz,ax,az,bx,bz){ const dx=bx-ax, dz=bz-az; const t=Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz))); return Math.hypot(px-ax-dx*t, pz-az-dz*t); }
@@ -1322,12 +1322,10 @@ function limesDitch(x, z){ const lz = z - LIMES.z - LD_Z; if (lz < -LD_HW || lz 
 /* Farbe der Erde im Graben: über die ganze Breite und ein Stück darüber hinaus braun */
 function limesDitchMask(x, z){ const lz = Math.abs(z - LIMES.z - LD_Z); if (lz > LD_HW + 0.9 || x < LIMES.x0 - 4 || x > LIMES.x1 + 4) return 0;
   return sstep(LD_HW + 0.9, LD_HW - 0.2, lz)*sstep(4.2, 5.2, Math.abs(x))*sstep(LIMES.x0 - 4, LIMES.x0, x)*sstep(LIMES.x1 + 4, LIMES.x1, x); }
-/* Das Untergeschoss unter dem Warmbad der Thermen (Heizraum mit dem Ofen): dort liegt das Gelände tiefer.
-   Die Lage ist in Koordinaten der Thermen angegeben (Ursprung THERMEN), y = Boden des Heizraums */
-const TH_PIT = { x0:2.6, x1:4.95, z0:0.95, z1:4.6, y:-1.45 };
-function thermPit(x, z){ const lx = x - THERMEN[0], lz = z - THERMEN[1], e = 0.3;
-  if (lx < TH_PIT.x0 - e || lx > TH_PIT.x1 + e || lz < TH_PIT.z0 - e || lz > TH_PIT.z1 + e) return 0;
-  return sstep(TH_PIT.x0 - e, TH_PIT.x0, lx)*sstep(TH_PIT.x1 + e, TH_PIT.x1, lx)*sstep(TH_PIT.z0 - e, TH_PIT.z0, lz)*sstep(TH_PIT.z1 + e, TH_PIT.z1, lz); }
+/* Der Heizraum der Thermen liegt tiefer als das Gelände: ein Rechteck im Südosten des Gebäudes (Koordinaten ab THERMEN, y = Boden des Heizraums).
+   Für die Füsse liegt der Boden dort um TH_PIT_D tiefer; aus dem sichtbaren Gelände wird das Rechteck genau ausgeschnitten (terrainCut). */
+const TH_PIT = { x0:2.475, x1:6.9, z0:0.6, z1:6.7, y:-0.95 }, TH_PIT_D = 1.3;
+function thermPit(x, z){ const lx = x - THERMEN[0], lz = z - THERMEN[1]; return lx > TH_PIT.x0 && lx < TH_PIT.x1 && lz > TH_PIT.z0 && lz < TH_PIT.z1 ? 1 : 0; }
 function amphiE(x, z){ return Math.hypot((x - AMPHI.x)/AMPHI.rx, (z - AMPHI.z)/AMPHI.rz); }
 function groundH(x,z){
   const r = Math.hypot(x,z), dr = Math.abs(x - riverX(z));
@@ -1340,7 +1338,7 @@ function groundH(x,z){
   // Der Graben vor dem Limes
   h -= LD_D*limesDitch(x, z);
   // Der Heizraum unter den Thermen
-  h -= 1.7*thermPit(x, z);
+  h -= TH_PIT_D*thermPit(x, z);
   // Erst weit draussen sanfte Hügel; im Westen ein Hügelzug mit der Quelle des Aquädukts
   const rt = Math.max(0, r - 150);
   let rim = Math.min(rt*rt*0.004 + rt*0.1, 30)*(0.4 + 0.95*fbm(x*0.012+5.1, z*0.012-2.2, 3));
@@ -1362,7 +1360,7 @@ const P = {
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
   toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[9.6, -3.6], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
   strasse:[-5.2, 95.2], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[50.6, 62.5],
-  aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.4, -15.05], latrine:[16, -24.2]
+  aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.56, -15.6], latrine:[16, -24.2]
 };
 const START = { x:0, z:104, yaw:0 };
 function addSplat(mat){
@@ -1382,10 +1380,26 @@ function addSplat(mat){
       'diffuseColor.rgb *= clamp(_sdet, 0.25, 2.5) * mix(0.88, 1.12, clamp(_sm*0.5, 0.0, 1.0)); }'
   });
 }
+/* Schneidet ein Rechteck genau aus dem Gelände: Die betroffenen Felder des Rasters werden entlang der Kanten des Rechtecks geteilt,
+   die Stücke im Inneren fallen weg. So ragt kein Gelände in einen Raum, der tiefer liegt (Heizraum der Thermen). */
+function terrainCut(g, size, segs, rc){
+  const cs = size/segs, h = size/2, pos = Array.from(g.attributes.position.array), uv = Array.from(g.attributes.uv.array), src = g.index.array, idx = [];
+  const i0 = Math.max(0, Math.floor((rc.x0 + h)/cs)), i1 = Math.min(segs - 1, Math.ceil((rc.x1 + h)/cs) - 1), j0 = Math.max(0, Math.floor((rc.z0 + h)/cs)), j1 = Math.min(segs - 1, Math.ceil((rc.z1 + h)/cs) - 1);
+  for (let c=0; c<segs*segs; c++){ const i = c % segs, j = (c - i)/segs; if (i >= i0 && i <= i1 && j >= j0 && j <= j1) continue; for (let k=0;k<6;k++) idx.push(src[c*6 + k]); }
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  for (let j=j0; j<=j1; j++) for (let i=i0; i<=i1; i++){ const xa = i*cs - h, xb = xa + cs, za = j*cs - h, zb = za + cs;
+    const xs = [...new Set([xa, cl(rc.x0, xa, xb), cl(rc.x1, xa, xb), xb])].sort((a, b) => a - b), zs = [...new Set([za, cl(rc.z0, za, zb), cl(rc.z1, za, zb), zb])].sort((a, b) => a - b);
+    for (let a=0; a<xs.length - 1; a++) for (let b=0; b<zs.length - 1; b++){ const x0 = xs[a], x1 = xs[a + 1], z0 = zs[b], z1 = zs[b + 1], xm = (x0 + x1)/2, zm = (z0 + z1)/2;
+      if (x1 - x0 < 1e-6 || z1 - z0 < 1e-6 || (xm > rc.x0 && xm < rc.x1 && zm > rc.z0 && zm < rc.z1)) continue;
+      const v = pos.length/3; for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]){ pos.push(x, 0, z); uv.push((x + h)/size, 1 - (z + h)/size); }
+      idx.push(v, v + 1, v + 3, v + 1, v + 2, v + 3); } }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.deleteAttribute('normal'); g.setIndex(idx);
+}
 function makeTerrain(size, segs, yOff, hole, cheap){
   const g = new THREE.PlaneGeometry(size, size, segs, segs); g.rotateX(-Math.PI/2);
+  if (!hole) terrainCut(g, size, segs, { x0:THERMEN[0] + TH_PIT.x0, x1:THERMEN[0] + TH_PIT.x1, z0:THERMEN[1] + TH_PIT.z0, z1:THERMEN[1] + TH_PIT.z1 });
   const p = g.attributes.position, H = new Float32Array(p.count);
-  for (let i=0;i<p.count;i++){ const x = p.getX(i), z = p.getZ(i); const y = groundH(x,z); H[i] = y;
+  for (let i=0;i<p.count;i++){ const x = p.getX(i), z = p.getZ(i); const y = groundH(x,z) + TH_PIT_D*thermPit(x, z); H[i] = y;
     p.setY(i, y + yOff - (hole && Math.max(Math.abs(x), Math.abs(z)) < hole ? 6 : 0)); }
   g.computeVertexNormals();
   const nr = g.attributes.normal, col = new Float32Array(p.count*3), spl = new Float32Array(p.count*4), w = [0,0,0,0];
@@ -1463,7 +1477,7 @@ function drawMinimapBase(){
   for (const b of CITY_BLOCKS) box(b.x0, b.z0, b.x1, b.z1, '#c0583a');
   c.strokeStyle = '#9a948a'; for (const [a, b, w] of STREETS){ c.lineWidth = Math.max(1.5, w*MSC); c.beginPath(); c.moveTo(...w2m(a[0], a[1])); c.lineTo(...w2m(b[0], b[1])); c.stroke(); }
   box(FORUM.cx - FORUM.hw, FORUM.cz - FORUM.hl, FORUM.cx + FORUM.hw, FORUM.cz + FORUM.hl, '#f2ecdc');
-  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0], INSULA[1], 5, 4], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], 6.4, 6], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
+  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0], INSULA[1], 5, 4], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], TH_W + 0.2, TH_D + 0.2], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
     box(x - hw, z - hl, x + hw, z + hl, '#b04a30');
   box(THERMEN[0] + TH_POOL.x0, THERMEN[1] + TH_POOL.z0, THERMEN[0] + TH_POOL.x1, THERMEN[1] + TH_POOL.z1, '#6aa08a');
   c.fillStyle = '#e0cc9a'; c.strokeStyle = '#8a6a42'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(...w2m(AMPHI.x, AMPHI.z), AMPHI.rx*MSC, AMPHI.rz*MSC, 0, 0, TAU); c.fill(); c.stroke();
@@ -5166,10 +5180,11 @@ function buildAmphitheater(){
 /* ===================== DIE THERMEN: GROSSE HALLE MIT BECKEN UND EIN WARMBAD ===================== */
 /* Vorbild: das grosse Bad von Bath (grünes Becken unter freiem Himmel, ringsum Pfeiler, oben eine Terrasse mit Statuen)
    und Schnittbilder römischer Bäder (gewölbte Räume, bemalte Wände, Fischmosaik, Becken mit heissem Wasser).
-   Lokale Achsen: Eingang im Westen (−x), das Warmbad im Osten (+x), dahinter der Heizraum. */
-const TH_W = 6.4, TH_D = 6, TH_FL = 0.75, TH_FL2 = 1.15, TH_WALL = 4.7, TH_SPLIT = 2.4;
-const TH_POOL = { x0:-3.8, x1:-0.2, z0:-3.2, z1:3.2 };
-function greenPoolMat(){ return poolMat(1.5, 2.6, '#5f8f6c', 0.84); }
+   Lokale Achsen: Eingang im Westen (−x). Im Ostflügel (+x) liegt im Norden das Warmbad, im Süden tiefer der Heizraum. */
+const TH_W = 7.1, TH_D = 6.9, TH_FL = 0.75, TH_FL2 = 1.15, TH_WALL = 4.7, TH_SPLIT = 2.3;
+const TH_POOL = { x0:-4.15, x1:-0.65, z0:-3.5, z1:3.5 };
+const TH_ARCH = -3.2, TH_DOOR = 4.6;   // Mitte des Bogens von der Halle ins Warmbad; von TH_DOOR bis zur Südwand: die Tür zur Treppe in den Heizraum
+function greenPoolMat(){ return poolMat(0, 0, '#5f8f6c', 0.84, 1); }
 let FISHTEX = null;
 function fishMosaicTex(){ if (FISHTEX) return FISHTEX;
   FISHTEX = canvasTex(512, 256, (x, W, H) => { const r = mulberry32(881);
@@ -5214,21 +5229,22 @@ function exitFrame(parent, x, y, z, ry, w, h){ const R = romMats(), g = new THRE
   wbox(g, w + 0.66, 0.18, 0.12, R.marble, 0, h, 0.06, 0, 1);
   return g; }
 function buildThermen(){
-  const R = romMats(), g = keep(grp(THERMEN[0], THERMEN[1])), g0 = g.position.y, FL = TH_FL, F2 = TH_FL2, WH = TH_WALL, W = TH_W, D = TH_D, SX = TH_SPLIT, PO = TH_POOL;
+  const R = romMats(), g = keep(grp(THERMEN[0], THERMEN[1])), g0 = g.position.y, FL = TH_FL, F2 = TH_FL2, WH = TH_WALL, W = TH_W, D = TH_D, SX = TH_SPLIT, PO = TH_POOL, Q = TH_PIT, ZA = TH_ARCH, ZD = TH_DOOR, ZD1 = D - 0.2, ZC = Q.z0;
   const wx = (lx) => g.position.x + lx, wz = (lz) => g.position.z + lz;
   const floorM = new THREE.MeshStandardMaterial({ map:canvasTex(256, 256, (x, Wd, Hd) => { x.fillStyle = '#e8e0d0'; x.fillRect(0, 0, Wd, Hd); const r = mulberry32(661);
       for (let j=0;j<32;j++) for (let i=0;i<32;i++){ const v = 0.9 + r()*0.1, edge = i < 2 || j < 2 || i > 29 || j > 29, wave = (i + j) % 8 === 0;
         x.fillStyle = edge || wave ? 'rgb(' + (40*v|0) + ',' + (40*v|0) + ',' + (44*v|0) + ')' : 'rgb(' + (236*v|0) + ',' + (228*v|0) + ',' + (210*v|0) + ')'; x.fillRect(i*8 + 0.5, j*8 + 0.5, 7, 7); } }), roughness:0.55 });
-  floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping; floorM.map.repeat.set(2, 2);
-  // ---- Unterbau, Böden, Treppe am Eingang
-  for (const [x0, x1, z0, z1] of [[-W, SX, -D, PO.z0], [-W, SX, PO.z1, D], [-W, PO.x0, PO.z0, PO.z1], [PO.x1, SX, PO.z0, PO.z1]]){
-    const m = mk(new THREE.BoxGeometry(x1 - x0, FL, z1 - z0), [R.ashlar, R.ashlar, floorM, R.ashlar, R.ashlar, R.ashlar], g, (x0 + x1)/2, FL/2, (z0 + z1)/2); m.receiveShadow = true; }
+  floorM.map.wrapS = floorM.map.wrapT = THREE.RepeatWrapping;
+  // ---- Unterbau, Böden (das Mosaik ist überall gleich gross), Treppe am Eingang
+  for (const [x0, x1, z0, z1] of [[-W, SX, -D, PO.z0], [-W, SX, PO.z1, D], [-W, PO.x0, PO.z0, PO.z1], [PO.x1, SX, PO.z0, PO.z1], [SX, Q.x0, ZD, D]]){
+    const m = mk(boxUV(x1 - x0, FL, z1 - z0, 2.2), [R.ashlar, R.ashlar, floorM, R.ashlar, R.ashlar, R.ashlar], g, (x0 + x1)/2, FL/2, (z0 + z1)/2); m.receiveShadow = true; }
   // Das grosse Becken: Marmorkante, Stufen hinunter, grünes Wasser
+  const bigW = greenPoolMat();
   { const bot = mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), M('#9aa894', { tex:'plaster' }), g, (PO.x0 + PO.x1)/2, 0.04, 0); bot.receiveShadow = true;
     for (const [x0, x1, z0, z1] of [[PO.x0, PO.x1, PO.z0 - 0.3, PO.z0], [PO.x0, PO.x1, PO.z1, PO.z1 + 0.3], [PO.x0 - 0.3, PO.x0, PO.z0 - 0.3, PO.z1 + 0.3], [PO.x1, PO.x1 + 0.3, PO.z0 - 0.3, PO.z1 + 0.3]])
       wbox(g, x1 - x0, FL + 0.12, z1 - z0, R.marble, (x0 + x1)/2, 0, (z0 + z1)/2, 0, 1);
     for (let k=0;k<3;k++) wbox(g, PO.x1 - PO.x0, FL*(k + 1)/4, 0.35, R.marble, (PO.x0 + PO.x1)/2, 0, PO.z1 - 0.18 - (2 - k)*0.35, 0, 1);
-    mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), greenPoolMat(), g, (PO.x0 + PO.x1)/2, FL - 0.16, 0).renderOrder = 2;
+    mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), bigW, g, (PO.x0 + PO.x1)/2, FL - 0.16, 0).renderOrder = 2;
     for (const [ax, az, bx, bz] of [[PO.x0, PO.z0, PO.x1, PO.z0], [PO.x0, PO.z1, PO.x1, PO.z1], [PO.x0, PO.z0, PO.x0, PO.z1], [PO.x1, PO.z0, PO.x1, PO.z1]]) wallSeg(g, ax, az, bx, bz, 0.15); }
   // ---- Aussenmauern, Eingang mit Inschrift
   { const west = archWall(D*2, WH, 0.4, [[0, 1.2, FL + 3.0, FL]]); mk(west, R.plaster, g, -W, 0, 0, 0, Math.PI/2, 0).castShadow = true;
@@ -5243,22 +5259,23 @@ function buildThermen(){
     for (let k=0;k<4;k++) DECKS.push({ x0:wx(-W - 1.5 + k*0.3), x1:wx(-W - 1.2 + k*0.3), z0:wz(-1.5), z1:wz(1.5), y:g0 + FL*(k + 1)/4 });
     wallSeg(g, -W - 1.5, -1.5, -W, -1.5, 0.15); wallSeg(g, -W - 1.5, 1.5, -W, 1.5, 0.15);
     for (const sz of [-1, 1]) colliders.push({ x:wx(-W - 0.6), z:wz(sz*1.75), r:0.3 }); }
-  // Innen: bemalte Wände der Halle
+  // Innen: bemalte Wände der Halle (mit Aussparungen für den Eingang, den Bogen ins Warmbad und die Tür zur Treppe)
   { const T = hallWallTex(); wallPaintH(g, T, D*2 - 0.4, 3.2, -W + 0.21, FL, 0, Math.PI/2, [[0, 0, 1.22, 3.3]]); exitFrame(g, -W + 0.2, FL, 0, Math.PI/2, 2.4, 3.0);
-    for (const sz of [-1, 1]) wallPaint(g, T, W + SX - 0.4, 3.2, (SX - W)/2, FL, sz*(D - 0.21), sz < 0 ? 0 : Math.PI); }
+    for (const sz of [-1, 1]) wallPaint(g, T, W + SX - 0.4, 3.2, (SX - W)/2, FL, sz*(D - 0.21), sz < 0 ? 0 : Math.PI);
+    wallPaintH(g, T, D*2 - 0.4, 3.2, SX - 0.18, FL, 0, -Math.PI/2, [[ZA, 0, 1.12, 3.3], [(ZD + ZD1)/2, 0, (ZD1 - ZD)/2 + 0.02, 3.3]]); }
   // ---- Pfeiler und Säulen um das Becken, darüber eine Terrasse mit Brüstung und Statuen
-  const piers = [];
-  for (const z of [PO.z0 - 0.55, -1.07, 1.07, PO.z1 + 0.55]) for (const x of [PO.x0 - 0.55, PO.x1 + 0.55]) piers.push([x, z]);
-  for (const x of [(PO.x0 + PO.x1)/2]) for (const z of [PO.z0 - 0.55, PO.z1 + 0.55]) piers.push([x, z]);
+  //      (Pfeiler nur an den Ecken, dazwischen schlanke Säulen in weitem Abstand: so bleibt der Umgang frei und man sieht vom Eingang das Becken)
+  const piers = [], PD = 0.5, PZ = (PO.z1 + PD)/3;
+  for (const z of [PO.z0 - PD, PO.z1 + PD]) for (const x of [PO.x0 - PD, PO.x1 + PD]) piers.push([x, z]);
   const TY = FL + 3.2;
-  for (const [x, z] of piers){ wbox(g, 0.55, 3.2, 0.55, R.ashlar, x, FL, z, 0, 1); wbox(g, 0.7, 0.18, 0.7, R.marble, x, FL, z, 0, 1); wbox(g, 0.7, 0.16, 0.7, R.marble, x, TY - 0.16, z, 0, 1); colliders.push({ x:wx(x), z:wz(z), r:0.42 }); }
-  for (const x of [PO.x0 - 0.55, PO.x1 + 0.55]) for (const z of [(PO.z0 - 0.55 - 1.07)/2, 0, (PO.z1 + 0.55 + 1.07)/2]){ column(g, x, FL, z, 3.2, 0.17); colliders.push({ x:wx(x), z:wz(z), r:0.25 }); }
+  for (const [x, z] of piers){ wbox(g, 0.5, 3.2, 0.5, R.ashlar, x, FL, z, 0, 1); wbox(g, 0.64, 0.18, 0.64, R.marble, x, FL, z, 0, 1); wbox(g, 0.64, 0.16, 0.64, R.marble, x, TY - 0.16, z, 0, 1); colliders.push({ x:wx(x), z:wz(z), r:0.36 }); }
+  for (const [x, z] of [[PO.x0 - PD, -PZ], [PO.x0 - PD, PZ], [PO.x1 + PD, -PZ], [PO.x1 + PD, PZ], [(PO.x0 + PO.x1)/2, PO.z0 - PD], [(PO.x0 + PO.x1)/2, PO.z1 + PD]]){ column(g, x, FL, z, 3.2, 0.2); colliders.push({ x:wx(x), z:wz(z), r:0.26 }); }
   // Terrasse über dem Umgang (offen über dem Becken)
-  { const tx0 = PO.x0 - 0.9, tx1 = PO.x1 + 0.9, tz0 = PO.z0 - 0.9, tz1 = PO.z1 + 0.9, th = 0.3;
+  { const tx0 = PO.x0 - PD - 0.35, tx1 = PO.x1 + PD + 0.35, tz0 = PO.z0 - PD - 0.35, tz1 = PO.z1 + PD + 0.35, th = 0.3;
     for (const [x0, x1, z0, z1] of [[-W, SX, -D, tz0], [-W, SX, tz1, D], [-W, tx0, tz0, tz1], [tx1, SX, tz0, tz1]]) wbox(g, x1 - x0, th, z1 - z0, R.marble, (x0 + x1)/2, TY, (z0 + z1)/2, 0, 1);
     // Brüstung mit Gitterwerk
     const bal = canvasTex(256, 64, (x, Wd, Hd) => { x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, Wd, Hd); x.strokeStyle = '#8a8070'; x.lineWidth = 4; for (let i=-Hd;i<Wd;i+=22){ x.beginPath(); x.moveTo(i, 4); x.lineTo(i + Hd - 8, Hd - 4); x.moveTo(i + Hd - 8, 4); x.lineTo(i, Hd - 4); x.stroke(); } x.fillStyle = '#bcb2a0'; x.fillRect(0, 0, Wd, 6); x.fillRect(0, Hd - 6, Wd, 6); });
-    bal.wrapS = THREE.RepeatWrapping; const bm = new THREE.MeshStandardMaterial({ map:bal, roughness:0.8, side:THREE.DoubleSide });
+    bal.wrapS = THREE.RepeatWrapping;
     for (const [ax, az, bx, bz] of [[tx0, tz0, tx1, tz0], [tx0, tz1, tx1, tz1], [tx0, tz0, tx0, tz1], [tx1, tz0, tx1, tz1]]){ const L = Math.hypot(bx - ax, bz - az), t = bal.clone(); t.needsUpdate = true; t.repeat.set(L/1.2, 1);
       mk(new THREE.PlaneGeometry(L, 0.75), new THREE.MeshStandardMaterial({ map:t, roughness:0.8, side:THREE.DoubleSide }), g, (ax + bx)/2, TY + th + 0.375, (az + bz)/2, 0, az === bz ? 0 : Math.PI/2, 0).castShadow = true; }
     // Statuen auf den Ecken der Terrasse
@@ -5266,59 +5283,49 @@ function buildThermen(){
       const s = makePerson({ skin:'#888', hair:'#888', beard:x > 0, cloth:'#888', toga:'#888', sandals:true }); toStatue(s, M('#e2dccc', { tex:'marble' }));
       s.root.position.set(x, TY + th + 0.3, z); s.root.rotation.y = ry; s.root.scale.setScalar(0.9); g.add(s.root); wbox(g, 0.5, 0.3, 0.5, R.marble, x, TY + th, z, 0, 1);
       s.arms[1].sh.rotation.set(-0.5, 0, 0.25); s.arms[1].el.rotation.x = -0.6; } }
-  // ---- Trennwand zum Warmbad mit Bogendurchgang und zwei Stufen
-  { const sep = archWall(D*2, WH, 0.35, [[0, 0.85, F2 + 2.6, FL]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
-    wallSeg(g, SX, -D, SX, -0.85, 0.18); wallSeg(g, SX, 0.85, SX, D, 0.18);
-    wbox(g, 0.4, (FL + F2)/2, 1.7, R.marble, SX - 0.4, 0, 0, 0, 1);
-    DECKS.push({ x0:wx(SX - 0.6), x1:wx(SX - 0.2), z0:wz(-0.85), z1:wz(0.85), y:g0 + (FL + F2)/2 }); }
-  // Böden als begehbare Flächen (Halle ohne Becken, Warmbad)
+  // ---- Trennwand zum Ostflügel: ein breiter Bogen mit Stufe ins Warmbad; ganz im Süden die Tür zur Treppe, die in den Heizraum hinunterführt
+  { const sep = archWall(D*2, WH, 0.35, [[-ZA, 1.1, F2 + 2.6, F2], [-(ZD + ZD1)/2, (ZD1 - ZD)/2, FL + 2.9, FL]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
+    wallSeg(g, SX, -D, SX, ZA - 1.1, 0.18); wallSeg(g, SX, ZA + 1.1, SX, ZD, 0.18);
+    wbox(g, 0.4, (FL + F2)/2, 2.2, R.marble, SX - 0.4, 0, ZA, 0, 1);
+    DECKS.push({ x0:wx(SX - 0.6), x1:wx(SX - 0.2), z0:wz(ZA - 1.1), z1:wz(ZA + 1.1), y:g0 + (FL + F2)/2 });
+    exitFrame(g, SX - 0.18, FL, (ZD + ZD1)/2, -Math.PI/2, ZD1 - ZD - 0.24, 2.9); }
+  // Böden als begehbare Flächen: Schwelle der Tür zur Treppe, Halle (ohne Becken), Warmbad
+  DECKS.push({ x0:wx(SX - 0.7), x1:wx(Q.x0), z0:wz(ZD), z1:wz(D), y:g0 + FL });
   DECKS.push({ x0:wx(-W), x1:wx(SX - 0.6), z0:wz(-D), z1:wz(D), y:g0 + FL });
-  { const Q = TH_PIT; DECKS.push({ x0:wx(SX - 0.2), x1:wx(W), z0:wz(-D), z1:wz(Q.z0), y:g0 + F2 }, { x0:wx(SX - 0.2), x1:wx(W), z0:wz(Q.z1), z1:wz(D), y:g0 + F2 }, { x0:wx(Q.x1), x1:wx(W), z0:wz(Q.z0), z1:wz(Q.z1), y:g0 + F2 }); }
+  DECKS.push({ x0:wx(SX - 0.2), x1:wx(W), z0:wz(-D), z1:wz(ZC), y:g0 + F2 });
   // Mauern als Hindernisse (Tür im Westen bleibt offen)
   wallSeg(g, -W, -D, -W, -1.2, 0.2); wallSeg(g, -W, 1.2, -W, D, 0.2); wallSeg(g, -W, -D, W, -D, 0.2); wallSeg(g, -W, D, W, D, 0.2); wallSeg(g, W, -D, W, D, 0.2);
-  // ---- Das Warmbad (Caldarium): Boden auf Ziegelsäulen, Gewölbe, bemalte Wände, Fischmosaik, heisses Becken
-  const CX0 = SX + 0.2, CX1 = W - 0.2;
-  { const Q = TH_PIT, fm2 = new THREE.MeshStandardMaterial({ map:floorM.map.clone(), roughness:0.55 }); fm2.map.repeat.set(1, 1); fm2.map.needsUpdate = true;
-    // Boden in Stücken: über dem Heizraum bleibt eine Öffnung, durch die eine Treppe hinunterführt
-    const piece = (x0, x1, z0, z1) => { const w = x1 - x0, d = z1 - z0; wbox(g, w, 0.12, d, R.brick, (x0 + x1)/2, F2 - 0.12, (z0 + z1)/2, 0, 1);
-      const pl = scaleUV(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI/2), w/1.8, d/1.8); mk(pl, fm2, g, (x0 + x1)/2, F2 + 0.002, (z0 + z1)/2).receiveShadow = true; };
-    piece(CX0, CX1, -D + 0.2, Q.z0); piece(CX0, CX1, Q.z1, D - 0.2); piece(Q.x1, CX1, Q.z0, Q.z1);
-    // Unterbau: Ziegelsäulen, durch eine Bodenöffnung mit Gitter sichtbar
-    const inPit = (x, z) => x > Q.x0 - 0.15 && x < Q.x1 + 0.15 && z > Q.z0 - 0.15 && z < Q.z1 + 0.15;
-    const pil = []; for (let ix=0; ix<6; ix++) for (let iz=0; iz<16; iz++){ const x = CX0 + 0.3 + ix*0.6, z = -D + 0.6 + iz*0.72; if (!inPit(x, z)) pil.push(part(new THREE.BoxGeometry(0.2, F2 - 0.12, 0.2), (ix + iz) % 3 ? '#a85a3a' : '#9a4e32', x, (F2 - 0.12)/2, z)); }
-    vmesh(pil, g); const dg = M('#3a2a22', { tex:null, roughness:1 });
-    for (const [x0, x1, z0, z1] of [[CX0, CX1, -D + 0.2, Q.z0], [Q.x1, CX1, Q.z0, D - 0.2], [CX0, Q.x1, Q.z1, D - 0.2]]) mk(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI/2), dg, g, (x0 + x1)/2, 0.03, (z0 + z1)/2);
-    wbox(g, CX1 - CX0, F2 - 0.12, 0.2, R.brick, (CX0 + CX1)/2, 0, -D + 0.25, 0, 1);
-    const glow = new THREE.PointLight(0xff8a3a, 2.5, 6, 2); glow.position.set(CX1 - 0.6, 0.4, 0); g.add(glow);
-    anims.push(t => { glow.intensity = 2.3 + Math.sin(t*5.3)*0.4 + Math.sin(t*11.7)*0.2; });
-    // Wände innen, Fischmosaik über dem Becken, Gewölbe
-    wallPaint(g, frescoMat(), D*2 - 0.4, 2.6, CX1 - 0.01, F2, 0, -Math.PI/2);
-    for (const sz of [-1, 1]) wallPaint(g, frescoMat(), CX1 - CX0, 2.6, (CX0 + CX1)/2, F2, sz*(D - 0.21), sz < 0 ? 0 : Math.PI);
-    { const fm = mk(new THREE.PlaneGeometry(D*2 - 0.4, 1.4), new THREE.MeshStandardMaterial({ map:fishMosaicTex(), roughness:0.45 }), g, CX1 - 0.02, F2 + 3.25, 0, 0, -Math.PI/2, 0); fm.castShadow = false; }
+  // ---- Der Ostflügel unter einem Gewölbe. Im Norden das Warmbad (Caldarium): Sein Boden liegt als dicke Platte auf Ziegelsäulen
+  //      (siehe buildHypokaustum). Im Süden endet er an einer Kante, dahinter liegt tiefer der Heizraum. An der Kante steht das heisse Becken.
+  const CX0 = Q.x0, CX1 = Q.x1, CZ0 = -D + 0.2, XM = (CX0 + CX1)/2, MZ = (CZ0 + ZC)/2, LZ = ZC - CZ0;
+  { wbox(g, CX1 - CX0, 0.2, LZ, R.brick, XM, F2 - 0.2, MZ, 0, 1);
+    mk(scaleUV(new THREE.PlaneGeometry(CX1 - CX0, LZ).rotateX(-Math.PI/2), (CX1 - CX0)/2.2, LZ/2.2), floorM, g, XM, F2 + 0.002, MZ).receiveShadow = true;
+    // Wände innen, Fischmosaik, Gewölbe
+    wallPaint(g, frescoMat(), LZ, 2.6, CX1 - 0.01, F2, MZ, -Math.PI/2);
+    wallPaint(g, frescoMat(), CX1 - CX0, 2.6, XM, F2, CZ0 + 0.01, 0);
+    wallPaintH(g, frescoMat(), LZ, 2.6, CX0 + 0.01, F2, MZ, Math.PI/2, [[MZ - ZA, 0, 1.12, 2.7]]);
+    { const fm = mk(new THREE.PlaneGeometry(LZ, 1.4), new THREE.MeshStandardMaterial({ map:fishMosaicTex(), roughness:0.45 }), g, CX1 - 0.02, F2 + 3.25, MZ, 0, -Math.PI/2, 0); fm.castShadow = false; }
     { const vault = new THREE.CylinderGeometry((CX1 - CX0)/2, (CX1 - CX0)/2, D*2 - 0.4, 24, 1, true, -Math.PI/2, Math.PI); vault.rotateX(Math.PI/2); vault.scale(1, 0.45, 1);
-      const vm = mk(vault, M('#e8e4d8', { tex:'plaster', side:THREE.DoubleSide }), g, (CX0 + CX1)/2, WH, 0); vm.castShadow = false; }
-    gableRoof(g, CX1 - CX0 + 0.8, D*2 + 0.4, 1.6, 0.25, WH + 0.95, (CX0 + CX1)/2, 0, 0);
-    wbox(g, CX1 - CX0 + 0.4, 1.0, D*2 + 0.4, R.plaster, (CX0 + CX1)/2, WH, 0, 0, 2).visible = true;
-    // Fenster hoch oben
-    for (const z of [-3.6, 0, 3.6]) mk(new THREE.PlaneGeometry(0.6, 0.9), M('#fff4d8', { tex:null, emissive:'#ffe8b8', emissiveIntensity:0.6 }), g, CX1 + 0.21, WH - 0.9, z, 0, Math.PI/2, 0);
-    const lamp = new THREE.PointLight(0xffe0b0, 7, 11, 2); lamp.position.set((CX0 + CX1)/2, F2 + 2.8, 0); g.add(lamp);
+      const vm = mk(vault, M('#e8e4d8', { tex:'plaster', side:THREE.DoubleSide }), g, XM, WH, 0); vm.castShadow = false; }
+    gableRoof(g, CX1 - CX0 + 0.8, D*2 + 0.4, 1.6, 0.25, WH + 0.95, XM, 0, 0);
+    wbox(g, CX1 - CX0 + 0.4, 1.0, D*2 + 0.4, R.plaster, XM, WH, 0, 0, 2);
+    // Fenster hoch oben (von der Strasse aus sieht man das Licht)
+    for (const z of [-4.2, 0, 4.2]) mk(new THREE.PlaneGeometry(0.6, 0.9), M('#fff4d8', { tex:null, emissive:'#ffe8b8', emissiveIntensity:0.6 }), g, W + 0.205, WH - 0.9, z, 0, Math.PI/2, 0);
+    const lamp = new THREE.PointLight(0xffe0b0, 7, 11, 2); lamp.position.set(XM, F2 + 2.8, MZ); g.add(lamp);
     const lamp2 = new THREE.PointLight(0xfff0d8, 5, 12, 2); lamp2.position.set((PO.x0 + PO.x1)/2, FL + 2.6, 0); g.add(lamp2); }
-  // Bodenöffnung mit Gitter: Blick auf die Ziegelsäulen
-  { const hx = CX0 + 1.0, hz = -3.6; mk(new THREE.PlaneGeometry(1.4, 0.9).rotateX(-Math.PI/2), M('#1a120e', { tex:null, roughness:1 }), g, hx, F2 + 0.005, hz);
-    for (let k=0;k<6;k++) mk(new THREE.CylinderGeometry(0.015, 0.015, 0.9, 5).rotateX(Math.PI/2), R.bronze, g, hx - 0.6 + k*0.24, F2 + 0.03, hz);
-    for (const [ax, az, bx, bz] of [[hx - 0.75, hz - 0.5, hx + 0.75, hz - 0.5], [hx - 0.75, hz + 0.5, hx + 0.75, hz + 0.5], [hx - 0.75, hz - 0.5, hx - 0.75, hz + 0.5], [hx + 0.75, hz - 0.5, hx + 0.75, hz + 0.5]]){ const L = Math.hypot(bx - ax, bz - az);
-      mk(new THREE.CylinderGeometry(0.025, 0.025, L, 6).rotateZ(Math.PI/2).rotateY(az === bz ? 0 : Math.PI/2), R.bronze, g, (ax + bx)/2, F2 + 0.75, (az + bz)/2); wallSeg(g, ax, az, bx, bz, 0.08); }
-    for (const [x, z] of [[hx - 0.75, hz - 0.5], [hx + 0.75, hz - 0.5], [hx - 0.75, hz + 0.5], [hx + 0.75, hz + 0.5]]) mk(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 6), R.bronze, g, x, F2 + 0.375, z); }
-  // Das heisse Becken an der Ostwand
-  const AX0 = CX1 - 1.2, AX1 = CX1, AZ0 = -4.6, AZ1 = 4.6;
-  wbox(g, 0.18, 0.6, AZ1 - AZ0, R.marble, AX0, F2, (AZ0 + AZ1)/2, 0, 1); for (const sz of [AZ0, AZ1]) wbox(g, AX1 - AX0, 0.6, 0.18, R.marble, (AX0 + AX1)/2, F2, sz, 0, 1);
-  mk(new THREE.PlaneGeometry(AX1 - AX0 - 0.1, AZ1 - AZ0 - 0.1).rotateX(-Math.PI/2), poolMat(0.5, 3.6, '#4f9aa8'), g, (AX0 + AX1)/2, F2 + 0.5, (AZ0 + AZ1)/2).renderOrder = 2;
-  addSteam(g, HQ ? 12 : 7, (AX0 + AX1)/2, F2 + 0.55, 0, 1.0, 8.0, 1.8);
-  wallSeg(g, AX0, AZ0, AX0, AZ1, 0.2); wallSeg(g, AX0, AZ0, AX1, AZ0, 0.2); wallSeg(g, AX0, AZ1, AX1, AZ1, 0.2);
+  // Das heisse Becken (Alveus) an der Kante, genau über dem Ofen: Wände aus Marmor, innen zwei Sitzstufen
+  const AZ0 = ZC - 1.5, AZ1 = ZC;
+  for (const z of [AZ0 + 0.09, AZ1 - 0.09]) wbox(g, CX1 - CX0, 0.6, 0.18, R.marble, XM, F2, z, 0, 1);
+  for (const z of [AZ0 + 0.36, AZ1 - 0.36]) wbox(g, CX1 - CX0, 0.25, 0.36, R.marble, XM, F2, z, 0, 1);
+  const hotW = poolMat(0, 0, '#4f9aa8', 0.8, 0.5);
+  mk(new THREE.PlaneGeometry(CX1 - CX0, AZ1 - AZ0 - 0.36).rotateX(-Math.PI/2), hotW, g, XM, F2 + 0.5, (AZ0 + AZ1)/2).renderOrder = 2;
+  addSteam(g, HQ ? 12 : 7, XM, F2 + 0.55, (AZ0 + AZ1)/2, CX1 - CX0 - 0.8, 1.0, 1.8);
+  wallSeg(g, CX0, AZ0, CX1, AZ0, 0.2);
   // Rundes Becken (Labrum) mit kaltem Wasser
-  { const lb = new THREE.Group(); lb.position.set(CX0 + 1.1, F2, -1.7); g.add(lb); mk(new THREE.CylinderGeometry(0.15, 0.22, 0.75, 16), R.marble, lb, 0, 0.375, 0);
+  const LBX = CX1 - 1.0, LBZ = CZ0 + 1.3;
+  { const lb = new THREE.Group(); lb.position.set(LBX, F2, LBZ); g.add(lb); mk(new THREE.CylinderGeometry(0.15, 0.22, 0.75, 16), R.marble, lb, 0, 0.375, 0);
     mk(lathe([[0.001, 0], [0.5, 0.02], [0.62, 0.14], [0.64, 0.2], [0.58, 0.2], [0.5, 0.08], [0.001, 0.08]], 32), R.marble, lb, 0, 0.75, 0);
-    mk(new THREE.CircleGeometry(0.56, 28).rotateX(-Math.PI/2), poolMat(0.4, 0.4), lb, 0, 0.92, 0).renderOrder = 2; colliders.push({ x:wx(CX0 + 1.1), z:wz(-1.7), r:0.7 }); }
+    mk(new THREE.CircleGeometry(0.56, 28).rotateX(-Math.PI/2), poolMat(0, 0, null, 0, 0.3), lb, 0, 0.92, 0).renderOrder = 2; colliders.push({ x:wx(LBX), z:wz(LBZ), r:0.7 }); }
   // ---- Badegäste
   // Im Bad trägt man nur das Nötigste: ein Lendentuch aus Leinen, die Frauen dazu ein Brustband
   const BATH = { cloth:'#efe8da', linen:'#efe8da', bath:true };
@@ -5326,19 +5333,26 @@ function buildThermen(){
   const sw = [0, 1].map(i => { const grp2 = new THREE.Group(); g.add(grp2); const p = makePerson(Object.assign({ skin:['#c48f6c', '#d4a07a'][i], hair:['#2b1d12', '#7a4a22'][i], female:i === 1, bun:i === 1 }, BATH)); grp2.add(p.root);
     p.root.rotation.x = Math.PI/2 - 0.36; p.root.position.set(0, 0, -0.95); for (const l of p.legs) l.hip.rotation.order = 'YXZ'; return { grp2, p }; });
   const sitP = person(g, Object.assign({ skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true }, BATH), PO.x1 + 0.05, -1.74, -Math.PI/2); sitP.g.position.y = FL; poseSit(sitP, 0.02); sitP.g.position.x = PO.x1 + 0.2;
-  const hb = person(g, Object.assign({ skin:'#c99068', hair:'#9a948a', beard:true }, BATH), AX0 + 0.62, -1.0, -Math.PI/2); hb.g.position.y = F2; poseSit(hb, 0.25);
+  // Im heissen Becken sitzen zwei auf den Stufen, das Wasser reicht bis zur Brust
+  const hb = person(g, Object.assign({ skin:'#c99068', hair:'#9a948a', beard:true }, BATH), XM - 1.0, AZ1 - 0.36, Math.PI); hb.g.position.y = F2; poseSit(hb, 0.25);
+  const hb2 = person(g, Object.assign({ skin:'#d4a07a', hair:'#3a2616', female:true, bun:true }, BATH), XM + 1.15, AZ0 + 0.36, 0); hb2.g.position.y = F2; poseSit(hb2, 0.25);
+  for (const p of [hb, hb2]) for (const l of p.legs) l.knee.rotation.x = 0.9;
   // Im Warmbad: einer schabt sich mit dem Schaber das Öl ab, der Sklave (in der Tunika) hält das Ölfläschchen
-  const st = person(g, Object.assign({ skin:'#b98260', hair:'#3a2616' }, BATH), CX0 + 0.75, -5.0, Math.PI/2); st.g.position.y = F2;
-  const sl = person(g, { skin:'#a87050', hair:'#2b1d12', cloth:'#a08a6a' }, CX0 + 1.75, -4.9, -2.2); sl.g.position.y = F2;
-  for (const [x, z] of [[CX0 + 0.75, -5.0], [CX0 + 1.75, -4.9]]) colliders.push({ x:wx(x), z:wz(z), r:0.3 });
+  const STX = CX0 + 0.9, STZ = CZ0 + 1.1;
+  const st = person(g, Object.assign({ skin:'#b98260', hair:'#3a2616' }, BATH), STX, STZ, Math.PI/2); st.g.position.y = F2;
+  const sl = person(g, { skin:'#a87050', hair:'#2b1d12', cloth:'#a08a6a' }, STX + 1.0, STZ + 0.1, -2.2); sl.g.position.y = F2;
+  for (const [x, z] of [[STX, STZ], [STX + 1.0, STZ + 0.1]]) colliders.push({ x:wx(x), z:wz(z), r:0.3 });
   const strig = fist(new THREE.Group(), st.arms[1].hand, 0.05); mk(new THREE.TorusGeometry(0.1, 0.012, 6, 14, Math.PI*0.9), R.bronze, strig, 0, 0.1, 0, 0, Math.PI/2, 0); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6), R.bronze, strig);
   const flask = new THREE.Group(); sl.arms[1].hand.add(flask); flask.position.set(0, -0.1, 0.03); mk(new THREE.SphereGeometry(0.06, 12, 10), R.bronze, flask); mk(new THREE.CylinderGeometry(0.015, 0.02, 0.05, 8), R.bronze, flask, 0, 0.07, 0);
   const H = new THREE.Vector3(), Dv = new THREE.Vector3(), GQ = new THREE.Quaternion();
+  hotW.userData.ripple(0, wx(XM - 1.0), wz(AZ1 - 0.6), 0.05); hotW.userData.ripple(1, wx(XM + 1.15), wz(AZ0 + 0.6), 0.05);
+  bigW.userData.ripple(2, wx(PO.x1 - 0.2), wz(-1.74), 0.07);
   anims.push(t => {
-    // Zwei Schwimmer: Brustschwimmen hin und her durchs grüne Becken, am Ende eine ruhige Wende
-    sw.forEach(({ grp2, p }, i) => { const L = PO.z1 - PO.z0 - 2.8, sp = 0.32, per = L/sp, c = ((t + i*7.3)/per) % 2, dir = c < 1 ? 1 : -1, k = c < 1 ? c : 2 - c, z = PO.z0 + 1.0 + (dir > 0 ? k : k)*L;
-      const ph = (t*0.9 + i*0.4) % 1, glide = Math.sin(ph*TAU);   // ein Zug pro Sekunde: Arme nach vorne, auseinander, zur Brust; die Beine stossen
-      grp2.position.set(PO.x0 + 1.0 + i*1.6, FL - 0.16 - 0.52 + Math.sin(ph*TAU)*0.015, z); grp2.rotation.y = angLerp(grp2.rotation.y, dir > 0 ? 0 : Math.PI, 0.08);
+    // Zwei Schwimmer: Brustschwimmen hin und her durchs grüne Becken, am Ende eine ruhige Wende. Von ihnen gehen Wellenringe aus
+    sw.forEach(({ grp2, p }, i) => { const L = PO.z1 - PO.z0 - 2.8, sp = 0.32, per = L/sp, c = ((t + i*7.3)/per) % 2, dir = c < 1 ? 1 : -1, k = c < 1 ? c : 2 - c, z = PO.z0 + 1.0 + k*L;
+      const ph = (t*0.9 + i*0.4) % 1;   // ein Zug pro Sekunde: Arme nach vorne, auseinander, zur Brust; die Beine stossen
+      grp2.position.set(PO.x0 + 0.95 + i*1.6, FL - 0.16 - 0.52 + Math.sin(ph*TAU)*0.015, z); grp2.rotation.y = angLerp(grp2.rotation.y, dir > 0 ? 0 : Math.PI, 0.08);
+      bigW.userData.ripple(i, wx(grp2.position.x + Math.sin(grp2.rotation.y)*0.3), wz(z + Math.cos(grp2.rotation.y)*0.3), 0.11);
       const reach = ph < 0.35 ? ph/0.35 : ph < 0.7 ? 1 - (ph - 0.35)/0.35 : 0, spread = ph > 0.3 && ph < 0.75 ? Math.sin((ph - 0.3)/0.45*Math.PI) : 0;
       for (const j of [0, 1]){ const sd = j ? 1 : -1, a = p.arms[j]; a.sh.quaternion.identity(); a.sh.rotation.set(-1.7 - reach*1.2, 0, sd*(0.25 + spread*1.0)); a.el.rotation.x = -1.4*(1 - reach) - 0.1; }
       const kick = ph > 0.55 ? Math.sin((ph - 0.55)/0.45*Math.PI) : 0;
@@ -5348,88 +5362,132 @@ function buildThermen(){
     for (const l of sitP.legs) l.knee.rotation.x = 1.3 + Math.sin(t*1.5 + l.hip.position.x*20)*0.2; sitP.arms[0].sh.rotation.set(0.3, 0, -0.35); sitP.arms[1].sh.rotation.set(0.3, 0, 0.35); sitP.head.rotation.y = Math.sin(t*0.4)*0.4;
     // Im heissen Becken: entspannt, Arme auf dem Rand
     hb.arms[0].sh.rotation.set(-0.3, 0, -1.1); hb.arms[1].sh.rotation.set(-0.3, 0, 1.1); hb.arms[0].el.rotation.x = hb.arms[1].el.rotation.x = -0.5; hb.head.rotation.x = -0.25;
+    hb2.arms[0].sh.rotation.set(0.25, 0, -0.2); hb2.arms[1].sh.rotation.set(0.25, 0, 0.2); hb2.arms[0].el.rotation.x = hb2.arms[1].el.rotation.x = -0.4; hb2.head.rotation.y = Math.sin(t*0.3 + 1)*0.35;
     // Mit dem Schaber das Öl vom Arm schaben, daneben der Sklave mit dem Ölfläschchen
     const sc = (t*0.9) % 1; st.arms[0].sh.rotation.set(-1.2, 0.2, 0.35); st.arms[0].el.rotation.x = -0.15; freeHand(st, 0);
     st.arms[0].el.updateWorldMatrix(true, false); H.set(0, -0.05 - sc*0.2, 0.06); st.arms[0].el.localToWorld(H); st.arms[0].el.getWorldQuaternion(GQ); Dv.set(0, -1, 0).applyQuaternion(GQ); gripAt(st, 1, H, Dv);
     st.head.rotation.x = 0.3; st.head.rotation.y = 0.35; sl.arms[1].sh.rotation.set(-0.8, 0, 0.1); sl.arms[1].el.rotation.x = -0.6; sl.head.rotation.y = -0.3;
   });
-  addSteam(g, 4, (CX0 + CX1)/2, WH + 1.6, 0, 3.0, 6.0, 2.4);
+  addSteam(g, 4, XM, WH + 1.6, 0, 3.0, 6.0, 2.4);
   addHotspot('thermen', [g], P.thermen[0], gy(P.thermen[0], P.thermen[1]) + FL + 2.6, P.thermen[1], 0);
   hotspots.thermen.snapZoom = 1.3;
   return g;
 }
 
 /* ===================== DIE FUSSBODENHEIZUNG (HYPOKAUSTUM) ===================== */
-/* Wie bei den römischen Bädern: Der Boden des Warmbads steht auf vielen kleinen Ziegelsäulen. Im Untergeschoss daneben liegt
-   der Heizraum mit dem Ofen (Praefurnium). Ein Sklave schiebt Holz hinein, die heisse Luft zieht unter den Boden und durch
-   Röhren in den Wänden hinauf. Vom Warmbad führt eine Treppe hinunter; durch die Öffnung sieht man auch von oben, wie geheizt wird. */
+/* Wie auf dem Bild der Infokarte: Der Boden des Warmbads liegt als dicke Platte auf vielen Ziegelsäulen, darauf steht das heisse Becken.
+   Im Süden ist das Gebäude wie ein Modell aufgeschnitten: Dort liegt tiefer der Heizraum. Von ihm aus sieht man unter den Boden,
+   zwischen die Säulen. Am Ofen (Praefurnium) schiebt ein Sklave Holz ins Feuer; die heisse Luft zieht zwischen den Säulen durch
+   und steigt in Hohlziegeln (Tubuli) die Wand hinauf. Aus der Halle führt eine breite Treppe hinunter. */
 function buildHypokaustum(){
-  const R = romMats(), g = keep(grp(THERMEN[0], THERMEN[1])), g0 = g.position.y, Q = TH_PIT, F2 = TH_FL2, Y = Q.y, CH = F2 - 0.12;   // CH: Unterseite des Bodens darüber
-  const wx = lx => g.position.x + lx, wz = lz => g.position.z + lz, NS = 14, ZB = Q.z1 - 0.2, SW = 0.9;   // Treppe: 14 Stufen bis ZB, 0.9 m breit
-  // Boden und Wände aus Ziegeln
-  { const fl = canvasTex(256, 256, (x, W, H) => { const r = mulberry32(951); x.fillStyle = '#6a4a38'; x.fillRect(0, 0, W, H);
+  const R = romMats(), g = keep(grp(THERMEN[0], THERMEN[1])), g0 = g.position.y, Q = TH_PIT, FL = TH_FL, F2 = TH_FL2, W = TH_W, D = TH_D, Y = Q.y, ZC = Q.z0;
+  const wx = lx => g.position.x + lx, wz = lz => g.position.z + lz;
+  const CX0 = Q.x0, CX1 = Q.x1, CZ0 = -D + 0.2, XM = (CX0 + CX1)/2, SL = 0.2, HY = 0.06, PH = F2 - SL - HY;   // SL: Dicke der Bodenplatte, HY: Boden des Hohlraums, PH: Höhe der Ziegelsäulen
+  const show = new THREE.Group(); g.add(show);   // was zur Heizung gehört und sich anklicken lässt
+  const brickD = M('#a8603e', { tex:'brick' }), brickO = M('#c8743f', { tex:'brick' }), iron = M('#3a3632', { tex:null, roughness:0.55, metalness:0.6 });
+  const rod = (parent, mat, r, ax, ay, az, bx, by, bz) => { const L = Math.hypot(bx - ax, by - ay, bz - az), m = mk(new THREE.CylinderGeometry(r, r, L, 6), mat, parent, (ax + bx)/2, (ay + by)/2, (az + bz)/2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(bx - ax, by - ay, bz - az).normalize()); return m; };
+  // ---- Der Heizraum: Boden aus Ziegeln, Grundmauern bis zum Gelände (darüber die verputzten Wände der Thermen)
+  { const fl = canvasTex(256, 256, (x, Wd, Hd) => { const r = mulberry32(951); x.fillStyle = '#6a4a38'; x.fillRect(0, 0, Wd, Hd);
       for (let j=0;j<8;j++) for (let i=0;i<4;i++){ const v = 0.85 + r()*0.2; x.fillStyle = 'rgb(' + (150*v|0) + ',' + (88*v|0) + ',' + (62*v|0) + ')'; x.fillRect(i*64 + (j % 2)*32 + 2, j*32 + 2, 60, 28); } });
     fl.wrapS = fl.wrapT = THREE.RepeatWrapping; fl.repeat.set((Q.x1 - Q.x0)/1.6, (Q.z1 - Q.z0)/1.6);
-    mk(new THREE.PlaneGeometry(Q.x1 - Q.x0, Q.z1 - Q.z0).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ map:fl, roughness:0.95 }), g, (Q.x0 + Q.x1)/2, Y + 0.01, (Q.z0 + Q.z1)/2).receiveShadow = true; }
-  const WT = 0.16, wallH = CH - Y;
-  wbox(g, WT, wallH, Q.z1 - Q.z0 + 2*WT, R.brick, Q.x0 - WT/2, Y, (Q.z0 + Q.z1)/2, 0, 1);
-  wbox(g, WT, wallH, Q.z1 - Q.z0 + 2*WT, R.brick, Q.x1 + WT/2, Y, (Q.z0 + Q.z1)/2, 0, 1);
-  wbox(g, Q.x1 - Q.x0, wallH, WT, R.brick, (Q.x0 + Q.x1)/2, Y, Q.z1 + WT/2, 0, 1);
-  // Nordwand mit dem gemauerten Ofenloch; dahinter brennt das Feuer, darüber zieht die Hitze in den Hohlraum unter dem Boden
-  const FX = (Q.x0 + SW + Q.x1)/2 + 0.1, FW = 0.42, FH = 0.95;
-  { const nw = archWall(Q.x1 - Q.x0, wallH, WT + 0.02, [[FX - (Q.x0 + Q.x1)/2, FW, FH, 0]]); mk(nw, R.brick, g, (Q.x0 + Q.x1)/2, Y, Q.z0 - WT/2).castShadow = true;
-    // Ofenkammer hinter der Öffnung, rot glühend
-    wbox(g, FW*2 + 0.5, 1.3, 0.9, R.brick, FX, Y - 0.02, Q.z0 - WT - 0.45, 0, 1);
-    mk(new THREE.PlaneGeometry(FW*2 - 0.04, FH - 0.05), M('#2a0e06', { tex:null, roughness:1, emissive:'#ff5a1a', emissiveIntensity:0.35 }), g, FX, Y + (FH - 0.05)/2 + 0.02, Q.z0 - WT - 0.02);
-    // Gemauerter Bogen um die Öffnung
-    mk(new THREE.TorusGeometry(FW + 0.05, 0.07, 6, 16, Math.PI), M('#8a4a2e', { tex:'brick' }), g, FX, Y + FH - FW, Q.z0 + 0.02);
-    // Röhren (tubuli) in der Wand: man sieht sie in einer aufgebrochenen Stelle
-    for (let k=0;k<3;k++) wbox(g, 0.16, wallH - 0.2, 0.06, M('#b8704a', { tex:'brick' }), Q.x1 - 0.32 - k*0.24, Y + 0.1, Q.z0 + 0.04, 0, 1); }
-  const fire = new THREE.Group(); fire.position.set(FX, Y + 0.05, Q.z0 - WT - 0.15); g.add(fire); makeFireFx(fire, 0.22, 3.5);
-  const glow = new THREE.PointLight(0xff7a2a, 4, 6, 2); glow.position.set(FX, Y + 0.6, Q.z0 + 0.6); g.add(glow);
-  const lamp = new THREE.PointLight(0xffd8a0, 2.2, 5, 2); lamp.position.set(Q.x0 + 0.6, Y + 2.0, Q.z1 - 0.4); g.add(lamp);
-  anims.push(t => { glow.intensity = 3.6 + Math.sin(t*5.3)*0.6 + Math.sin(t*11.7)*0.3; });
-  addSmoke(g, HQ ? 5 : 3, TH_W - 0.5, TH_WALL + 1.3, Q.z0, 0.3, '#6f6c68', 2.0);
-  // Die Treppe: Stufen aus Stein von oben (Boden des Warmbads) hinunter zum Heizraum
-  { const st = [], rise = (F2 - Y)/NS, run = (ZB - Q.z0)/NS;
-    for (let k=0;k<NS;k++){ const top = F2 - (k + 1)*rise; st.push(part(new THREE.BoxGeometry(SW, top - Y, run + 0.01), k % 2 ? '#b8ae9c' : '#c4baa8', Q.x0 + SW/2, Y + (top - Y)/2, Q.z0 + (k + 0.5)*run)); }
+    mk(new THREE.PlaneGeometry(Q.x1 - Q.x0, Q.z1 - Q.z0).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ map:fl, roughness:0.95 }), g, XM, Y, (Q.z0 + Q.z1)/2).receiveShadow = true; }
+  { const zc = (ZC - 0.3 + Q.z1 + 0.2)/2, zl = Q.z1 + 0.2 - (ZC - 0.3);
+    wbox(g, 0.2, -Y, zl, R.ashlar, Q.x0 - 0.1, Y, zc, 0, 1); wbox(g, 0.2, -Y, zl, R.ashlar, Q.x1 + 0.1, Y, zc, 0, 1); wbox(g, Q.x1 - Q.x0, -Y, 0.2, R.ashlar, XM, Y, Q.z1 + 0.1, 0, 1); }
+  // ---- Der Schnitt: Grundmauer, Boden des Hohlraums, Ziegelsäulen, Bodenplatte von der Seite
+  wbox(show, CX1 - CX0, HY - Y, 0.3, brickD, XM, Y, ZC - 0.15, 0, 1);
+  mk(new THREE.PlaneGeometry(CX1 - CX0, ZC - 0.3 - CZ0).rotateX(-Math.PI/2), M('#3a2a22', { tex:null, roughness:1 }), g, XM, HY, (CZ0 + ZC - 0.3)/2).castShadow = false;
+  // Wände des Hohlraums: vom Russ geschwärzte Ziegel
+  { const sootM = M('#5a3424', { tex:'brick' }), hh = F2 - SL - HY, zl = ZC - CZ0;
+    mk(scaleUV(new THREE.PlaneGeometry(CX1 - CX0, hh), (CX1 - CX0)/2, hh/2), sootM, g, XM, HY + hh/2, CZ0 + 0.012).castShadow = false;
+    mk(scaleUV(new THREE.PlaneGeometry(zl, hh), zl/2, hh/2), sootM, g, CX0 + 0.012, HY + hh/2, (CZ0 + ZC)/2, 0, Math.PI/2, 0).castShadow = false;
+    mk(scaleUV(new THREE.PlaneGeometry(zl, hh), zl/2, hh/2), sootM, g, CX1 - 0.012, HY + hh/2, (CZ0 + ZC)/2, 0, -Math.PI/2, 0).castShadow = false; }
+  const DX = 0.55, DZ = 0.56, PW = 0.22, NX = 8, OX = XM - 1.5*DX;   // OX: Mitte des Ofens, dort bleibt vorne zwischen den Säulen ein Kanal für das Feuer frei
+  { const pilT = canvasTex(64, 64, (x, Wd, Hd) => { const r = mulberry32(953);
+        for (let j=0;j<4;j++){ const v = 0.86 + r()*0.2; x.fillStyle = 'rgb(' + (214*v|0) + ',' + (114*v|0) + ',' + (62*v|0) + ')'; x.fillRect(0, j*16, Wd, 16); x.fillStyle = 'rgba(70,40,26,0.8)'; x.fillRect(0, j*16, Wd, 2); }
+        for (let i=0;i<260;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,220,180,0.1)'; x.fillRect(r()*Wd, r()*Hd, 2, 2); } });
+    pilT.wrapS = pilT.wrapT = THREE.RepeatWrapping; const pilM = new THREE.MeshStandardMaterial({ map:pilT, roughness:0.9 }), pg = [];
+    for (let iz=0; ; iz++){ const z = ZC - 0.3 - iz*DZ; if (z < CZ0 + 0.2) break;
+      for (let ix=0; ix<NX; ix++){ const x = XM + (ix - (NX - 1)/2)*DX; if (iz < 3 && Math.abs(x - OX) < 0.1) continue;
+        pg.push(xf(boxUV(PW, PH - 0.08, PW, PW), x, HY + 0.04 + (PH - 0.08)/2, z), xf(boxUV(0.32, 0.04, 0.32, PW), x, HY + 0.02, z), xf(boxUV(0.32, 0.04, 0.32, PW), x, HY + PH - 0.02, z)); } }
+    mk(mergeGeo(pg), pilM, show).castShadow = false;
+    // Die Bodenplatte im Schnitt: unten grosse Ziegelplatten von Säule zu Säule, darüber Mörtel mit Ziegelsplitt, oben das Mosaik
+    const cutT = canvasTex(512, 64, (x, Wd, Hd) => { const r = mulberry32(954); x.fillStyle = '#d9d2c2'; x.fillRect(0, 0, Wd, Hd);
+        for (let i=0;i<1100;i++){ const c = r(); x.fillStyle = c < 0.4 ? '#b9643c' : c < 0.7 ? '#8a8378' : '#f1ece0'; x.fillRect(r()*Wd, 8 + r()*30, 2 + r()*3, 2 + r()*2); }
+        for (let i=0;i<Wd;i+=8){ x.fillStyle = (i/8) % 2 ? '#2c2c30' : '#ece4d2'; x.fillRect(i, 0, 8, 7); }
+        x.fillStyle = '#c26a3e'; x.fillRect(0, 40, Wd, 24); x.fillStyle = 'rgba(60,34,22,0.8)'; for (let i=0;i<Wd;i+=64) x.fillRect(i, 40, 3, 24); x.fillRect(0, 40, Wd, 2); x.fillRect(0, 51, Wd, 2); });
+    mk(new THREE.PlaneGeometry(CX1 - CX0, SL), new THREE.MeshStandardMaterial({ map:cutT, roughness:0.9 }), show, XM, F2 - SL/2, ZC + 0.004).castShadow = false; }
+  // ---- Der Ofen (Praefurnium): ein gemauerter Bogen an der Kante. Das Feuer brennt im Kanal zwischen den vordersten Säulen
+  const OW = 0.36, OH = 0.78, OD = 0.4, OB = 1.36;   // halbe Breite und Höhe der Öffnung, Tiefe und Breite des Vorbaus
+  { mk(archWall(OB, F2 - SL - Y, OD, [[0, OW, HY - Y + OH, HY - Y]]), brickO, show, OX, Y, ZC + OD/2).castShadow = true;
+    mk(new THREE.TorusGeometry(OW + 0.05, 0.05, 6, 16, Math.PI), brickD, show, OX, HY + OH - OW, ZC + OD + 0.005);
+    // Russ über der Öffnung
+    const soot = canvasTex(64, 64, x => { const gr = x.createRadialGradient(32, 64, 2, 32, 64, 60); gr.addColorStop(0, 'rgba(20,14,10,0.85)'); gr.addColorStop(1, 'rgba(20,14,10,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); });
+    mk(new THREE.PlaneGeometry(1.5, 0.8), new THREE.MeshBasicMaterial({ map:soot, transparent:true, depthWrite:false }), g, OX, F2 - SL + 0.4, ZC + 0.012).castShadow = false; }
+  const fire = new THREE.Group(); fire.position.set(OX, HY, ZC - 0.02); g.add(fire);
+  { const fx = makeFireFx(fire, 0.28, 4, true, true); for (const o of fx.group.children.slice()) if (o.isSprite && o.material.map === TEX.smoke.map) fx.group.remove(o); }   // der Rauch zieht unter dem Boden ab, nicht durch das Becken
+  const glow = new THREE.PointLight(0xff7a2a, 3.2, 7, 2); glow.position.set(OX + 0.7, HY + 0.5, ZC - 1.4); g.add(glow);
+  { const em = new THREE.MeshBasicMaterial({ map:softTex, color:C('#ff6a1e'), transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false });
+    mk(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI/2), em, g, OX + 0.2, HY + 0.012, ZC - 1.2).castShadow = false;
+    anims.push(t => { const f = Math.sin(t*5.3)*0.5 + Math.sin(t*11.7)*0.25; glow.intensity = 2.8 + f; em.opacity = 0.42 + f*0.1; }); }
+  // ---- Hohlziegel (Tubuli) an der Ostwand über dem Becken: Hier fehlt der Putz, man sieht, wie die heisse Luft die Wand hinaufsteigt
+  { const tT = canvasTex(64, 128, (x, Wd, Hd) => { const r = mulberry32(955); x.fillStyle = '#c47a4c'; x.fillRect(0, 0, Wd, Hd);
+        for (let j=0;j<4;j++){ x.fillStyle = 'rgba(60,34,22,0.85)'; x.fillRect(0, j*32, Wd, 2); x.fillStyle = 'rgba(40,22,14,0.9)'; x.fillRect(23, j*32 + 11, 18, 11); x.fillStyle = 'rgba(255,220,180,0.14)'; x.fillRect(4, j*32 + 4, Wd - 8, 2); }
+        x.fillStyle = 'rgba(60,34,22,0.75)'; x.fillRect(0, 0, 2, Hd); x.fillRect(Wd - 2, 0, 2, Hd);
+        for (let i=0;i<300;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,230,200,0.08)'; x.fillRect(r()*Wd, r()*Hd, 2, 2); } });
+    tT.wrapS = tT.wrapT = THREE.RepeatWrapping; const TH = F2 + 3.3 - HY, tg = [];
+    for (let k=0;k<5;k++){ const b = new THREE.BoxGeometry(0.12, TH, 0.19), uv = b.attributes.uv; for (let i=0;i<uv.count;i++) uv.setY(i, uv.getY(i)*TH/1.2); tg.push(xf(b, CX1 - 0.06, HY + TH/2, ZC - 0.3 - k*0.2)); }
+    mk(mergeGeo(tg), new THREE.MeshStandardMaterial({ map:tT, roughness:0.85 }), show).castShadow = false; }
+  addSmoke(g, HQ ? 5 : 3, W - 0.5, TH_WALL + 1.3, ZC - 0.7, 0.3, '#6f6c68', 2.0);
+  // ---- Die Treppe: aus der Halle (Tür im Süden der Trennwand) zehn Stufen hinunter, entlang der Südwand
+  const NS = 10, RUN = 0.3, XS0 = Q.x0, XS1 = XS0 + NS*RUN, ZS0 = 4.7, rise = (FL - Y)/NS;
+  { const st = []; for (let k=0;k<NS - 1;k++){ const top = FL - (k + 1)*rise; st.push(part(new THREE.BoxGeometry(RUN + 0.004, top - Y, Q.z1 - ZS0), k % 2 ? '#b8ae9c' : '#c4baa8', XS0 + (k + 0.5)*RUN, Y + (top - Y)/2, (ZS0 + Q.z1)/2)); }
     vmesh(st, g);
-    // Geländer aus Bronze: an der Treppe und um die Öffnung im Warmbad
-    const rail = (ax, ay, az, bx, by, bz) => { const L = Math.hypot(bx - ax, by - ay, bz - az), m = mk(new THREE.CylinderGeometry(0.025, 0.025, L, 6), R.bronze, g, (ax + bx)/2, (ay + by)/2, (az + bz)/2);
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(bx - ax, by - ay, bz - az).normalize()); };
-    const XR = Q.x0 + SW + 0.03, zr1 = Q.z0 + (ZB - Q.z0)*0.78;
-    rail(XR, F2 + 0.9, Q.z0, XR, F2 - (zr1 - Q.z0)/(ZB - Q.z0)*(F2 - Y) + 0.9, zr1);
-    for (let k=0;k<=4;k++){ const z = Q.z0 + (zr1 - Q.z0)*k/4, y = F2 - (z - Q.z0)/(ZB - Q.z0)*(F2 - Y); rail(XR, y, z, XR, y + 0.9, z); }
-    rail(XR, F2 + 0.9, Q.z0, Q.x1, F2 + 0.9, Q.z0); rail(XR, F2 + 0.45, Q.z0, Q.x1, F2 + 0.45, Q.z0); for (let k=1;k<=3;k++){ const x = XR + (Q.x1 - XR)*k/3; rail(x, F2, Q.z0, x, F2 + 0.9, Q.z0); }
-    rail(Q.x0, F2 + 0.9, Q.z1, Q.x1, F2 + 0.9, Q.z1); for (let k=0;k<=3;k++){ const x = Q.x0 + (Q.x1 - Q.x0)*k/3; rail(x, F2, Q.z1, x, F2 + 0.9, Q.z1); }
-    // begehbar: die Treppe als Rampe, der Boden des Heizraums
-    DECKS.push({ x0:wx(Q.x0), x1:wx(Q.x0 + SW), z0:wz(Q.z0), z1:wz(ZB), ramp:{ axis:'z', a0:wz(Q.z0), a1:wz(ZB), y0:g0 + F2, y1:g0 + Y, stairs:true } });
-    DECKS.push({ x0:wx(Q.x0), x1:wx(Q.x1), z0:wz(Q.z0), z1:wz(Q.z1), y:g0 + Y });
-    // Hindernisse: Wände, Geländer (oben an der Öffnung und an der Treppe), Ofen
-    wallSeg(g, XR, Q.z0, Q.x1, Q.z0, 0.12); wallSeg(g, XR, Q.z0, XR, zr1, 0.08); wallSeg(g, Q.x0, Q.z1, Q.x1, Q.z1, 0.12);
-    wallSeg(g, Q.x0, Q.z0, Q.x0, Q.z1, 0.1); wallSeg(g, Q.x1, Q.z0, Q.x1, Q.z1, 0.1); }
-  // Holzstapel an der Südwand und der Heizer
-  const logs = []; for (let r=0; r<3; r++) for (let i=0;i<4 - r;i++) logs.push(part(new THREE.CylinderGeometry(0.075, 0.085, 0.8, 8).rotateZ(Math.PI/2), i % 2 ? '#6a4a2e' : '#7a5636', Q.x1 - 0.95 + (i - (3 - r)/2)*0.17, Y + 0.085 + r*0.15, Q.z1 - 0.35, 0, 0, 0));
-  vmesh(logs, g); wallSeg(g, Q.x1 - 1.4, Q.z1 - 0.35, Q.x1 - 0.45, Q.z1 - 0.35, 0.25);
-  const KX = FX + 0.05, KZ = Q.z0 + 1.35;
+    // Geländer aus Bronze auf der offenen Seite
+    rod(g, R.bronze, 0.028, XS0, FL + 0.9, ZS0, XS1, Y + 0.9, ZS0);
+    for (let k=0;k<=5;k++){ const x = XS0 + (XS1 - XS0)*k/5, y = FL + (Y - FL)*k/5; rod(g, R.bronze, 0.022, x, k === 5 ? Y : y - rise, ZS0, x, y + 0.9, ZS0); }
+    DECKS.push({ x0:wx(XS0), x1:wx(XS1), z0:wz(ZS0), z1:wz(D), ramp:{ axis:'x', a0:wx(XS0), a1:wx(XS1), y0:g0 + FL, y1:g0 + Y, stairs:true } });
+    DECKS.push({ x0:wx(Q.x0 - 0.2), x1:wx(W), z0:wz(ZC), z1:wz(D), y:g0 + Y });
+    wallSeg(g, XS0, ZS0, XS1, ZS0, 0.08); }
+  // Hindernisse: die Kante mit dem Ofen
+  wallSeg(g, CX0, ZC, CX1, ZC, 0.15); wallSeg(g, OX - OB/2, ZC + OD, OX + OB/2, ZC + OD, 0.05);
+  // ---- Holzvorrat an der Westwand
+  { const logs = [], LZ0 = 2.5, NL = 11;
+    for (let r=0; r<5; r++) for (let i=0; i<NL - (r > 2 ? r - 2 : 0); i++){ const rad = 0.08 + ((i*7 + r*3) % 5)*0.006;
+      logs.push(part(new THREE.CylinderGeometry(rad, rad*1.05, 0.76 + ((i + r) % 3)*0.04, 8).rotateZ(Math.PI/2), (i + r) % 2 ? '#6a4a2e' : '#7a5636', Q.x0 + 0.42, Y + 0.085 + r*0.165, LZ0 + 0.09 + (r % 2)*0.09 + i*0.185)); }
+    vmesh(logs, g); wallSeg(g, Q.x0 + 0.4, LZ0, Q.x0 + 0.4, LZ0 + NL*0.185, 0.42); }
+  // ---- Werkzeug: Schürhaken und Schaufel lehnen an der Grundmauer, daneben ein Eimer Wasser und ein Häufchen Asche
+  { const tz = ZC + 0.05, tx = CX1 - 1.0;
+    rod(g, iron, 0.012, tx, Y, tz + 0.3, tx - 0.05, Y + 1.5, tz); rod(g, iron, 0.012, tx - 0.05, Y + 1.5, tz, tx - 0.05, Y + 1.5, tz + 0.12);
+    rod(g, R.wood, 0.018, tx + 0.35, Y + 0.25, tz + 0.28, tx + 0.3, Y + 1.45, tz); mk(new THREE.BoxGeometry(0.2, 0.3, 0.02), iron, g, tx + 0.356, Y + 0.13, tz + 0.31, -0.23, 0, 0);
+    const bk = new THREE.Group(); bk.position.set(OX + OB/2 + 0.3, Y, ZC + 0.34); g.add(bk);
+    mk(new THREE.CylinderGeometry(0.17, 0.14, 0.3, 14, 1, true), M('#7a5a3a', { tex:'wood', side:THREE.DoubleSide }), bk, 0, 0.15, 0); mk(new THREE.CircleGeometry(0.14, 14).rotateX(-Math.PI/2), R.wood, bk, 0, 0.01, 0);
+    for (const y of [0.07, 0.24]) mk(new THREE.TorusGeometry(0.155 + (y > 0.2 ? 0.012 : 0), 0.008, 5, 18).rotateX(Math.PI/2), iron, bk, 0, y, 0);
+    mk(new THREE.CircleGeometry(0.155, 14).rotateX(-Math.PI/2), poolMat(0, 0, null, 0, 0.12), bk, 0, 0.25, 0).renderOrder = 2;
+    const ash = mk(new THREE.SphereGeometry(0.3, 12, 8), M('#5e5a55', { tex:null, roughness:1 }), g, OX - 0.3, Y - 0.03, ZC + OD + 0.16); ash.scale.set(0.9, 0.2, 0.55); ash.castShadow = false; }
+  // Eine Öllampe an der Ostwand
+  { const la = new THREE.Group(); la.position.set(CX1 - 0.16, Y + 1.75, 3.3); g.add(la); wbox(la, 0.16, 0.03, 0.2, R.bronze, 0.05, -0.05, 0, 0, 1);
+    mk(new THREE.SphereGeometry(0.07, 12, 8), R.bronze, la, 0, 0, 0).scale.set(1, 0.5, 1.5); const ff = new THREE.Group(); ff.position.set(0, 0.03, 0.09); la.add(ff); makeFireFx(ff, 0.04, 0, false);
+    const lamp = new THREE.PointLight(0xffd8a0, 2.6, 8, 2); lamp.position.set(CX1 - 0.6, Y + 1.9, 3.3); g.add(lamp); }
+  // ---- Der Heizer: holt ein Scheit vom Stapel, dreht sich zum Ofen und schiebt es ins Feuer
+  const KX = OX, KZ = ZC + OD + 0.72, TURN = 2.57;
   const sk = person(g, { skin:'#a87050', hair:'#2b1d12', cloth:'#8a7a5a', sandals:true }, KX, KZ, Math.PI); sk.g.position.y = Y; colliders.push({ x:wx(KX), z:wz(KZ), r:0.32 });
-  const log = mk(new THREE.CylinderGeometry(0.075, 0.085, 0.8, 8), M('#6a4a2e', { tex:'bark' }), g); log.castShadow = true;
+  const log = mk(new THREE.CylinderGeometry(0.065, 0.075, 0.8, 8), M('#8a6442', { tex:'wood' }), g); log.castShadow = true;
   const Wv = new THREE.Vector3(), V = new THREE.Vector3();
   anims.push(t => {
-    // Holz holen (zum Stapel umdrehen und bücken), zum Ofen drehen und das Scheit hineinschieben
-    const c = (t/7) % 1, turn = c < 0.12 ? sstep(0, 0.12, c) : c < 0.45 ? 1 : c < 0.6 ? 1 - sstep(0.45, 0.6, c) : 0;
-    sk.g.rotation.y = Math.PI - turn*Math.PI;
-    const bend = c > 0.15 && c < 0.42 ? Math.sin((c - 0.15)/0.27*Math.PI) : 0, push = c > 0.62 && c < 0.92 ? Math.sin((c - 0.62)/0.3*Math.PI) : 0;
-    sk.spine.rotation.x = bend*0.8 + push*0.5; sk.hips.position.y = 0.88 - bend*0.25 - push*0.12; for (const l of sk.legs){ l.hip.rotation.x = -(bend*0.5 + push*0.3); l.knee.rotation.x = bend*0.8 + push*0.45; }
-    const has = c > 0.3 && c < 0.85; log.visible = c > 0.3 && c < 0.88;
-    if (has){ sk.g.updateWorldMatrix(true, false); Wv.set(0, 0.9 - push*0.3 - bend*0.3, 0.45 + push*0.55); sk.g.localToWorld(Wv);
-      if (c > 0.78){ V.set(FX, Y + 0.3, Q.z0 - 0.3); g.localToWorld(V); Wv.lerp(V, sstep(0.78, 0.88, c)); }
+    const c = (t/8) % 1, turn = c < 0.12 ? sstep(0, 0.12, c) : c < 0.42 ? 1 : c < 0.56 ? 1 - sstep(0.42, 0.56, c) : 0;
+    sk.g.rotation.y = Math.PI + turn*TURN;
+    const bend = c > 0.14 && c < 0.4 ? Math.sin((c - 0.14)/0.26*Math.PI) : 0, push = c > 0.6 && c < 0.9 ? Math.sin((c - 0.6)/0.3*Math.PI) : 0;
+    sk.spine.rotation.x = bend*0.55 + push*0.35; sk.hips.position.y = 0.88 - bend*0.12 - push*0.05; for (const l of sk.legs){ l.hip.rotation.x = -(bend*0.3 + push*0.15); l.knee.rotation.x = bend*0.45 + push*0.2; }
+    const has = c > 0.27 && c < 0.84; log.visible = c > 0.27 && c < 0.87;
+    if (has){ sk.g.updateWorldMatrix(true, false); Wv.set(0, 1.02 + push*0.12 - bend*0.15, 0.42 + push*0.38); sk.g.localToWorld(Wv); g.worldToLocal(Wv);
+      if (c > 0.76){ V.set(OX, HY + 0.2, ZC + 0.1); Wv.lerp(V, sstep(0.76, 0.87, c)); }
       log.position.copy(Wv); log.rotation.set(Math.PI/2, sk.g.rotation.y, 0); }
-    if (has && c < 0.8){ for (const i of [0, 1]){ V.set(i ? -0.15 : 0.15, 0.04, 0); V.applyEuler(log.rotation).add(log.position); ikWorld(sk, i, V); freeHand(sk, i); } }
-    else if (bend > 0.2){ for (const i of [0, 1]){ V.set(Q.x1 - 0.95 + (i ? -0.2 : 0.2), Y + 0.45, Q.z1 - 0.35); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
+    if (has && c < 0.8){ for (const i of [0, 1]){ V.set(i ? -0.15 : 0.15, 0.04, 0); V.applyEuler(log.rotation).add(log.position); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
+    else if (bend > 0.2){ for (const i of [0, 1]){ V.set(Q.x0 + 0.8, Y + 0.8, 2.62 + (i ? -0.14 : 0.14)); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
     else for (const i of [0, 1]){ sk.arms[i].sh.quaternion.identity(); sk.arms[i].sh.rotation.set(0.05, 0, i ? 0.12 : -0.12); sk.arms[i].el.rotation.x = -0.25; freeHand(sk, i); }
   });
-  addHotspot('hypokaustum', [sk.g], P.hypokaustum[0], g0 + F2 + 1.9, P.hypokaustum[1], 0);
+  addHotspot('hypokaustum', [sk.g, show], P.hypokaustum[0], g0 + F2 + 1.1, P.hypokaustum[1], 0);
   hotspots.hypokaustum.snapZoom = 1.4;
 }
 /* ===================== WASSER: AQUÄDUKT, BRUNNEN, THERMEN UND LATRINE ===================== */
@@ -5445,11 +5503,37 @@ function flowTex(){ if (FLOWTEX) return FLOWTEX;
 function flowMat(rx, ry, speed, opacity){ const t = flowTex().clone(); t.needsUpdate = true; t.repeat.set(rx, ry);
   const m = new THREE.MeshStandardMaterial({ map:t, roughness:0.1, metalness:0.05, transparent:true, opacity:opacity || 0.9, envMapIntensity:1.3, depthWrite:false });
   if (speed) anims.push(t2 => { t.offset.x = -t2*speed; }); return m; }
-/* Stehendes Wasser in Becken: feine Wellen, die sich gleichmässig bewegen (verschobene Normalen-Textur wie beim Fluss).
-   rx, ry: wie oft sich das Wellenmuster wiederholt (etwa 1 pro 2.5 m), hex: Farbe */
-function poolMat(rx, ry, hex, opacity){ const n = TEX.water.normal.clone(); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(rx || 0.6, ry || 0.6); n.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ color:C(hex || '#3f8fa4'), roughness:0.14, metalness:0, normalMap:n, normalScale:new THREE.Vector2(0.3, 0.3), transparent:true, opacity:opacity || 0.8, envMapIntensity:1.0, depthWrite:false });
-  const ph = Math.random()*10; anims.push(t => { n.offset.set((t + ph)*0.011 + Math.sin((t + ph)*0.17)*0.03, (t + ph)*0.017); }); return m; }
+/* Stehendes Wasser in Becken. Die Wellen werden für jeden Bildpunkt berechnet (keine Textur): So bleibt die Fläche aus jeder Nähe glatt.
+   Flache Wellen laufen in verschiedene Richtungen, Licht spielt über das Wasser; von Badenden gehen Ringe aus (userData.ripple(i, x, z, Stärke)).
+   hex: Farbe, scale: Grösse der Wellen (1 = grosses Becken, 0.3 = Brunnenschale). rx und ry werden nicht mehr gebraucht */
+const POOL_GLSL = [
+  'uniform float uPT; uniform float uPS; uniform vec3 uPR[3];',
+  'varying vec3 vPoolW; varying vec2 vPoolR[3];',
+  'vec2 poolGrad(vec2 p){ vec2 gq = vec2(0.0), q = p*uPS, d; float t = uPT;',
+  '  d = vec2(0.80, 0.60); gq += d*(0.050*cos(dot(d, q)*5.1 + t*1.3));',
+  '  d = vec2(-0.55, 0.83); gq += d*(0.040*cos(dot(d, q)*7.3 + t*1.7));',
+  '  d = vec2(0.28, -0.96); gq += d*(0.030*cos(dot(d, q)*11.0 + t*2.2));',
+  '  d = vec2(-0.93, -0.36); gq += d*(0.045*cos(dot(d, q)*3.2 + t*0.9));',
+  '  d = vec2(0.60, -0.80); gq += d*(0.018*cos(dot(d, q)*16.0 + t*2.9));',
+  '  for (int i = 0; i < 3; i++){ vec2 dv = p - vPoolR[i]; float r = length(dv) + 0.0001; gq += dv/r*(uPR[i].z*exp(-r*0.9)*smoothstep(0.0, 0.3, r)*cos(r*9.0 - t*4.2)); }',
+  '  return gq; }',
+  'float poolLight(vec2 p){ float t = uPT*0.5, c = 0.0; vec2 q = p*uPS*2.4;',
+  '  for (int i = 0; i < 3; i++){ float f = float(i); q += 0.55*vec2(sin(q.y*1.15 + t + f*1.9), cos(q.x*1.05 - t*0.8 + f*2.7)); c += pow(0.5 + 0.5*sin(q.x*1.6 + q.y*0.9 + f*2.1), 6.0); }',
+  '  return c/3.0; }'].join('\n');
+function poolMat(rx, ry, hex, opacity, scale){
+  const U = { uPT:{ value:0 }, uPS:{ value:1/(scale || 0.6) }, uPR:{ value:[new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] } };
+  const m = new THREE.MeshStandardMaterial({ color:C(hex || '#3f8fa4'), roughness:0.16, metalness:0, transparent:true, opacity:opacity || 0.8, envMapIntensity:1.0, depthWrite:false });
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+    // Orte ab der Mitte des Beckens (kleine Zahlen, damit die Wellen auch auf Geräten mit geringer Rechengenauigkeit glatt bleiben)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uPR[3]; varying vec3 vPoolW; varying vec2 vPoolR[3];')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoolW = (modelMatrix * vec4(transformed, 1.0)).xyz - modelMatrix[3].xyz; for (int i = 0; i < 3; i++) vPoolR[i] = uPR[i].xy - modelMatrix[3].xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + POOL_GLSL)
+      .replace('#include <normal_fragment_maps>', '{ vec2 pg = poolGrad(vPoolW.xz); normal = normalize((viewMatrix * vec4(normalize(vec3(-pg.x, 1.0, -pg.y)), 0.0)).xyz); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{ diffuseColor.rgb *= 0.92 + 0.5*poolLight(vPoolW.xz); float fr = 1.0 - abs(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))); diffuseColor.a = min(1.0, diffuseColor.a + 0.3*fr*fr); }'); };
+  m.customProgramCacheKey = () => 'poolwater';
+  const ph = Math.random()*10; anims.push(t => { U.uPT.value = (t + ph) % (20*Math.PI); });   // alle Tempi sind Vielfache von 0.1: nach 20π Sekunden beginnt es nahtlos von vorn
+  m.userData.ripple = (i, x, z, k) => { U.uPR.value[i].set(x, z, k); };
+  return m; }
 /* Dampf, der aus heissem Wasser aufsteigt */
 function addSteam(parent, n, x, y, z, w, d, rise){
   for (let i=0;i<n;i++){ const m = new THREE.SpriteMaterial({ map:TEX.smoke.map, color:C('#f6f6f2'), transparent:true, opacity:0, depthWrite:false }), s = new THREE.Sprite(m); parent.add(s);
@@ -7491,7 +7575,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[21.4, -16.7], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[-8.2, 102.7], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[40, 62.5] };
+const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[-8.2, 102.7], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[40, 62.5] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
