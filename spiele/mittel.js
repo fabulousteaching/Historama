@@ -31,7 +31,7 @@ export default function(W, K){
       if (s.tEnde >= 0 && s.t - s.tEnde > 2.4) S.fertig({ sterne:s.hits >= 3 && s.bonk === 0 ? 3 : s.hits >= 2 ? 2 : 1, warte:200, titel:s.hits >= 3 ? 'Ein guter Page!' : 'Übung macht den Ritter', text:s.hits + ' von 4 Stössen haben den Schild getroffen. ' + (s.bonk ? s.bonk + ' Mal hat dich der Sandsack erwischt.' : 'Der Sandsack hat dich nie erwischt.'),
         merke:'An der Quintana übten die Pagen den Stoss mit der Lanze. Wer den Schild traf, musste schnell sein: Die Holzpuppe drehte sich, und der Sandsack am anderen Arm schlug von hinten zu. So lernten sie, sicher im Sattel zu sitzen und genau zu zielen.' });
       // Kamera reitet hinter dem Pagen her
-      z.cart.updateWorldMatrix(true, false); d.a.set(-0.95, 2.3, -3.3); z.cart.localToWorld(d.a); d.b.set(0.75, 1.3, 3.0); z.cart.localToWorld(d.b);
+      z.cart.updateWorldMatrix(true, false); d.a.set(-0.7, 3.5, -2.5); z.cart.localToWorld(d.a); d.b.set(0.7, 1.05, 2.5); z.cart.localToWorld(d.b);   // von schräg oben über den Knecht hinweg: Page, Lanze und Schild im Blick
       if (s.erst){ s.erst = false; S.cam.p.copy(d.a); S.cam.l.copy(d.b); S.cam.k = 1; S.cam.fov = 58; } else { const k = 1 - Math.exp(-dt*5); S.cam.p.lerp(d.a, k); S.cam.l.lerp(d.b, k); }
       S.balken('a', 'Anläufe', Math.min(4, s.pass)/4, { text:Math.min(4, s.pass) + ' / 4' }); S.balken('t', 'Treffer', s.hits/4, { text:String(s.hits) }); },
     ende(S){ const z = sz.page, d = this.d; d.arm2.visible = false; z.bag.position.x = d.bagX; z.duck = 0; } };

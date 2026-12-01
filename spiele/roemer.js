@@ -66,7 +66,7 @@ export default function(W, K){
   /* Auf der Wiese vor der Stadt steht eine Baustelle: Quelle links, Brunnen rechts, dazwischen sechs Pfeiler.
      Man zieht die Pfeiler höher oder tiefer. Jeder muss genau eine Stufe tiefer sein als der vorherige: Dann hat die Leitung überall
      ein kleines Gefälle und das Wasser fliesst von selbst. «Wasser marsch!» zeigt, ob es klappt und wo es hängt. */
-  const AQ = { N:6, QU:8, ST:1, x0:-133.2, dx:2.6, z:-17, stufe:0.38, sockel:1.35 };
+  const AQ = { N:6, QU:8, ST:1, x0:-132.2, dx:2.3, z:-17, stufe:0.38, sockel:1.35 };
   K.spiel({ id:'aquaedukt', knopf:'🌉 Selbst bauen', titel:'Ein Aquädukt bauen', stand:[-124, -7.5, 0],
     bau(){ const R = W.romMats(), d = this.d = { g:new THREE.Group() }, g = d.g; W.scene.add(g); g.userData.keep = true;
       let g0 = -99; for (let i=0;i<=AQ.N + 1;i++) g0 = Math.max(g0, W.groundH(AQ.x0 + i*AQ.dx, AQ.z)); d.g0 = g0; d.x = i => AQ.x0 + i*AQ.dx; d.y = l => g0 + AQ.sockel + l*AQ.stufe;
@@ -97,7 +97,7 @@ export default function(W, K){
     start(S){ const d = this.d; d.g.visible = true; this.n = (this.n || 0) + 1; const rr = W.mulberry32(17 + this.n*7), h = [];
       for (let i=0;i<AQ.N;i++){ let v; do { v = 1 + Math.floor(rr()*8); } while (v === AQ.QU - 1 - i); h.push(v); }
       this.s = { h, wahl:0, phase:'bau', fluss:0, stopp:-1, grund:'', versuche:0, tf:0, zieh:false, tsp:9 };
-      S.kamera([-124, d.g0 + 3.1, -4.2], [-124, d.g0 + 2.75, AQ.z], 0, 60);
+      S.kamera([-124.3, d.g0 + 3.1, -4.2], [-124.3, d.g0 + 2.75, AQ.z], 0, 66);
       S.text('Das Wasser soll von der Quelle bis zum Brunnen fliessen. Zieh die Pfeiler höher oder tiefer: Jeder muss eine Stufe tiefer sein als der vorherige.');
       S.knopf('tief', '▼ Tiefer', { taste:'ArrowDown' }, () => this.setze(S, this.s.wahl, this.s.h[this.s.wahl] - 1));
       S.knopf('hoch', '▲ Höher', { taste:'ArrowUp' }, () => this.setze(S, this.s.wahl, this.s.h[this.s.wahl] + 1));

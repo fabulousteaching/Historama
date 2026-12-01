@@ -6071,7 +6071,7 @@ function buildPage(){
     cart.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.2 : 0.2, 0.92, -0.6); cart.localToWorld(H); ikWorld(pusher, i, H); } pusher.spine.rotation.x = 0.32;
     colM.x = g.position.x - tp.z; colM.z = g.position.z + tp.x;
     // Die Quintana dreht sich nach jedem Treffer anderthalb Mal und bleibt mit dem Schild auf der anderen Seite stehen
-    const u = Math.min(1, (t - hitT)/3.0), e = 1 - Math.pow(1 - u, selbst ? 1.5 : 3), last = spin;   // im Mitmach-Spiel dreht sie gleichmässiger: so bleibt Zeit, sich zu ducken spin = spin0 + e*3*Math.PI; om = dt > 0 ? (spin - last)/dt : 0; arm.rotation.y = spin;
+    const u = Math.min(1, (t - hitT)/3.0), e = 1 - Math.pow(1 - u, selbst ? 1.5 : 3), last = spin; spin = spin0 + e*3*Math.PI; om = dt > 0 ? (spin - last)/dt : 0; arm.rotation.y = spin;   // im Mitmach-Spiel dreht sie gleichmässiger: so bleibt Zeit, sich zu ducken
     bag.rotation.z = Math.min(0.35, om*om*0.95/9.8*0.25);                              // der Sandsack fliegt beim Drehen nach aussen
     // Der Page: linke Hand am Hals des Holzpferds, rechts die Lanze unter dem Arm; er zielt auf den Schild
     page.spine.updateWorldMatrix(true, false); H.set(0.06, 1.24, 0.46); cart.localToWorld(H); ikWorld(page, 1, H);

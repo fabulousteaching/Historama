@@ -15,7 +15,7 @@ export default function(W, K){
       if (k === 0){ S.text('Frühling: Tippe, um die Körner auf die lockere Erde zu werfen!'); S.knopf('wurf', '🌱 Körner werfen', { taste:'Space' }, () => this.tu(S)); }
       if (k === 1){ S.kamera(ort(sz.ernte.g, 2.5, 1.5, 1.9), ort(sz.ernte.g, 0.05, 0.8, 0.5), 0, 50); S.text('Sommer: Das Korn ist reif. Tippe, um ein Büschel mit der Sichel zu schneiden!'); S.knopf('schnitt', '🌾 Schneiden', { taste:'Space' }, () => this.tu(S)); }
       if (k === 2){ S.kamera(ort(sz.mahlen.g, 1.55, 1.0, 1.95), ort(sz.mahlen.g, 0, 0.32, 0.3), 0, 46); S.text('Schiebe den Läufer mit dem Finger hin und her, bis die Körner zu Mehl gerieben sind.'); }
-      if (k === 3){ S.kamera(ort(sz.brot.g, 2.7, 1.25, 0.75), ort(sz.brot.g, 0.05, 0.45, 0.2), 0, 48); S.text('Aus Mehl und Wasser ist ein Teig geworden. Schieb den Fladen in den heissen Ofen!'); S.knopf('ofen', '🔥 In den Ofen', { taste:'Space' }, () => this.tu(S)); } },
+      if (k === 3){ S.kamera(ort(sz.brot.g, 3.0, 1.35, 1.15), ort(sz.brot.g, 0.1, 0.5, 0.6), 0, 48); S.text('Aus Mehl und Wasser ist ein Teig geworden. Schieb den Fladen in den heissen Ofen!'); S.knopf('ofen', '🔥 In den Ofen', { taste:'Space' }, () => this.tu(S)); } },
     tu(S){ const s = this.s; if (s.schritt === 0 && sz.saat.c >= 0.98){ sz.saat.c = 0; S.ton('wusch', 0.5); }
       if (s.schritt === 1 && sz.ernte.c === 0){ sz.ernte.c = 0.001; }
       if (s.schritt === 3 && !s.ph){ if (!s.drin){ s.ph = 'rein'; sz.brot.c = 0.02; } else { s.ph = 'raus'; sz.brot.c = 0.02; } } },

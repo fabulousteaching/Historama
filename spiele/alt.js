@@ -65,8 +65,9 @@ export default function(W, K){
   function hand(x, y, col){ const s = 76, st = document.createElement('canvas'); st.width = st.height = s*2; const c = st.getContext('2d'); c.fillStyle = col;
     for (let i=0;i<1500;i++){ const a = rz()*6.2832, rr = Math.pow(rz(), 0.7)*s*0.98; c.globalAlpha = 0.35 + rz()*0.5; c.beginPath(); c.arc(s + Math.cos(a)*rr, s + Math.sin(a)*rr*1.08, 0.8 + rz()*2.2, 0, 6.2832); c.fill(); }
     c.globalAlpha = 1; c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.ellipse(s, s + 16, 19, 22, 0, 0, 6.2832); c.fill();
-    const finger = (dx, len, w, rot) => { c.save(); c.translate(s + dx, s + 4); c.rotate(rot); c.beginPath(); c.roundRect(-w/2, -len, w, len + 8, w/2); c.fill(); c.restore(); };
-    finger(-15, 30, 8.5, -0.2); finger(-5, 36, 9, -0.06); finger(6, 34, 9, 0.07); finger(16, 26, 8, 0.24); c.save(); c.translate(s - 17, s + 14); c.rotate(-1.05); c.beginPath(); c.roundRect(-5, -26, 10, 30, 5); c.fill(); c.restore();
+    const rund = (x, y, w, h, r) => { if (c.roundRect) c.roundRect(x, y, w, h, r); else { c.rect(x, y + r, w, h - r); c.arc(x + w/2, y + r, w/2, 0, 6.2832); } };   // ältere Geräte kennen roundRect nicht
+    const finger = (dx, len, w, rot) => { c.save(); c.translate(s + dx, s + 4); c.rotate(rot); c.beginPath(); rund(-w/2, -len, w, len + 8, w/2); c.fill(); c.restore(); };
+    finger(-15, 30, 8.5, -0.2); finger(-5, 36, 9, -0.06); finger(6, 34, 9, 0.07); finger(16, 26, 8, 0.24); c.save(); c.translate(s - 17, s + 14); c.rotate(-1.05); c.beginPath(); rund(-5, -26, 10, 30, 5); c.fill(); c.restore();
     mal.cx.drawImage(st, x - s, y - s); mal.lx.drawImage(st, (x - s)/2, (y - s)/2, s, s); mal.schmutz = true; mal.gemalt = true; }
   function merken(){ try { if (mal.gemalt) localStorage.setItem(MERK, mal.lage.toDataURL('image/png')); else localStorage.removeItem(MERK); } catch(e){} }
   /* Das gemerkte Bild beim Laden der Welt wieder an die Wand bringen */

@@ -143,6 +143,7 @@ export function start(W){
     def.start(S);
     SPIEL.on = { id:def.gruppe || def.id, S, frame(dt, t){ const c = S.cam; S.zeit += dt;
         if (c.k < 1){ c.k = Math.min(1, c.k + dt/c.dur); const e = c.k < 0.5 ? 2*c.k*c.k : 1 - Math.pow(-2*c.k + 2, 2)/2; c.p.lerpVectors(c.p0, c.p1, e); c.l.lerpVectors(c.l0, c.l1, e); }
+        for (const o of S.versteckt) if (o.visible) o.visible = false;   // bleibt ausgeblendet, auch wenn die Welt den Bereich neu einblendet
         try { def.frame(S, dt, t); } catch(err){ console.error(err); }
         /* Hochformat: weiter öffnen, damit seitlich nichts fehlt */
         const asp = camera.aspect, f = asp >= 1.45 ? c.fov : Math.min(96, 2*Math.atan(Math.tan(c.fov*Math.PI/360)*1.45/asp)*180/Math.PI);
