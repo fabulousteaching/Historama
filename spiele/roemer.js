@@ -94,7 +94,11 @@ export default function(W, K){
       // ein paar Quader und eine Leiter: es ist eine Baustelle
       for (const [x, z, ry] of [[-127, -14.6, 0.3], [-126.1, -14.3, -0.2], [-126.5, -14.5, 0.9], [-120, -14.2, 0.1]]){ const b = W.mk(W.boxUV(0.7, 0.42, 0.45, 1.4), R.ashlar, g, x, W.groundH(x, z) + 0.2 + (ry > 0.8 ? 0.42 : 0), z); b.rotation.y = ry; }
       g.visible = false; },
-    start(S){ const d = this.d; d.g.visible = true; this.n = (this.n || 0) + 1; const rr = W.mulberry32(17 + this.n*7), h = [];
+    /* Bäume, Büsche und Gras auf dem Bauplatz und davor für die Dauer des Spiels wegräumen (sie stehen als Instanzen in der Szene) */
+    raeume(weg){ const d = this.d; if (!d.gruen){ d.gruen = []; const m = new THREE.Matrix4(), p = new THREE.Vector3(); W.scene.traverse(o => { if (!o.isInstancedMesh) return; o.updateWorldMatrix(true, false);
+        for (let i=0;i<o.count;i++){ o.getMatrixAt(i, m); p.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld); if (p.x > -141 && p.x < -107 && p.z > -21 && p.z < -3) d.gruen.push([o, i, m.clone()]); } }); d.null = new THREE.Matrix4().makeScale(0, 0, 0); }
+      for (const [o, i, m] of d.gruen){ o.setMatrixAt(i, weg ? d.null : m); o.instanceMatrix.needsUpdate = true; } },
+    start(S){ const d = this.d; d.g.visible = true; this.raeume(true); this.n = (this.n || 0) + 1; const rr = W.mulberry32(17 + this.n*7), h = [];
       for (let i=0;i<AQ.N;i++){ let v; do { v = 1 + Math.floor(rr()*8); } while (v === AQ.QU - 1 - i); h.push(v); }
       this.s = { h, wahl:0, phase:'bau', fluss:0, stopp:-1, grund:'', versuche:0, tf:0, zieh:false, tsp:9 };
       S.kamera([-124.3, d.g0 + 3.1, -4.2], [-124.3, d.g0 + 2.75, AQ.z], 0, 66);
@@ -139,5 +143,5 @@ export default function(W, K){
       // Schildchen mit den Stufen
       S.blase('q', 'Quelle: Stufe ' + AQ.QU, d.x(0) - 0.6, d.y(AQ.QU) + 1.35, AQ.z); S.blase('b', 'Brunnen: Stufe ' + AQ.ST, d.x(nS) + 1.2, d.y(AQ.ST) + 0.75, AQ.z);
       for (let i=0;i<AQ.N;i++) S.blase('p' + i, (i === s.wahl && s.phase !== 'fertig' ? '▸ ' + s.h[i] + ' ◂' : String(s.h[i])), d.x(i + 1), d.pf[i].g.position.y + 0.55, AQ.z); },
-    ende(S){ this.d.g.visible = false; } });
+    ende(S){ this.d.g.visible = false; this.raeume(false); } });
 }
