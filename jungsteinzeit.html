@@ -312,16 +312,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="mahlgame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">🌾 Korn mahlen auf dem Mahlstein</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Mahlstein-Spiel"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn hidden" id="gameBake">🫓 Brot backen</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -1802,6 +1792,8 @@ function wander(g, pick, o){
 }
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -2709,13 +2701,14 @@ function buildSowing(){
   const pts = new THREE.Points(sg, new THREE.PointsMaterial({ color:C('#d9bf6a'), size:0.035 })); pts.frustumCulled = false; scene.add(pts);
   let si = 0, lastThrow = 0; const H = new THREE.Vector3(), B = new THREE.Vector3(), lz = 0.9, half = 7;
   const yawF = rcYaw(rc, 1, 0), yawB = rcYaw(rc, -1, 0);
-  anims.push((t, dt) => {
-    const cyc = (t*0.14) % 4, u = cyc < 2 ? cyc/2 : 1 - (cyc - 2)/2, dir = cyc < 2 ? 1 : -1, turn = Math.min(1, Math.min(cyc % 2, 2 - cyc % 2)*6);
+  const szS = SPIEL.szene.saat = { u:0.3, c:0.99, geht:0, pg };   // Griffe für das Mitmach-Spiel «Vom Korn zum Brot»: dort wirft man selbst
+  anims.push((t, dt) => { const selbst = SPIEL.on && SPIEL.on.id === 'brot';
+    const cyc = (t*0.14) % 4, u = selbst ? szS.u : cyc < 2 ? cyc/2 : 1 - (cyc - 2)/2, dir = selbst ? 1 : cyc < 2 ? 1 : -1, turn = selbst ? szS.geht : Math.min(1, Math.min(cyc % 2, 2 - cyc % 2)*6);
     const lx = -half + u*half*2, [wx, wz] = rcW(rc, lx, lz);
     pg.position.set(wx, groundH(wx, wz), wz); pg.rotation.y = angLerp(pg.rotation.y, dir > 0 ? yawF : yawB, 0.12);
     walkPose(p, t, 5.2, 0.32*turn, false);
     // Wurfbewegung: Hand in den Beutel, dann in weitem Bogen nach aussen
-    const c = (t*0.85) % 1, k = c < 0.45 ? sstep(0, 0.45, c) : 1 - sstep(0.45, 1, c);
+    const c = selbst ? szS.c : (t*0.85) % 1, k = c < 0.45 ? sstep(0, 0.45, c) : 1 - sstep(0.45, 1, c);
     B.set(0.08, 0.06, 0.2); H.set(0.08 + 0.48*k, 0.08 + 0.36*k, 0.2 + 0.25*Math.sin(k*Math.PI)); armIK(p, 1, H.x, H.y, H.z);
     p.arms[0].sh.rotation.set(-Math.sin(t*5.2)*0.25, 0, -0.1); p.arms[0].el.rotation.x = -0.3;
     p.spine.rotation.y = -k*0.25; p.head.rotation.y = -k*0.35;
@@ -2762,8 +2755,9 @@ function buildHarvest(){
   const pile = new THREE.Group(); pile.position.set(-0.6, 0, -0.6); g.add(pile);
   for (let i=0;i<5;i++){ const s = mk(sheafGeo(), HMt.thatch, pile, (i%3)*0.18 - 0.2, 0.09, Math.floor(i/3)*0.25, 0, 0.3 + i*0.4, Math.PI/2); s.scale.setScalar(0.9); s.visible = i < 2; }
   const Lh = new THREE.Vector3(), Rh = new THREE.Vector3(), W = new THREE.Vector3();
-  anims.push(t => {
-    const c = (t*0.32) % 1, cyc = Math.floor(t*0.32);
+  const szE = SPIEL.szene.ernte = { c:0, n:0, g };
+  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot';
+    const c = selbst ? szE.c : (t*0.32) % 1, cyc = Math.floor(t*0.32);
     // 0-0.3 greifen, 0.3-0.55 schneiden, 0.55-0.8 ablegen, 0.8-1 aufrichten
     const reach = c < 0.3 ? sstep(0, 0.3, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.8, c), cut = c > 0.3 && c < 0.55 ? Math.sin((c - 0.3)/0.25*Math.PI) : 0;
     p.spine.rotation.x = 0.35 + reach*0.55; p.hips.position.y = 0.86 - reach*0.08; for (const l of p.legs){ l.hip.rotation.x = -reach*0.35; l.knee.rotation.x = reach*0.5; }
@@ -2771,7 +2765,7 @@ function buildHarvest(){
     W.set(0.1, 0.62 - reach*0.05, 0.75); g.localToWorld(W); ikWorld(p, 0, W);
     Rh.set(0.18 + cut*0.12, 0.38 - cut*0.05, 0.62 + cut*0.15); g.localToWorld(Rh); if (reach > 0.4) ikWorld(p, 1, Rh); else { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.4, 0, 0.15); p.arms[1].el.rotation.x = -0.6; }
     bunch.visible = c > 0.22 && c < 0.72; p.head.rotation.x = 0.4*reach;
-    pile.children.forEach((s, i) => { s.visible = i < 2 + (cyc % 4) + (c > 0.72 ? 1 : 0); });
+    pile.children.forEach((s, i) => { s.visible = i < (selbst ? szE.n : 2 + (cyc % 4)) + (c > 0.72 ? 1 : 0); });
   });
   // Binderin: dreht mit einem Strohband eine Garbe zusammen
   const b = person(g, { skin:'#c99068', hair:'#4a2e1a', female:true, braid:true, linen:'#d3c3a0' }, -1.5, -2.2, 0.9);
@@ -2800,7 +2794,8 @@ function buildQuern(){
   const bk = makeBasket(0.2, 0.24, g); bk.position.set(0.85, 0, -0.1); grainFill(bk, 0.18, 0.2, '#b8913f');
   const bk2 = makeBasket(0.17, 0.2, g); bk2.position.set(-0.8, 0, 0.15); grainFill(bk2, 0.15, 0.17, '#c9a24f');
   const W = new THREE.Vector3();
-  anims.push(t => { const s = Math.sin(t*2.4), z = 0.3 + s*0.12;
+  const szM = SPIEL.szene.mahlen = { s:0, g };
+  anims.push(t => { const s = SPIEL.on && SPIEL.on.id === 'brot' ? szM.s : Math.sin(t*2.4), z = 0.3 + s*0.12;
     q.hand.position.z = s*0.12; q.hand.rotation.z = s*0.03;
     p.spine.rotation.x = 0.95 + s*0.15; p.hips.position.y = 0.44 + s*0.02;
     for (const sd of [-1, 1]){ W.set(sd*0.1, 0.41, z); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
@@ -2828,12 +2823,13 @@ function buildBakery(){
   const bowl = makePot('schale', 'fired', 7); bowl.position.set(1.0, 0, 0.9); g.add(bowl);
   mk(bumpy(new THREE.SphereGeometry(0.12, 14, 10), 0.08, 4, 2).scale(1, 0.45, 1), M('#e0cfa8', { tex:'skin', roughness:0.7 }), bowl, 0, 0.09, 0);
   const W = new THREE.Vector3();
-  anims.push(t => { const c = (t*0.25) % 1, push = c < 0.35 ? sstep(0.05, 0.35, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.85, c);
+  const szB = SPIEL.szene.brot = { c:0, brot:true, fertig:0, g, bread };
+  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot', c = selbst ? szB.c : (t*0.25) % 1, push = c < 0.35 ? sstep(0.05, 0.35, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.85, c);
     peel.position.set(0.12, 0.45 - push*0.1, 1.35 - push*0.4); peel.rotation.x = -0.06 + push*0.05;
-    bread.visible = c < 0.4 || c > 0.5;
+    bread.visible = selbst ? szB.brot : c < 0.4 || c > 0.5;
     for (const sd of [-1, 1]){ W.set(0.12 + sd*0.05, 0.47 - push*0.1, 1.35 - push*0.4 - (sd > 0 ? 0 : 0.25)); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
     p.spine.rotation.x = 0.15 + push*0.35; p.head.rotation.x = 0.2;
-    breads.forEach((b, i) => { b.visible = i < 3 + (Math.floor(t*0.25) % 4); }); });
+    breads.forEach((b, i) => { b.visible = i < (selbst ? szB.fertig : 3 + (Math.floor(t*0.25) % 4)); }); });
   colliders.push({ x:P.brot[0], z:P.brot[1], r:1.4 });
   addHotspot('brot', [g], P.brot[0], gy(P.brot[0], P.brot[1]) + 2.3, P.brot[1], 2.0);
 }
@@ -3225,6 +3221,7 @@ function buildConstruction(){
     Wv.set(D.W/2 + 0.08, 0.72, -0.8 + s*0.35); g.localToWorld(Wv); ikWorld(b, 1, Wv);
     Wv.set(D.W/2 + 0.08, 0.7, -0.8 + s*0.35 - 0.3); g.localToWorld(Wv); ikWorld(b, 0, Wv);
     rod.rotation.y = s*0.3; b.spine.rotation.x = 0.25; b.head.rotation.x = 0.3; });
+  SPIEL.szene.hausbau = { g, D, H3 };
   addHotspot('hausbau', [g], P.hausbau[0], gy(P.hausbau[0], P.hausbau[1]) + 6.6, P.hausbau[1], 0);
   hotspots.hausbau.snapZoom = 0.85;
 }
@@ -3923,118 +3920,11 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'mahlen');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
-/* ===================== KORN MAHLEN SELBST AUSPROBIEREN ===================== */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg'), gBake = $('#gameBake');
-const G = { flour:0, state:'grind', pos:0, dir:0, strokes:0, dust:[], grains:[], bakeT:0, drag:null, raf:0, last:0, moved:0 };
-const QL = 150, QR = 490, surfY = x => 246 + Math.pow((x - 320)/170, 2)*-8 + 8;
-function gameReset(){
-  Object.assign(G, { flour:0, state:'grind', pos:0, dir:0, strokes:0, dust:[], bakeT:0, moved:0 });
-  const r = mulberry32(7); G.grains = []; for (let i=0;i<90;i++){ const x = 190 + r()*260; G.grains.push({ x, y:surfY(x) - 3 - r()*4, a:r()*TAU, hit:0 }); }
-  gBake.classList.add('hidden');
-  gMsg.textContent = isTouch ? 'Schieb den Läuferstein mit dem Finger kräftig hin und her!' : 'Schieb den Läuferstein mit gedrückter Maustaste kräftig hin und her. Du kannst auch abwechselnd ← und → drücken.';
-}
-function openGame(){ gameReset(); openModal('mahlgame'); G.last = performance.now(); cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(gameLoop); }
-function moveStone(dx){
-  if (G.state !== 'grind') return;
-  const np = Math.max(-115, Math.min(115, G.pos + dx)), d = np - G.pos; if (!d) return;
-  const sg = Math.sign(d); if (sg !== G.dir){ if (G.dir) G.strokes++; G.dir = sg; }
-  G.pos = np; G.moved += Math.abs(d);
-  const cx = 320 + G.pos;
-  for (const gr of G.grains) if (Math.abs(gr.x - cx) < 62 && gr.hit < 1) gr.hit = Math.min(1, gr.hit + Math.abs(d)*0.012);
-  G.flour = Math.min(100, G.flour + Math.abs(d)*0.05*(G.strokes > 0 ? 1 : 0.4));
-  if (Math.abs(d) > 4 && Math.random() < 0.5) G.dust.push({ x:cx + sg*58, y:surfY(cx) - 6, vx:sg*R(10, 40), vy:R(-30, -10), r:2, a:0.5, life:0 });
-  if (G.flour >= 100){ G.state = 'flour'; gBake.classList.remove('hidden'); gMsg.textContent = 'Super, du hast Mehl gemahlen! Mit etwas Wasser wird daraus Teig. Jetzt kannst du ein Fladenbrot backen.'; chime(); }
-  else if (G.flour > 70) gMsg.textContent = 'Fast geschafft! Das Mehl wird immer feiner.';
-  else if (G.flour > 30) gMsg.textContent = 'Gut so! Die Körner werden zerdrückt. Weiter hin und her!';
-}
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', gameReset);
-gBake.addEventListener('click', () => { if (G.state !== 'flour') return; G.state = 'bake'; G.bakeT = performance.now()/1000; gBake.classList.add('hidden'); gMsg.textContent = 'Der Teig liegt auf dem heissen Stein über dem Feuer …'; });
-const toCanvasX = e => { const r = gCan.getBoundingClientRect(); return (e.clientX - r.left)/r.width*gCan.width; };
-gCan.addEventListener('pointerdown', e => { G.drag = { id:e.pointerId, x:toCanvasX(e) }; try { gCan.setPointerCapture(e.pointerId); } catch(err){} e.preventDefault(); });
-gCan.addEventListener('pointermove', e => { if (!G.drag || e.pointerId !== G.drag.id) return; const x = toCanvasX(e), dx = x - G.drag.x; G.drag.x = x; moveStone(dx); });
-gCan.addEventListener('pointerup', () => { G.drag = null; }); gCan.addEventListener('pointercancel', () => { G.drag = null; });
-addEventListener('keydown', e => { if (modal !== 'mahlgame') return;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA'){ moveStone(-30); e.preventDefault(); }
-  if (e.code === 'ArrowRight' || e.code === 'KeyD'){ moveStone(30); e.preventDefault(); }
-  if ((e.code === 'Space' || e.code === 'Enter') && G.state === 'flour'){ gBake.click(); e.preventDefault(); } });
-function gameLoop(now){
-  if (modal !== 'mahlgame'){ G.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - G.last)/1000)), t = now/1000; G.last = now;
-  for (const s of G.dust){ s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 30*dt; s.r += 6*dt; s.a -= 0.4*dt; }
-  G.dust = G.dust.filter(s => s.a > 0);
-  heatBar.style.width = G.flour + '%';
-  const W = gCan.width, H = gCan.height;
-  const bg = gx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#a9c4cf'); bg.addColorStop(0.55, '#d8d2b8'); bg.addColorStop(0.56, '#7a6244'); bg.addColorStop(1, '#5a4630'); gx.fillStyle = bg; gx.fillRect(0, 0, W, H);
-  // Langhaus im Hintergrund
-  gx.fillStyle = '#b89a6a'; gx.fillRect(40, 150, 220, 52); gx.fillStyle = '#8a7a4a'; gx.beginPath(); gx.moveTo(20, 156); gx.lineTo(150, 92); gx.lineTo(280, 156); gx.closePath(); gx.fill();
-  gx.fillStyle = '#3a2a1c'; gx.fillRect(132, 168, 26, 34);
-  if (G.state === 'bake' || G.state === 'bread'){
-    const k = Math.min(1, (t - G.bakeT)/4);
-    if (G.state === 'bake' && k >= 1){ G.state = 'bread'; gMsg.textContent = 'Mmh, dein Fladenbrot ist fertig! 🫓 So haben die Bauern in der Jungsteinzeit jeden Tag Brot gebacken.'; chime(); burst(); }
-    // Feuer, darauf ein flacher heisser Stein mit dem Fladen
-    for (let i=0;i<5;i++){ const fx = 250 + i*35, fh = 40 + Math.sin(t*9 + i*2)*10; const fg = gx.createLinearGradient(0, 330, 0, 330 - fh); fg.addColorStop(0, 'rgba(255,200,80,0.95)'); fg.addColorStop(1, 'rgba(230,80,20,0)');
-      gx.fillStyle = fg; gx.beginPath(); gx.moveTo(fx - 18, 332); gx.quadraticCurveTo(fx, 330 - fh*1.6, fx + 18, 332); gx.fill(); }
-    gx.fillStyle = '#6e665c'; gx.beginPath(); gx.ellipse(320, 300, 140, 22, 0, 0, TAU); gx.fill(); gx.fillStyle = '#5a534a'; gx.fillRect(180, 300, 280, 14);
-    const dough = [232, 214, 170], baked = [190, 134, 70], cl = dough.map((v, i) => Math.round(v + (baked[i] - v)*k));
-    gx.fillStyle = 'rgb(' + cl.join(',') + ')'; gx.beginPath(); gx.ellipse(320, 290, 90, 16, 0, 0, TAU); gx.fill();
-    gx.fillStyle = 'rgba(90,50,20,' + (k*0.6) + ')'; for (let i=0;i<14;i++){ gx.beginPath(); gx.ellipse(250 + (i*37)%140, 285 + (i*13)%10, 6, 2.5, 0, 0, TAU); gx.fill(); }
-    gx.strokeStyle = 'rgba(255,255,255,' + (0.35*(1 - k*0.5)) + ')'; gx.lineWidth = 3;
-    for (let i=0;i<3;i++){ const sx = 290 + i*30, ph = (t*0.8 + i*0.3) % 1; gx.beginPath(); gx.moveTo(sx, 276 - ph*60); gx.bezierCurveTo(sx - 10, 260 - ph*60, sx + 10, 250 - ph*60, sx, 236 - ph*60); gx.stroke(); }
-  } else {
-    // Unterlieger (Mahlstein), leicht ausgehöhlt
-    gx.fillStyle = '#8a7c6a'; gx.beginPath(); gx.moveTo(QL, 262); for (let x = QL; x <= QR; x += 10) gx.lineTo(x, surfY(x)); gx.lineTo(QR, 262); gx.quadraticCurveTo(QR + 12, 300, QR - 20, 314); gx.lineTo(QL + 20, 314); gx.quadraticCurveTo(QL - 12, 300, QL, 262); gx.closePath(); gx.fill();
-    gx.strokeStyle = 'rgba(60,50,40,0.35)'; gx.lineWidth = 2; for (let i=0;i<6;i++){ gx.beginPath(); gx.moveTo(QL + 20 + i*55, 270 + (i%3)*12); gx.lineTo(QL + 50 + i*55, 276 + (i%2)*14); gx.stroke(); }
-    gx.fillStyle = 'rgba(245,238,222,' + Math.min(0.85, G.flour/100) + ')'; gx.beginPath(); gx.moveTo(190, surfY(190)); for (let x = 190; x <= 450; x += 10) gx.lineTo(x, surfY(x) - 2.5); gx.lineTo(450, surfY(450) + 1); gx.lineTo(190, surfY(190) + 1); gx.fill();
-    // Körner (zerdrückte werden zu Mehl)
-    for (const gr of G.grains){ if (gr.hit >= 1) continue; gx.save(); gx.translate(gr.x, gr.y); gx.rotate(gr.a); gx.fillStyle = gr.hit > 0.5 ? '#d8c08a' : '#c99a3c'; gx.beginPath(); gx.ellipse(0, 0, 4.2*(1 - gr.hit*0.5), 2.4, 0, 0, TAU); gx.fill(); gx.restore(); }
-    // Schale mit Mehl
-    gx.fillStyle = '#8a4e2e'; gx.beginPath(); gx.ellipse(548, 300, 46, 12, 0, 0, TAU); gx.fill(); gx.beginPath(); gx.moveTo(502, 300); gx.quadraticCurveTo(548, 344, 594, 300); gx.fill();
-    const fh = G.flour/100*16; gx.fillStyle = '#f2ece0'; gx.beginPath(); gx.ellipse(548, 300 - fh*0.4, 36, 7 + fh*0.25, 0, Math.PI, TAU); gx.fill(); gx.beginPath(); gx.ellipse(548, 300, 36, 7, 0, 0, TAU); gx.fill();
-    // Läufer mit zwei Händen
-    const cx = 320 + G.pos, sy = surfY(cx);
-    gx.fillStyle = '#7a7064'; gx.beginPath(); gx.ellipse(cx, sy - 17, 62, 18, 0, 0, TAU); gx.fill(); gx.fillStyle = 'rgba(255,255,255,0.12)'; gx.beginPath(); gx.ellipse(cx - 8, sy - 24, 44, 7, 0, 0, TAU); gx.fill();
-    // Die Müllerin kniet hinter dem Mahlstein und schiebt den Läufer mit beiden Händen
-    const lean = G.pos/115, bx = cx - 150 + lean*10, by = 168;
-    gx.fillStyle = '#c4ab84'; gx.save(); gx.translate(bx, by); gx.rotate(0.75 + lean*0.08); gx.beginPath(); gx.ellipse(0, 0, 44, 70, 0, 0, TAU); gx.fill(); gx.restore();
-    gx.fillStyle = '#4a3322'; gx.save(); gx.translate(bx, by); gx.rotate(0.75 + lean*0.08); gx.fillRect(-44, 18, 88, 9); gx.restore();
-    const hx = bx + 67, hy = by - 71;
-    gx.fillStyle = '#c48f6c'; gx.beginPath(); gx.arc(hx, hy, 24, 0, TAU); gx.fill();
-    gx.fillStyle = '#3a2414'; gx.beginPath(); gx.arc(hx - 3, hy - 5, 25, Math.PI*0.8, Math.PI*1.95); gx.fill(); gx.beginPath(); gx.arc(hx - 27, hy - 12, 12, 0, TAU); gx.fill();
-    gx.fillStyle = '#2a1a10'; gx.beginPath(); gx.arc(hx + 13, hy + 1, 3, 0, TAU); gx.fill();
-    gx.strokeStyle = '#c48f6c'; gx.lineWidth = 17; gx.lineCap = 'round';
-    for (const sd of [-1, 1]){ const sx = bx + 38 + sd*6, sy0 = by - 42 + sd*8; gx.beginPath(); gx.moveTo(sx, sy0); gx.quadraticCurveTo((sx + cx + sd*28)/2 + 8, (sy0 + sy - 34)/2 - 14, cx + sd*28, sy - 32); gx.stroke(); }
-    gx.strokeStyle = '#c4ab84'; gx.lineWidth = 20; for (const sd of [-1, 1]){ const sx = bx + 38 + sd*6, sy0 = by - 42 + sd*8; gx.beginPath(); gx.moveTo(sx, sy0); gx.lineTo(sx + 16, sy0 + 10); gx.stroke(); }
-    gx.fillStyle = '#c48f6c'; for (const sd of [-1, 1]){ gx.beginPath(); gx.ellipse(cx + sd*30, sy - 33, 17, 10, 0, 0, TAU); gx.fill(); }
-  }
-  for (const s of G.dust){ gx.fillStyle = 'rgba(250,246,236,' + Math.max(0, s.a) + ')'; gx.beginPath(); gx.arc(s.x, s.y, s.r, 0, TAU); gx.fill(); }
-  gx.fillStyle = 'rgba(40,30,20,0.75)'; gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.textAlign = 'center';
-  gx.fillText(G.state === 'grind' ? '⟵  Läuferstein hin und her schieben  ⟶' : G.state === 'flour' ? 'Mehl!' : G.state === 'bake' ? 'Das Brot backt …' : 'Fladenbrot!', 320, 346);
-  gx.textAlign = 'start';
-  G.raf = requestAnimationFrame(gameLoop);
-}
-function renderBook(){
-  $('#bookSummary').textContent = visited.size === STATIONS.length ? 'Du hast alles entdeckt! Tippe auf ein Thema, um es nochmals zu lesen.' :
-    'Du hast ' + visited.size + ' von ' + STATIONS.length + ' Dingen entdeckt. Bei den fehlenden Dingen steht ein Tipp.';
-  let html = '';
-  for (const cat in CATS){
-    html += '<div class="book-group cat-' + cat + '"><h3>' + CATS[cat].name + '</h3><div class="entries">';
-    STATIONS.filter(s => s.cat === cat).forEach(s => {
-      html += visited.has(s.id) ? '<button class="entry found" data-id="' + s.id + '"><span class="em">' + s.icon + '</span><span>' + s.title + '</span></button>'
-        : '<div class="entry locked"><span class="em">' + s.icon + '</span><span>Noch nicht entdeckt<small>Tipp: ' + s.hint + '</small></span></div>';
-    });
-    html += '</div></div>';
-  }
-  $('#bookList').innerHTML = html;
-  $('#bookList').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.id)));
-}
-$('#btnBook').addEventListener('click', () => { renderBook(); openModal('book'); });
-$('#btnReset').addEventListener('click', () => { if (confirm('Möchtest du wirklich neu beginnen? Alle entdeckten Dinge werden gelöscht.')){ visited.clear(); saveVisited(); celebrated = false; updateProgress(); renderBook(); toast('Alles zurückgesetzt. Viel Spass beim Entdecken!'); } });
-$('#btnHelp').addEventListener('click', () => { $('#btnStart').textContent = 'Weiter erkunden'; openModal('start'); });
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ---- Quiz ---- */
 let qi = 0, qscore = 0, qorder = [];
 function shuffle(a){ const b = a.slice(); for (let i=b.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; }
@@ -4354,6 +4244,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*40, 19, Math.sin(a)*40 - 10);
     camera.lookAt(0, 1.5, -12);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -4449,6 +4341,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/jung.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'jung', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>

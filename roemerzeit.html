@@ -321,16 +321,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="aquagame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">🌉 Ein Aquädukt bauen</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Spiel: Aquädukt bauen"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn" id="gameDown">▼ Tiefer</button><button class="btn" id="gameUp">▲ Höher</button><button class="btn" id="gameFlow">💧 Wasser marsch!</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -2137,6 +2127,8 @@ function chickenLife(c, pick, seed){
 }
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -5369,6 +5361,7 @@ function buildThermen(){
     st.head.rotation.x = 0.3; st.head.rotation.y = 0.35; sl.arms[1].sh.rotation.set(-0.8, 0, 0.1); sl.arms[1].el.rotation.x = -0.6; sl.head.rotation.y = -0.3;
   });
   addSteam(g, 4, XM, WH + 1.6, 0, 3.0, 6.0, 2.4);
+  SPIEL.szene.thermen = { g, hb, hb2, AZ0, AZ1, XM, F2 };
   addHotspot('thermen', [g], P.thermen[0], gy(P.thermen[0], P.thermen[1]) + FL + 2.6, P.thermen[1], 0);
   hotspots.thermen.snapZoom = 1.3;
   return g;
@@ -5424,12 +5417,13 @@ function buildHypokaustum(){
     // Russ über der Öffnung
     const soot = canvasTex(64, 64, x => { const gr = x.createRadialGradient(32, 64, 2, 32, 64, 60); gr.addColorStop(0, 'rgba(20,14,10,0.85)'); gr.addColorStop(1, 'rgba(20,14,10,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); });
     mk(new THREE.PlaneGeometry(1.5, 0.8), new THREE.MeshBasicMaterial({ map:soot, transparent:true, depthWrite:false }), g, OX, F2 - SL + 0.4, ZC + 0.012).castShadow = false; }
+  const sz = SPIEL.szene.hypokaustum = { kraft:1 };   // Griffe für das Mitmach-Spiel «Therme heizen»: kraft = Stärke des Feuers
   const fire = new THREE.Group(); fire.position.set(OX, HY, ZC - 0.02); g.add(fire);
   { const fx = makeFireFx(fire, 0.28, 4, true, true); for (const o of fx.group.children.slice()) if (o.isSprite && o.material.map === TEX.smoke.map) fx.group.remove(o); }   // der Rauch zieht unter dem Boden ab, nicht durch das Becken
   const glow = new THREE.PointLight(0xff7a2a, 3.2, 7, 2); glow.position.set(OX + 0.7, HY + 0.5, ZC - 1.4); g.add(glow);
   { const em = new THREE.MeshBasicMaterial({ map:softTex, color:C('#ff6a1e'), transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false });
     mk(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI/2), em, g, OX + 0.2, HY + 0.012, ZC - 1.2).castShadow = false;
-    anims.push(t => { const f = Math.sin(t*5.3)*0.5 + Math.sin(t*11.7)*0.25; glow.intensity = 2.8 + f; em.opacity = 0.42 + f*0.1; }); }
+    anims.push(t => { const f = Math.sin(t*5.3)*0.5 + Math.sin(t*11.7)*0.25; glow.intensity = (2.8 + f)*sz.kraft; em.opacity = Math.min(0.9, (0.42 + f*0.1)*sz.kraft); fire.scale.setScalar(0.45 + 0.55*Math.min(1.6, sz.kraft)); }); }
   // ---- Hohlziegel (Tubuli) an der Ostwand über dem Becken: Hier fehlt der Putz, man sieht, wie die heisse Luft die Wand hinaufsteigt
   { const tT = canvasTex(64, 128, (x, Wd, Hd) => { const r = mulberry32(955); x.fillStyle = '#c47a4c'; x.fillRect(0, 0, Wd, Hd);
         for (let j=0;j<4;j++){ x.fillStyle = 'rgba(60,34,22,0.85)'; x.fillRect(0, j*32, Wd, 2); x.fillStyle = 'rgba(40,22,14,0.9)'; x.fillRect(23, j*32 + 11, 18, 11); x.fillStyle = 'rgba(255,220,180,0.14)'; x.fillRect(4, j*32 + 4, Wd - 8, 2); }
@@ -5474,8 +5468,8 @@ function buildHypokaustum(){
   const sk = person(g, { skin:'#a87050', hair:'#2b1d12', cloth:'#8a7a5a', sandals:true }, KX, KZ, Math.PI); sk.g.position.y = Y; colliders.push({ x:wx(KX), z:wz(KZ), r:0.32 });
   const log = mk(new THREE.CylinderGeometry(0.065, 0.075, 0.8, 8), M('#8a6442', { tex:'wood' }), g); log.castShadow = true;
   const Wv = new THREE.Vector3(), V = new THREE.Vector3();
-  anims.push(t => {
-    const c = (t/8) % 1, turn = c < 0.12 ? sstep(0, 0.12, c) : c < 0.42 ? 1 : c < 0.56 ? 1 - sstep(0.42, 0.56, c) : 0;
+  const takt = c => {   // c von 0 bis 1: eine Runde Holz holen und nachlegen
+    const turn = c < 0.12 ? sstep(0, 0.12, c) : c < 0.42 ? 1 : c < 0.56 ? 1 - sstep(0.42, 0.56, c) : 0;
     sk.g.rotation.y = Math.PI + turn*TURN;
     const bend = c > 0.14 && c < 0.4 ? Math.sin((c - 0.14)/0.26*Math.PI) : 0, push = c > 0.6 && c < 0.9 ? Math.sin((c - 0.6)/0.3*Math.PI) : 0;
     sk.spine.rotation.x = bend*0.55 + push*0.35; sk.hips.position.y = 0.88 - bend*0.12 - push*0.05; for (const l of sk.legs){ l.hip.rotation.x = -(bend*0.3 + push*0.15); l.knee.rotation.x = bend*0.45 + push*0.2; }
@@ -5486,7 +5480,9 @@ function buildHypokaustum(){
     if (has && c < 0.8){ for (const i of [0, 1]){ V.set(i ? -0.15 : 0.15, 0.04, 0); V.applyEuler(log.rotation).add(log.position); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
     else if (bend > 0.2){ for (const i of [0, 1]){ V.set(Q.x0 + 0.8, Y + 0.8, 2.62 + (i ? -0.14 : 0.14)); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
     else for (const i of [0, 1]){ sk.arms[i].sh.quaternion.identity(); sk.arms[i].sh.rotation.set(0.05, 0, i ? 0.12 : -0.12); sk.arms[i].el.rotation.x = -0.25; freeHand(sk, i); }
-  });
+  };
+  anims.push(t => { if (!(SPIEL.on && SPIEL.on.id === 'hypokaustum')) takt((t/8) % 1); });
+  Object.assign(sz, { g, takt, show, OX, ZC, HY, Y, F2, CX0, CX1, CZ0, XM, DX });
   addHotspot('hypokaustum', [sk.g, show], P.hypokaustum[0], g0 + F2 + 1.1, P.hypokaustum[1], 0);
   hotspots.hypokaustum.snapZoom = 1.4;
 }
@@ -6736,103 +6732,11 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'aquaedukt');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
-/* ===================== EIN AQUÄDUKT BAUEN ===================== */
-/* Von der Quelle im Gebirge bis zum Brunnen in der Stadt: jeder Pfeiler muss genau eine Stufe tiefer sein als der vorherige.
-   Dann hat die Leitung überall ein kleines Gefälle und das Wasser fliesst von alleine. */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg');
-const gUp = $('#gameUp'), gDown = $('#gameDown'), gFlow = $('#gameFlow');
-const AQ = { N:6, SPRING:8, CITY:1, x0:118, dx:70, base:318, step:24 };
-const G = { h:[], sel:0, state:'build', flow:0, stopAt:-1, why:'', raf:0, last:0, drops:[], drag:null, tries:0 };
-const pillarX = i => AQ.x0 + (i + 1)*AQ.dx, levelY = l => AQ.base - 40 - l*AQ.step;
-/* Boden: Berg links, Tal in der Mitte, Stadt rechts */
-const groundAt = x => { const k = (x - 60)/520; return AQ.base - 20 + Math.sin(Math.min(1, Math.max(0, k))*Math.PI)*44 - (x < 110 ? (110 - x)*1.6 : 0); };
-function gameReset(){
-  const rr = mulberry32(17 + G.tries*7); G.tries++;
-  G.h = []; for (let i=0;i<AQ.N;i++){ let v; do { v = 1 + Math.floor(rr()*8); } while (v === AQ.SPRING - 1 - i); G.h.push(v); }
-  Object.assign(G, { sel:0, state:'build', flow:0, stopAt:-1, why:'', drops:[] });
-  gUp.classList.remove('hidden'); gDown.classList.remove('hidden'); gFlow.classList.remove('hidden');
-  gMsg.textContent = 'Das Wasser soll von der Quelle im Gebirge in die Stadt fliessen. Mach jeden Pfeiler genau eine Stufe tiefer als den vorherigen. ' +
-    (isTouch ? 'Tippe auf einen Pfeiler und ziehe ihn höher oder tiefer.' : 'Klicke einen Pfeiler an (oder wähle ihn mit ← →) und ändere die Höhe mit ▲ ▼.');
-}
-function openGame(){ gameReset(); openModal('aquagame'); G.last = performance.now(); cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(gameLoop); }
-function setH(i, v){ if (G.state === 'fail'){ G.state = 'build'; G.flow = 0; } if (G.state !== 'build') return; G.h[i] = Math.max(0, Math.min(9, v)); G.sel = i; }
-function levels(){ return [AQ.SPRING, ...G.h, AQ.CITY]; }
-function flowStart(){
-  if (G.state === 'fail'){ G.state = 'build'; G.flow = 0; } if (G.state !== 'build') return; const L = levels(); G.stopAt = -1; G.why = '';
-  for (let i=0;i<L.length - 1;i++){ const d = L[i] - L[i + 1];
-    if (d < 0){ G.stopAt = i; G.why = 'up'; break; } if (d === 0){ G.stopAt = i; G.why = 'flat'; break; } if (d > 1){ G.stopAt = i; G.why = 'steep'; break; } }
-  G.state = 'flow'; G.flow = 0; gMsg.textContent = 'Das Wasser fliesst los …';
-}
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', gameReset);
-gUp.addEventListener('click', () => setH(G.sel, G.h[G.sel] + 1)); gDown.addEventListener('click', () => setH(G.sel, G.h[G.sel] - 1)); gFlow.addEventListener('click', flowStart);
-const toCan = e => { const r = gCan.getBoundingClientRect(); return [(e.clientX - r.left)/r.width*gCan.width, (e.clientY - r.top)/r.height*gCan.height]; };
-gCan.addEventListener('pointerdown', e => { const [x, y] = toCan(e); let best = -1, bd = 40; for (let i=0;i<AQ.N;i++){ const d = Math.abs(x - pillarX(i)); if (d < bd){ bd = d; best = i; } }
-  if (best >= 0 && G.state === 'build'){ G.sel = best; G.drag = { id:e.pointerId }; try { gCan.setPointerCapture(e.pointerId); } catch(err){} setH(best, Math.round((AQ.base - 40 - y)/AQ.step)); }
-  else if (G.state === 'fail' || G.state === 'done'){ if (G.state === 'fail') { G.state = 'build'; G.flow = 0; } }
-  e.preventDefault(); });
-gCan.addEventListener('pointermove', e => { if (!G.drag || e.pointerId !== G.drag.id) return; const [, y] = toCan(e); setH(G.sel, Math.round((AQ.base - 40 - y)/AQ.step)); });
-gCan.addEventListener('pointerup', () => { G.drag = null; }); gCan.addEventListener('pointercancel', () => { G.drag = null; });
-addEventListener('keydown', e => { if (modal !== 'aquagame') return;
-  if (G.state === 'fail' && /Arrow|Space|Enter/.test(e.code)){ G.state = 'build'; G.flow = 0; }
-  if (e.code === 'ArrowLeft'){ G.sel = Math.max(0, G.sel - 1); e.preventDefault(); }
-  if (e.code === 'ArrowRight'){ G.sel = Math.min(AQ.N - 1, G.sel + 1); e.preventDefault(); }
-  if (e.code === 'ArrowUp'){ setH(G.sel, G.h[G.sel] + 1); e.preventDefault(); }
-  if (e.code === 'ArrowDown'){ setH(G.sel, G.h[G.sel] - 1); e.preventDefault(); }
-  if (e.code === 'Space' || e.code === 'Enter'){ if (document.activeElement && document.activeElement.tagName === 'BUTTON' && e.code === 'Enter') return; flowStart(); e.preventDefault(); } });
-function gameLoop(now){
-  if (modal !== 'aquagame'){ G.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - G.last)/1000)), t = now/1000; G.last = now;
-  const L = levels(), xs = [AQ.x0, ...G.h.map((_, i) => pillarX(i)), AQ.x0 + (AQ.N + 1)*AQ.dx], nSeg = L.length - 1;
-  if (G.state === 'flow'){ G.flow += dt*1.6; const lim = G.stopAt >= 0 ? G.stopAt + (G.why === 'up' ? 0.15 : G.why === 'flat' ? 0.45 : 0.6) : nSeg;
-    if (G.flow >= lim){ G.flow = lim;
-      if (G.stopAt < 0){ G.state = 'done'; gUp.classList.add('hidden'); gDown.classList.add('hidden'); gFlow.classList.add('hidden'); chime(); burst();
-        gMsg.textContent = 'Geschafft! Die Leitung hat überall ein kleines Gefälle, und das Wasser fliesst bis zum Brunnen in der Stadt. So haben die Römer ihre Städte mit Wasser versorgt. 🌉'; }
-      else { G.state = 'fail'; G.sel = Math.min(AQ.N - 1, G.stopAt);
-        gMsg.textContent = G.why === 'up' ? 'Halt! Nach ' + (G.stopAt === 0 ? 'der Quelle' : 'dem ' + G.stopAt + '. Pfeiler') + ' geht die Leitung bergauf. Wasser fliesst nicht nach oben! Mach den nächsten Pfeiler tiefer.'
-          : G.why === 'flat' ? 'Hier ist die Leitung ganz flach. Das Wasser bleibt stehen. Jeder Pfeiler muss eine Stufe tiefer sein.'
-          : 'Zu steil! Nach ' + (G.stopAt === 0 ? 'der Quelle' : 'dem ' + G.stopAt + '. Pfeiler') + ' fällt die Leitung zu stark ab. Das Wasser schiesst zu schnell und würde die Leitung beschädigen. Nur eine Stufe pro Pfeiler!'; } } }
-  heatBar.style.width = (G.flow/nSeg*100) + '%';
-  const W = gCan.width, H = gCan.height;
-  // Himmel, Berge, Stadt
-  const bg = gx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#9fd2ee'); bg.addColorStop(1, '#f2ead2'); gx.fillStyle = bg; gx.fillRect(0, 0, W, H);
-  gx.fillStyle = '#a9b4c0'; gx.beginPath(); gx.moveTo(0, 150); gx.lineTo(60, 40); gx.lineTo(130, 110); gx.lineTo(190, 70); gx.lineTo(260, 150); gx.closePath(); gx.fill();
-  gx.fillStyle = '#7a9a52'; gx.beginPath(); gx.moveTo(0, H); for (let x=0;x<=W;x+=8) gx.lineTo(x, groundAt(x)); gx.lineTo(W, H); gx.closePath(); gx.fill();
-  gx.fillStyle = '#6a8a4a'; gx.beginPath(); gx.moveTo(0, H); gx.lineTo(0, levelY(AQ.SPRING) + 6); gx.lineTo(AQ.x0 + 6, levelY(AQ.SPRING) + 6); gx.lineTo(AQ.x0 + 30, groundAt(AQ.x0 + 30)); gx.lineTo(AQ.x0 + 30, H); gx.closePath(); gx.fill();
-  // Stadt mit Brunnen
-  const cx = xs[xs.length - 1]; gx.fillStyle = '#e8dcc0'; gx.fillRect(cx + 4, levelY(AQ.CITY) - 30, 90, 70); gx.fillStyle = '#c0583a'; gx.beginPath(); gx.moveTo(cx, levelY(AQ.CITY) - 30); gx.lineTo(cx + 49, levelY(AQ.CITY) - 56); gx.lineTo(cx + 98, levelY(AQ.CITY) - 30); gx.closePath(); gx.fill();
-  gx.fillStyle = '#b8b0a0'; gx.fillRect(cx - 12, levelY(AQ.CITY) + 2, 30, 18); gx.fillStyle = G.state === 'done' ? '#4aa0d0' : '#8a8478'; gx.fillRect(cx - 9, levelY(AQ.CITY) + 4, 24, 5);
-  gx.fillStyle = '#3b2a1c'; gx.font = '600 13px Fredoka, Arial, sans-serif'; gx.textAlign = 'center'; gx.fillText('Stadt', cx + 49, levelY(AQ.CITY) + 26); gx.fillText('Quelle', AQ.x0 - 34, levelY(AQ.SPRING) - 14);
-  // Quelle
-  gx.fillStyle = '#4aa0d0'; gx.beginPath(); gx.ellipse(AQ.x0 - 30, levelY(AQ.SPRING) + 2, 22, 7, 0, 0, TAU); gx.fill();
-  // Pfeiler mit Bögen
-  for (let i=0;i<AQ.N;i++){ const x = pillarX(i), top = levelY(G.h[i]), gb = groundAt(x);
-    gx.fillStyle = i === G.sel && G.state !== 'done' ? '#e0a860' : '#c8946a'; gx.fillRect(x - 9, top, 18, Math.max(0, gb - top));
-    gx.strokeStyle = 'rgba(90,50,30,0.35)'; gx.lineWidth = 1; for (let y = top + 12; y < gb; y += 12){ gx.beginPath(); gx.moveTo(x - 9, y); gx.lineTo(x + 9, y); gx.stroke(); }
-    if (i === G.sel && G.state === 'build'){ gx.strokeStyle = '#3b2a1c'; gx.lineWidth = 2.5; gx.strokeRect(x - 11, top - 2, 22, Math.max(0, gb - top) + 2); gx.fillStyle = '#3b2a1c'; gx.fillText('▲▼', x, top - 10); } }
-  // Leitung (Kanal) von Punkt zu Punkt, Bögen darunter
-  for (let i=0;i<nSeg;i++){ const x1 = xs[i] + (i === 0 ? 0 : 9), x2 = xs[i + 1] - (i === nSeg - 1 ? 0 : 9), y1 = levelY(L[i]), y2 = levelY(L[i + 1]);
-    const bad = G.state === 'fail' && i === G.stopAt;
-    gx.strokeStyle = bad ? '#c8402a' : '#8a5a3a'; gx.lineWidth = 9; gx.lineCap = 'round'; gx.beginPath(); gx.moveTo(xs[i], y1); gx.lineTo(xs[i + 1], y2); gx.stroke();
-    if (i > 0 && i < nSeg - 1 || i === 0){ const mx = (xs[i] + xs[i + 1])/2, my = (y1 + y2)/2 + 6, gb = groundAt(mx); if (gb - my > 30){ gx.fillStyle = 'rgba(200,148,106,0.55)'; gx.beginPath(); gx.moveTo(x1, my); gx.lineTo(x2, my);
-      gx.lineTo(x2, gb); gx.lineTo(x2 - 4, gb); gx.arc(mx, gb, (x2 - x1)/2 - 4, 0, Math.PI, true); gx.lineTo(x1, gb); gx.closePath(); gx.fill(); } } }
-  // Wasser in der Leitung
-  if (G.flow > 0){ gx.strokeStyle = '#3a9ad8'; gx.lineWidth = 5; gx.lineCap = 'round'; gx.beginPath(); gx.moveTo(xs[0], levelY(L[0]) - 1);
-    for (let i=0;i<nSeg;i++){ const k = Math.min(1, G.flow - i); if (k <= 0) break; gx.lineTo(xs[i] + (xs[i + 1] - xs[i])*k, levelY(L[i]) + (levelY(L[i + 1]) - levelY(L[i]))*k - 1); } gx.stroke();
-    if (G.state === 'fail' && G.why !== 'steep'){ const i = G.stopAt, k = G.flow - i; gx.fillStyle = 'rgba(58,154,216,0.8)'; gx.beginPath(); gx.ellipse(xs[i] + (xs[i + 1] - xs[i])*k, levelY(L[i]) + (levelY(L[i + 1]) - levelY(L[i]))*k - 2, 8 + Math.sin(t*6), 4, 0, 0, TAU); gx.fill(); }
-    if (G.state === 'fail' && G.why === 'steep'){ const i = G.stopAt, k = G.flow - i, sx = xs[i] + (xs[i + 1] - xs[i])*k, sy = levelY(L[i]) + (levelY(L[i + 1]) - levelY(L[i]))*k;
-      for (let j=0;j<6;j++){ gx.fillStyle = 'rgba(58,154,216,0.8)'; gx.beginPath(); gx.arc(sx + Math.sin(t*9 + j)*10, sy - 6 - ((t*40 + j*9) % 24), 2.5, 0, TAU); gx.fill(); } }
-    if (G.state === 'done'){ for (let j=0;j<5;j++){ gx.fillStyle = 'rgba(58,154,216,0.85)'; gx.beginPath(); gx.arc(cx + 3 + Math.sin(j)*6, levelY(AQ.CITY) + 2 - ((t*30 + j*7) % 14), 2.2, 0, TAU); gx.fill(); } } }
-  // Hinweis oben
-  gx.fillStyle = 'rgba(20,14,10,0.55)'; gx.fillRect(W/2 - 190, 8, 380, 26); gx.fillStyle = '#fff6e6'; gx.font = '600 15px Fredoka, Arial, sans-serif';
-  gx.fillText(G.state === 'build' ? 'Jeder Pfeiler eine Stufe tiefer, dann «Wasser marsch!»' : G.state === 'flow' ? 'Das Wasser fliesst …' : G.state === 'fail' ? 'Ändere die Pfeiler und versuche es nochmals!' : 'Wasser in der Stadt! 💧', W/2, 26);
-  gx.textAlign = 'start';
-  G.raf = requestAnimationFrame(gameLoop);
-}
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ===================== RÖMISCHE ZAHLEN ÜBEN ===================== */
 /* Zwei Spielarten: «Lesen» (römische Zahl → welche Zahl ist das?) und «Schreiben» (Zahl → mit den Buchstaben legen).
    Zehn Aufgaben, die langsam schwieriger werden. Nach jeder Antwort wird die Zahl in ihre Teile zerlegt erklärt. */
@@ -7736,6 +7640,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*140, 75, Math.sin(a)*140);
     camera.lookAt(0, 0, 0);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -7839,6 +7745,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/roemer.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'roemer', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>
