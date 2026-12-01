@@ -313,16 +313,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="firegame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">🔥 Feuer machen mit dem Feuerbogen</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Feuerbogen-Spiel"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn hidden" id="gameBlow">💨 Pusten</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -2108,6 +2098,8 @@ function deerPose(rig, t, mode, alert, gait, amount){
 
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -2167,7 +2159,8 @@ function buildBowDrill(){
   mk(new THREE.CylinderGeometry(0.007,0.007,len,4), M('#e2d6b8'), bow, 0,0,0, 0,-ang,Math.PI/2);
   const dir = new THREE.Vector3(Math.cos(ang),0,Math.sin(ang));
   addSmoke(g, 4, 0.12, 0.1, 0, 0.15, '#bdbdbd', 0.6);
-  anims.push(t => { const s = Math.sin(t*6); bow.position.set(0.12 + dir.x*s*0.13, 0.38, dir.z*s*0.13); drill.rotation.y = t*20*(Math.cos(t*6) > 0 ? 1 : -1); });
+  SPIEL.szene.feuerbogen = { g, bow, drill, dir };   // Griffe für das Mitmach-Spiel «Feuer bohren»
+  anims.push(t => { if (SPIEL.on && SPIEL.on.id === 'feuerbogen') return; const s = Math.sin(t*6); bow.position.set(0.12 + dir.x*s*0.13, 0.38, dir.z*s*0.13); drill.rotation.y = t*20*(Math.cos(t*6) > 0 ? 1 : -1); });
   colliders.push({ x:P.bow[0], z:P.bow[1], r:0.8 });
   addHotspot('feuerbogen', [g], P.bow[0], gy(P.bow[0],P.bow[1])+1.25, P.bow[1], 1.0);
 }
@@ -3972,100 +3965,12 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'feuerbogen');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
 $('#btnFlute').addEventListener('click', playFlute);
-/* ===================== FEUERBOGEN SELBST AUSPROBIEREN ===================== */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg'), gBlow = $('#gameBlow');
-const G = { heat:0, state:'drill', bow:0, acc:0, ang:0, blows:0, smoke:[], flame:0, drag:null, raf:0, last:0, emberT:0 };
-function gameReset(){
-  Object.assign(G, { heat:0, state:'drill', bow:0, acc:0, ang:0, blows:0, smoke:[], flame:0 }); gBlow.classList.add('hidden');
-  gMsg.textContent = isTouch ? 'Zieh den Bogen mit dem Finger schnell hin und her!' : 'Zieh den Bogen mit gedrückter Maustaste schnell hin und her. Du kannst auch abwechselnd ← und → drücken.';
-}
-function openGame(){ gameReset(); openModal('firegame'); G.last = performance.now(); cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(gameLoop); }
-function moveBow(dx){ if (G.state !== 'drill') return; const nb = Math.max(-150, Math.min(150, G.bow + dx)); G.acc += Math.abs(nb - G.bow); G.ang += (nb - G.bow)*0.09; G.bow = nb; }
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', gameReset);
-gBlow.addEventListener('click', () => {
-  if (G.state !== 'ember') return; G.blows++; G.flame = Math.min(1, G.blows/6);
-  for (let i=0;i<8;i++) G.smoke.push({ x:320 + R(-10, 10), y:276, vx:R(-20, 20), vy:R(-60, -30), r:4, a:0.45, life:0 });
-  if (G.blows >= 6){ G.state = 'fire'; gBlow.classList.add('hidden'); gMsg.textContent = 'Geschafft! Du hast Feuer gemacht, so wie die Menschen in der Steinzeit. 🔥'; chime(); burst(); }
-  else gMsg.textContent = 'Gut so! Noch ' + (6 - G.blows) + ' Mal vorsichtig pusten …';
-});
-const toCanvasX = e => { const r = gCan.getBoundingClientRect(); return (e.clientX - r.left)/r.width*gCan.width; };
-gCan.addEventListener('pointerdown', e => { G.drag = { id:e.pointerId, x:toCanvasX(e) }; try { gCan.setPointerCapture(e.pointerId); } catch(err){} e.preventDefault(); });
-gCan.addEventListener('pointermove', e => { if (!G.drag || e.pointerId !== G.drag.id) return; const x = toCanvasX(e), dx = x - G.drag.x; G.drag.x = x; moveBow(dx); });
-gCan.addEventListener('pointerup', () => { G.drag = null; }); gCan.addEventListener('pointercancel', () => { G.drag = null; });
-addEventListener('keydown', e => { if (modal !== 'firegame') return;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA'){ moveBow(-30); e.preventDefault(); }
-  if (e.code === 'ArrowRight' || e.code === 'KeyD'){ moveBow(30); e.preventDefault(); }
-  if ((e.code === 'Space' || e.code === 'Enter') && G.state === 'ember'){ gBlow.click(); e.preventDefault(); } });
-function drawFlame(x, y, s, t){ for (const [col, k] of [['rgba(224,72,26,0.9)', 1], ['rgba(244,150,40,0.95)', 0.72], ['rgba(255,226,120,1)', 0.42]]){
-  const h = 90*s*k*(1 + Math.sin(t*14 + k*5)*0.08), w = 34*s*k; gx.fillStyle = col; gx.beginPath(); gx.moveTo(x - w, y); gx.quadraticCurveTo(x - w*0.9, y - h*0.55, x + Math.sin(t*9 + k)*w*0.3, y - h); gx.quadraticCurveTo(x + w*0.9, y - h*0.55, x + w, y); gx.closePath(); gx.fill(); } }
-function gameLoop(now){
-  if (modal !== 'firegame'){ G.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - G.last)/1000)), t = now/1000; G.last = now;
-  const speed = G.acc/dt; G.acc = 0;
-  if (G.state === 'drill'){
-    G.heat = Math.max(0, Math.min(100, G.heat + Math.min(speed, 1200)/1200*dt*44 - dt*7));
-    if (G.heat >= 100){ G.state = 'ember'; G.emberT = t; gBlow.classList.remove('hidden'); gMsg.textContent = 'Glut! Die heisse Glut liegt jetzt im trockenen Zunder. Puste vorsichtig hinein!'; }
-    else if (G.heat > 65) gMsg.textContent = 'Es raucht stark! Nicht aufhören!';
-    else if (G.heat > 25) gMsg.textContent = 'Das Holz wird heiss … schneller ziehen!';
-    if (G.heat > 18 && Math.random() < G.heat/100*0.7) G.smoke.push({ x:320 + R(-6, 6), y:272, vx:R(-10, 10), vy:R(-45, -25), r:4, a:0.4*G.heat/100 + 0.1, life:0 });
-  } else if (Math.random() < 0.5) G.smoke.push({ x:320 + R(-8, 8), y:G.state === 'fire' ? 200 : 276, vx:R(-8, 8), vy:R(-50, -30), r:6, a:0.35, life:0 });
-  for (const s of G.smoke){ s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.r += 14*dt; s.a -= 0.18*dt; }
-  G.smoke = G.smoke.filter(s => s.a > 0 && s.life < 4);
-  heatBar.style.width = (G.state === 'drill' ? G.heat : 100) + '%';
-  const W = gCan.width, H = gCan.height, bg = gx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3a2a1c'); bg.addColorStop(1, '#1a120c'); gx.fillStyle = bg; gx.fillRect(0, 0, W, H);
-  gx.fillStyle = '#5a4430'; gx.fillRect(0, 300, W, H - 300);
-  gx.fillStyle = '#9a6a3c'; gx.fillRect(150, 276, 300, 26); gx.strokeStyle = 'rgba(60,36,18,0.6)'; gx.lineWidth = 2; for (let i=0;i<5;i++){ gx.beginPath(); gx.moveTo(155, 281 + i*4.5); gx.lineTo(445, 281 + i*4.5 + (i%2 ? 1 : -1)); gx.stroke(); }
-  gx.fillStyle = '#2a1608'; gx.beginPath(); gx.ellipse(320, 279, 12, 4, 0, 0, TAU); gx.fill();
-  const hh = G.state === 'drill' ? G.heat/100 : 1;
-  if (hh > 0.3){ const gl = gx.createRadialGradient(320, 282, 0, 320, 282, 10 + hh*26); gl.addColorStop(0, 'rgba(255,170,60,' + hh + ')'); gl.addColorStop(1, 'rgba(255,90,20,0)'); gx.fillStyle = gl; gx.fillRect(280, 250, 80, 60); }
-  const lift = G.state === 'drill' ? 0 : sstep(0, 0.8, t - G.emberT);
-  gx.save(); gx.globalAlpha = 1 - lift; gx.translate(0, -lift*240);
-  gx.save(); gx.beginPath(); gx.rect(311, 110, 18, 166); gx.clip(); gx.fillStyle = '#b8905c'; gx.fillRect(311, 110, 18, 166);
-  gx.strokeStyle = 'rgba(90,60,30,0.55)'; gx.lineWidth = 3; const off = ((G.ang*12) % 24 + 24) % 24; for (let y = 100 + off; y < 290; y += 24){ gx.beginPath(); gx.moveTo(311, y); gx.lineTo(329, y - 10); gx.stroke(); } gx.restore();
-  gx.fillStyle = '#8f8a82'; gx.beginPath(); gx.ellipse(320, 106, 30, 12, 0, 0, TAU); gx.fill();
-  gx.fillStyle = '#c99068'; gx.beginPath(); gx.ellipse(320, 92, 40, 16, 0, 0, TAU); gx.fill(); gx.beginPath(); gx.ellipse(356, 98, 12, 9, 0.4, 0, TAU); gx.fill();
-  const bx = 320 + G.bow, Lx = bx - 190, Rx = bx + 70, by = 196;
-  gx.strokeStyle = '#6b4a2b'; gx.lineWidth = 9; gx.lineCap = 'round'; gx.beginPath(); gx.moveTo(Lx, by); gx.quadraticCurveTo(bx - 60, by + 52, Rx, by); gx.stroke();
-  gx.strokeStyle = '#e9dcc0'; gx.lineWidth = 2.5; gx.beginPath(); gx.moveTo(Lx, by); gx.lineTo(311, by - 6); gx.moveTo(329, by - 1); gx.lineTo(Rx, by); gx.stroke();
-  gx.beginPath(); gx.ellipse(320, by - 3, 11, 5, 0, 0, TAU); gx.stroke();
-  gx.fillStyle = '#c99068'; gx.beginPath(); gx.ellipse(Rx + 14, by + 2, 20, 14, 0, 0, TAU); gx.fill();
-  gx.restore();
-  if (G.state !== 'drill'){ const sz = sstep(0.2, 1.0, t - G.emberT);
-    gx.strokeStyle = '#c9b062'; gx.lineWidth = 2; for (let i=0;i<48;i++){ const a = (i/48)*Math.PI, r = (34 + (i%5)*3)*sz; gx.beginPath(); gx.moveTo(320 + Math.cos(a)*r*0.35, 292); gx.lineTo(320 + Math.cos(a)*r, 292 - Math.sin(a)*r*0.7); gx.stroke(); }
-    gx.strokeStyle = '#a58a48'; for (let i=0;i<20;i++){ const a = (i/20)*Math.PI + 0.08, r = 26*sz; gx.beginPath(); gx.moveTo(320 - Math.cos(a)*r, 294); gx.lineTo(320 - Math.cos(a)*r*0.4, 294 - Math.sin(a)*r*0.9); gx.stroke(); }
-    const eg = gx.createRadialGradient(320, 284, 0, 320, 284, 16 + G.flame*24); eg.addColorStop(0, 'rgba(255,200,90,1)'); eg.addColorStop(1, 'rgba(255,80,20,0)'); gx.fillStyle = eg; gx.fillRect(270, 240, 100, 70);
-    if (G.state === 'fire') drawFlame(320, 290, 1.4, t); else if (G.flame > 0) drawFlame(320, 290, G.flame*0.7, t);
-  }
-  for (const s of G.smoke){ gx.fillStyle = 'rgba(200,200,200,' + Math.max(0, s.a) + ')'; gx.beginPath(); gx.arc(s.x, s.y, s.r, 0, TAU); gx.fill(); }
-  gx.fillStyle = 'rgba(255,255,255,0.75)'; gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.fillText(G.state === 'drill' ? '⟵  Bogen hin und her ziehen  ⟶' : (G.state === 'ember' ? 'Zunder mit Glut' : 'Feuer!'), G.state === 'drill' ? 205 : 270, 340);
-  G.raf = requestAnimationFrame(gameLoop);
-}
-
-
-function renderBook(){
-  $('#bookSummary').textContent = visited.size === STATIONS.length ? 'Du hast alles entdeckt! Tippe auf ein Thema, um es nochmals zu lesen.' :
-    'Du hast ' + visited.size + ' von ' + STATIONS.length + ' Dingen entdeckt. Bei den fehlenden Dingen steht ein Tipp.';
-  let html = '';
-  for (const cat in CATS){
-    html += '<div class="book-group cat-' + cat + '"><h3>' + CATS[cat].name + '</h3><div class="entries">';
-    STATIONS.filter(s => s.cat === cat).forEach(s => {
-      html += visited.has(s.id) ? '<button class="entry found" data-id="' + s.id + '"><span class="em">' + s.icon + '</span><span>' + s.title + '</span></button>'
-        : '<div class="entry locked"><span class="em">' + s.icon + '</span><span>Noch nicht entdeckt<small>Tipp: ' + s.hint + '</small></span></div>';
-    });
-    html += '</div></div>';
-  }
-  $('#bookList').innerHTML = html;
-  $('#bookList').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.id)));
-}
-$('#btnBook').addEventListener('click', () => { renderBook(); openModal('book'); });
-$('#btnReset').addEventListener('click', () => { if (confirm('Möchtest du wirklich neu beginnen? Alle entdeckten Dinge werden gelöscht.')){ visited.clear(); saveVisited(); celebrated = false; updateProgress(); renderBook(); toast('Alles zurückgesetzt. Viel Spass beim Entdecken!'); } });
-$('#btnHelp').addEventListener('click', () => { $('#btnStart').textContent = 'Weiter erkunden'; openModal('start'); });
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ---- Quiz ---- */
 let qi = 0, qscore = 0, qorder = [];
 function shuffle(a){ const b = a.slice(); for (let i=b.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; }
@@ -4408,6 +4313,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*36, 17, Math.sin(a)*36 + 4);
     camera.lookAt(0, 1.5, -6);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -4504,6 +4411,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/alt.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'alt', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>

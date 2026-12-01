@@ -321,16 +321,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="schmiedgame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">⚒️ Ein Messer schmieden</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Spiel: Eisen schmieden"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn" id="gameAct">💨 Blasebalg</button><button class="btn hidden" id="gameQuench">💧 Abkühlen</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -2042,6 +2032,8 @@ function chickenLife(c, pick, seed){
 }
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -3339,7 +3331,7 @@ function routine(p, steps, o){
     e.t0 = T; T += e.d; list.push(e); }
   if (o.T && o.T > T){ list[list.length - 1].d += o.T - T; T = o.T; }   // auf eine gemeinsame Taktlänge strecken
   const cur = { i:0, k:0, T, list };
-  anims.push((t, dt) => {
+  anims.push((t, dt) => { if (o.aus && o.aus()) return;   // angehalten (im Mitmach-Spiel führt man die Figur selbst)
     const c = ((t + (o.ph || 0)) % T + T) % T; let i = 0; while (i < list.length - 1 && c >= list[i].t0 + list[i].d) i++;
     const s = list[i], sec = c - s.t0, k = Math.min(1, sec/s.d); cur.i = i; cur.k = k; cur.s = s;
     let px = s.x0, pz = s.z0, ry;
@@ -3673,7 +3665,8 @@ function buildSmithy(){
     { to:[-0.65, 0.35], carry:true, act:carry },
     { to:[-0.62, -0.3], carry:true, act:carry },
     { to:[-0.2, -0.65], carry:true, act:carry } ];
-  const cur = routine(sm, steps, { speed:0.8 });
+  const selbstSchmied = () => !!(SPIEL.on && SPIEL.on.id === 'schmied');
+  const cur = routine(sm, steps, { speed:0.8, aus:selbstSchmied });
   anims.push((t, dt) => { g.getWorldQuaternion(GQ); W.set(len, hot, parts);
     for (const s of sparks){ const a = t - s.t0; if (a > 0.6 || a < 0){ s.s.visible = false; continue; } s.s.position.addScaledVector(s.v, dt); s.v.y -= 6*dt; s.s.material.opacity = 1 - a/0.6; }
     steam.forEach((s, i) => { const a = t - steamT, k = (a*0.9 + i/6) % 1; s.visible = a >= 0 && a < 2.5; s.position.set(0.1 + Math.sin(i*2)*0.2, 0.3 + k*0.9, Math.cos(i*3)*0.1); s.scale.setScalar(0.25 + k*0.5); s.material.opacity = Math.sin(k*Math.PI)*0.45*(1 - a/2.5); });
@@ -3699,7 +3692,9 @@ function buildSmithy(){
     { d:1.0, yaw:0, act:k => { reachBasket(k); if (k < 0.5) holdBasket(0, 0); else { carriedB.visible = false; coalBasket.visible = true; coalIn.visible = true; for (const i of [0, 1]){ wm.arms[i].sh.quaternion.identity(); wm.arms[i].sh.rotation.set(-0.3, 0, i ? 0.1 : -0.1); wm.arms[i].el.rotation.x = -0.3; freeHand(wm, i); } } } },
     { to:[-2.3, -1.0] },
     { d:1, yaw:Math.PI/2, act:pump }
-  ], { speed:0.75, T:cur.T });
+  ], { speed:0.75, T:cur.T, aus:selbstSchmied });
+  // Griffe für das Mitmach-Spiel «Schmieden»: dort führt man Schmied und Blasebalg selbst
+  SPIEL.szene.schmied = { g, sm, wm, atForge, hammering, quench, pump, tools, setze(l, h){ len = l; hot = h; parts = 0; }, zeigStueck(on){ wp.visible = on; } };
   g.updateWorldMatrix(true, false);
   for (const [lx, lz, r] of [[-1.0, -1.0, 0.65], [-0.1, -0.1, 0.32], [0.9, -1.15, 0.6], [1.35, 0.1, 0.35], [1.35, 0.6, 0.35], [-1.85, -1.0, 0.35], [-2.35, -0.45, 0.3], [-2.55, 0.35, 0.45], [0.95, 1.45, 0.3]]){ const v = new THREE.Vector3(lx, 0, lz); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r }); }
   for (const sx of [-1, 1]) for (const sz of [1, -1]){ const v = new THREE.Vector3(sx*1.7, 0, sz*1.4 - 0.3); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:0.12 }); }
@@ -4864,116 +4859,11 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'schmied');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
-/* ===================== EIN MESSER SCHMIEDEN ===================== */
-/* 1. Mit dem Blasebalg das Eisen in der Esse glühend machen  2. Auf dem Amboss hämmern, solange es glüht  3. Im Wasser abkühlen */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg');
-const gAct = $('#gameAct'), gQuench = $('#gameQuench');
-const G = { state:'heat', T:0, prog:0, pump:0, hit:0, quenchT:0, sparks:[], steam:[], raf:0, last:0, tooCold:0, rounds:0 };
-const FORGE = { x:150, y:262 }, ANVIL = { x:400, y:250 }, TROUGH = { x:570, y:290 };
-function gameReset(){
-  Object.assign(G, { state:'heat', T:0, prog:0, pump:0, hit:0, quenchT:0, sparks:[], steam:[], tooCold:0, rounds:0 });
-  gAct.classList.remove('hidden'); gAct.textContent = '💨 Blasebalg'; gQuench.classList.add('hidden');
-  gMsg.textContent = 'Das Eisen liegt in der Esse. Pumpe mit dem Blasebalg Luft ins Feuer, bis das Eisen hell glüht! Klicke schnell hintereinander' + (isTouch ? '.' : ' oder drücke die Leertaste.');
-}
-function openGame(){ gameReset(); openModal('schmiedgame'); G.last = performance.now(); cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(gameLoop); }
-function act(){
-  if (G.state === 'heat'){ G.pump = 1; G.T = Math.min(100, G.T + 7.5);
-    if (G.T >= 85){ G.state = 'forge'; G.rounds++; gAct.textContent = '⚒️ Hämmern'; chime();
-      gMsg.textContent = G.rounds === 1 ? 'Das Eisen glüht! Der Schmied legt es auf den Amboss. Jetzt hämmern: klicke auf das Eisen, solange es glüht!' : 'Wieder heiss! Weiter hämmern!'; }
-    else if (G.T > 50) gMsg.textContent = 'Das Eisen wird rot. Weiter pumpen, bis es gelb glüht!'; return; }
-  if (G.state === 'forge'){ G.hit = 1;
-    if (G.T > 30){ G.prog = Math.min(100, G.prog + 6.5); for (let i=0;i<10;i++) G.sparks.push({ x:ANVIL.x + R(-50, 50), y:ANVIL.y - 18, vx:R(-160, 160), vy:R(-220, -60), life:0 });
-      if (G.prog >= 100){ G.state = 'shaped'; gAct.classList.add('hidden'); gQuench.classList.remove('hidden'); chime(); gMsg.textContent = 'Die Klinge hat ihre Form! Tauche sie jetzt ins Wasser, damit sie hart wird.'; }
-      else gMsg.textContent = G.prog > 60 ? 'Die Spitze ist schon fast fertig! Weiter so!' : 'Gut so! Mit jedem Schlag wird das Eisen flacher.'; }
-    else { G.state = 'heat'; gAct.textContent = '💨 Blasebalg'; G.tooCold++;
-      gMsg.textContent = 'Zu kalt! Kaltes Eisen lässt sich nicht formen, es könnte sogar brechen. Zurück ins Feuer und wieder heiss machen!'; } }
-}
-function quench(){ if (G.state !== 'shaped') return; G.state = 'quench'; G.quenchT = performance.now()/1000; gQuench.classList.add('hidden'); gMsg.textContent = 'Tssss! Das heisse Eisen zischt im Wasser …'; }
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', gameReset);
-gAct.addEventListener('click', act); gQuench.addEventListener('click', quench);
-gCan.addEventListener('pointerdown', e => { if (G.state === 'heat' || G.state === 'forge') act(); else if (G.state === 'shaped') quench(); e.preventDefault(); });
-addEventListener('keydown', e => { if (modal !== 'schmiedgame') return;
-  if (e.code === 'Space'){ if (G.state === 'shaped') quench(); else act(); e.preventDefault(); }
-  if (e.code === 'Enter' && G.state === 'shaped'){ quench(); e.preventDefault(); } });
-/* Farbe des Eisens je nach Hitze */
-function ironColor(T){ const st = [[0, [70, 70, 74]], [25, [96, 40, 30]], [50, [200, 50, 20]], [75, [255, 130, 30]], [100, [255, 220, 120]]];
-  for (let i=0;i<st.length - 1;i++){ const [a, ca] = st[i], [b, cb] = st[i + 1]; if (T <= b){ const k = (T - a)/(b - a); return ca.map((v, j) => Math.round(v + (cb[j] - v)*k)); } } return st[st.length - 1][1]; }
-/* Umriss: vom rechteckigen Stab zum Messer mit Spitze */
-function bladePath(cx, cy, p){ const L = 120 + p*0.25, h0 = 16 - p*0.06, tip = p/100;
-  gx.beginPath(); gx.moveTo(cx - L/2, cy - h0/2); gx.lineTo(cx + L/2 - tip*40, cy - h0/2); gx.quadraticCurveTo(cx + L/2 - tip*10, cy - h0/2 + tip*2, cx + L/2, cy + h0/2 - tip*h0*0.4);
-  gx.lineTo(cx + L/2 - tip*40, cy + h0/2 + tip*4); gx.lineTo(cx - L/2 + 30, cy + h0/2 + tip*3); gx.lineTo(cx - L/2, cy + h0/2); gx.closePath(); }
-function gameLoop(now){
-  if (modal !== 'schmiedgame'){ G.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - G.last)/1000)), t = now/1000; G.last = now;
-  if (G.state === 'heat') G.T = Math.max(0, G.T - dt*3); else if (G.state === 'forge') G.T = Math.max(0, G.T - dt*8.5);
-  else if (G.state === 'quench') G.T = Math.max(0, G.T - dt*60);
-  G.pump = Math.max(0, G.pump - dt*3); G.hit = Math.max(0, G.hit - dt*5);
-  for (const s of G.sparks){ s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 420*dt; } G.sparks = G.sparks.filter(s => s.life < 0.7);
-  if (G.state === 'quench'){ if (Math.random() < 0.5) G.steam.push({ x:TROUGH.x + R(-30, 30), y:TROUGH.y - 20, r:8, a:0.6 });
-    if (t - G.quenchT > 2.6){ G.state = 'done'; G.T = 0; G.sparks = []; gMsg.textContent = 'Fertig! Du hast ein Messer aus Eisen geschmiedet. Es ist hart und scharf. ⚒️'; chime(); burst(); } }
-  for (const s of G.steam){ s.y -= 40*dt; s.r += 14*dt; s.a -= 0.3*dt; } G.steam = G.steam.filter(s => s.a > 0);
-  heatBar.style.width = G.T + '%';
-  const W = gCan.width, H = gCan.height;
-  // Schmiede: dunkle Holzwand, Strohdach, Lehmboden
-  const bg = gx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3a2c20'); bg.addColorStop(0.64, '#5a4630'); bg.addColorStop(0.65, '#4a3a28'); bg.addColorStop(1, '#3a2c1e'); gx.fillStyle = bg; gx.fillRect(0, 0, W, H);
-  gx.fillStyle = 'rgba(0,0,0,0.18)'; for (let i=0;i<W;i+=48) gx.fillRect(i, 40, 3, 190);
-  gx.fillStyle = '#8a7444'; gx.beginPath(); gx.moveTo(0, 0); gx.lineTo(W, 0); gx.lineTo(W, 30); gx.lineTo(0, 46); gx.closePath(); gx.fill();
-  const glowR = 0.25 + G.T/100*0.6 + G.pump*0.3;
-  // Esse mit Glut und Blasebalg
-  gx.fillStyle = '#6a5848'; gx.fillRect(FORGE.x - 90, FORGE.y - 10, 180, 98); gx.fillStyle = '#5a4a3c'; gx.fillRect(FORGE.x - 95, FORGE.y - 18, 190, 14);
-  const cg = gx.createRadialGradient(FORGE.x, FORGE.y - 14, 4, FORGE.x, FORGE.y - 14, 90); cg.addColorStop(0, 'rgba(255,190,80,' + glowR + ')'); cg.addColorStop(1, 'rgba(255,90,20,0)'); gx.fillStyle = cg; gx.fillRect(FORGE.x - 100, FORGE.y - 110, 200, 120);
-  for (let i=0;i<14;i++){ gx.fillStyle = 'rgba(255,' + (80 + (i*29)%90) + ',20,' + (0.5 + glowR*0.5) + ')'; gx.beginPath(); gx.arc(FORGE.x - 70 + (i*37)%140, FORGE.y - 16 + (i%3)*2, 9, 0, TAU); gx.fill(); }
-  { const bx = 40, by = 214, sq = G.pump; gx.fillStyle = '#6a4a30'; gx.beginPath(); gx.ellipse(bx, by, 34, 18 - sq*8, 0, 0, TAU); gx.fill(); gx.fillStyle = '#7a5f3c'; gx.fillRect(bx - 38, by - 21 + sq*8, 76, 6); gx.fillRect(bx - 38, by + 15, 76, 6);
-    gx.strokeStyle = '#8a6a50'; gx.lineWidth = 8; gx.beginPath(); gx.moveTo(bx + 34, by); gx.lineTo(FORGE.x - 80, FORGE.y - 14); gx.stroke(); }
-  // Amboss auf dem Holzklotz
-  gx.fillStyle = '#6a5034'; gx.fillRect(ANVIL.x - 40, ANVIL.y + 14, 80, 82); gx.fillStyle = '#7a6040'; gx.beginPath(); gx.ellipse(ANVIL.x, ANVIL.y + 14, 40, 8, 0, 0, TAU); gx.fill();
-  gx.fillStyle = '#4a4a4e'; gx.beginPath(); gx.moveTo(ANVIL.x - 70, ANVIL.y - 10); gx.lineTo(ANVIL.x + 60, ANVIL.y - 10); gx.quadraticCurveTo(ANVIL.x + 110, ANVIL.y - 8, ANVIL.x + 112, ANVIL.y); gx.lineTo(ANVIL.x + 50, ANVIL.y + 8); gx.lineTo(ANVIL.x + 30, ANVIL.y + 16); gx.lineTo(ANVIL.x - 30, ANVIL.y + 16); gx.lineTo(ANVIL.x - 50, ANVIL.y + 6); gx.lineTo(ANVIL.x - 70, ANVIL.y + 4); gx.closePath(); gx.fill();
-  gx.fillStyle = 'rgba(255,255,255,0.12)'; gx.fillRect(ANVIL.x - 68, ANVIL.y - 10, 128, 3);
-  // Wassertrog
-  gx.fillStyle = '#5e4026'; gx.fillRect(TROUGH.x - 50, TROUGH.y - 22, 100, 52); gx.fillStyle = '#2a4a50'; gx.fillRect(TROUGH.x - 44, TROUGH.y - 22, 88, 8);
-  // Das Eisenstück: in der Esse, auf dem Amboss oder im Wasser
-  const pos = G.state === 'heat' ? { x:FORGE.x, y:FORGE.y - 22 } : G.state === 'quench' ? { x:TROUGH.x - 20, y:TROUGH.y - 26 } : G.state === 'done' ? { x:430, y:150 } : { x:ANVIL.x, y:ANVIL.y - 18 };
-  const col = ironColor(G.T);
-  if (G.T > 25){ const hg = gx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, 70); hg.addColorStop(0, 'rgba(' + col.join(',') + ',' + (G.T/200) + ')'); hg.addColorStop(1, 'rgba(255,120,40,0)'); gx.fillStyle = hg; gx.fillRect(pos.x - 80, pos.y - 80, 160, 160); }
-  gx.fillStyle = 'rgb(' + col.join(',') + ')'; bladePath(pos.x, pos.y, G.prog); gx.fill();
-  if (G.state === 'done'){ gx.fillStyle = 'rgba(255,255,255,0.4)'; gx.fillRect(pos.x - 50, pos.y - 4, 90, 2); gx.fillStyle = '#6a4a2a'; gx.fillRect(pos.x - 118, pos.y - 8, 58, 16); gx.fillStyle = '#4a3420'; gx.fillRect(pos.x - 104, pos.y - 8, 4, 16);
-    gx.fillStyle = 'rgba(255,250,230,' + (0.5 + 0.5*Math.sin(t*4)) + ')'; for (const [sx, sy] of [[pos.x + 30, pos.y - 6], [pos.x - 20, pos.y + 4]]){ gx.beginPath(); gx.moveTo(sx, sy - 9); gx.lineTo(sx + 3, sy); gx.lineTo(sx, sy + 9); gx.lineTo(sx - 3, sy); gx.closePath(); gx.fill(); gx.beginPath(); gx.moveTo(sx - 9, sy); gx.lineTo(sx, sy + 3); gx.lineTo(sx + 9, sy); gx.lineTo(sx, sy - 3); gx.closePath(); gx.fill(); } }
-  // Zange und Hammer
-  if (G.state === 'forge' || G.state === 'shaped'){ gx.strokeStyle = '#3a3a3e'; gx.lineWidth = 6; gx.beginPath(); gx.moveTo(pos.x - 55, pos.y); gx.lineTo(pos.x - 170, pos.y + 40); gx.moveTo(pos.x - 55, pos.y + 4); gx.lineTo(pos.x - 172, pos.y + 52); gx.stroke();
-    const hy = pos.y - 22 - (1 - G.hit)*60, ha = -0.5 + G.hit*0.5; gx.save(); gx.translate(pos.x + 40, hy); gx.rotate(ha); gx.fillStyle = '#7a5f3c'; gx.fillRect(0, -5, 110, 10); gx.fillStyle = '#4a4a4e'; gx.fillRect(-16, -18, 32, 36); gx.restore(); }
-  for (const s of G.sparks){ gx.fillStyle = 'rgba(255,' + (210 - s.life*200|0) + ',80,' + (1 - s.life/0.7) + ')'; gx.beginPath(); gx.arc(s.x, s.y, 2.4, 0, TAU); gx.fill(); }
-  for (const s of G.steam){ gx.fillStyle = 'rgba(240,240,236,' + s.a + ')'; gx.beginPath(); gx.arc(s.x, s.y, s.r, 0, TAU); gx.fill(); }
-  // Fortschritt der Klinge
-  gx.fillStyle = 'rgba(20,14,10,0.55)'; gx.fillRect(W - 186, 56, 170, 40); gx.fillStyle = '#fff6e6'; gx.font = '600 14px Fredoka, Arial, sans-serif'; gx.textAlign = 'left'; gx.fillText('Form der Klinge', W - 178, 74);
-  gx.fillStyle = 'rgba(255,255,255,0.18)'; gx.fillRect(W - 178, 80, 152, 8); gx.fillStyle = '#c8c8cc'; gx.fillRect(W - 178, 80, 152*G.prog/100, 8);
-  gx.fillStyle = 'rgba(255,246,230,0.92)'; gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.textAlign = 'center';
-  gx.fillText(G.state === 'heat' ? 'Schnell klicken: Luft ins Feuer pumpen!' : G.state === 'forge' ? (G.T > 30 ? 'Klicken: hämmern, solange es glüht!' : 'Zu kalt …') : G.state === 'shaped' ? 'Klicke: ab ins Wasser!' : G.state === 'quench' ? 'Tssss …' : 'Ein Messer aus Eisen!', 320, 350);
-  gx.textAlign = 'start';
-  G.raf = requestAnimationFrame(gameLoop);
-}
-function renderBook(){
-  $('#bookSummary').textContent = visited.size === STATIONS.length ? 'Du hast alles entdeckt! Tippe auf ein Thema, um es nochmals zu lesen.' :
-    'Du hast ' + visited.size + ' von ' + STATIONS.length + ' Dingen entdeckt. Bei den fehlenden Dingen steht ein Tipp.';
-  let html = '';
-  for (const cat in CATS){
-    html += '<div class="book-group cat-' + cat + '"><h3>' + CATS[cat].name + '</h3><div class="entries">';
-    STATIONS.filter(s => s.cat === cat).forEach(s => {
-      html += visited.has(s.id) ? '<button class="entry found" data-id="' + s.id + '"><span class="em">' + s.icon + '</span><span>' + s.title + '</span></button>'
-        : '<div class="entry locked"><span class="em">' + s.icon + '</span><span>Noch nicht entdeckt<small>Tipp: ' + s.hint + '</small></span></div>';
-    });
-    html += '</div></div>';
-  }
-  $('#bookList').innerHTML = html;
-  $('#bookList').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.id)));
-}
-$('#btnBook').addEventListener('click', () => { renderBook(); openModal('book'); });
-$('#btnReset').addEventListener('click', () => { if (confirm('Möchtest du wirklich neu beginnen? Alle entdeckten Dinge werden gelöscht.')){ visited.clear(); saveVisited(); celebrated = false; updateProgress(); renderBook(); toast('Alles zurückgesetzt. Viel Spass beim Entdecken!'); } });
-$('#btnHelp').addEventListener('click', () => { $('#btnStart').textContent = 'Weiter erkunden'; openModal('start'); });
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ---- Quiz ---- */
 let qi = 0, qscore = 0, qorder = [];
 function shuffle(a){ const b = a.slice(); for (let i=b.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; }
@@ -5293,6 +5183,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*44, 24, Math.sin(a)*44 - 12);
     camera.lookAt(0, 4, -14);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -5388,6 +5280,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/eisen.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'eisen', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>

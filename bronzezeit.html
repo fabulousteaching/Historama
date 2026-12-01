@@ -321,16 +321,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="giessgame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">🪓 Bronze mischen und giessen</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Spiel: Bronze giessen"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn" id="gameCu">🟤 Kupfer dazu</button><button class="btn" id="gameSn">⚪ Zinn dazu</button><button class="btn hidden" id="gamePour">🔥 Giessen</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -1971,6 +1961,8 @@ function chickenLife(c, pick, seed){
 }
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -3465,12 +3457,13 @@ function buildCasting(){
   poseKneel(p);
   const sticks = [-1, 1].map(sd => mk(new THREE.CylinderGeometry(0.012, 0.016, 0.7, 6), M('#6a7a3a', { tex:'wood' }), g));
   const pour = new THREE.Vector3(0.48, 0.42, 0.1), home = new THREE.Vector3(-0.55, 0.12, 0), C0 = new THREE.Vector3(), W = new THREE.Vector3(), Sx = new THREE.Vector3();
-  anims.push(t => { const c = (t*0.11) % 1;
+  const szG = SPIEL.szene.giessen = { g, cru, mould, home, pour, mv:0, tilt:0, schmelze:false };   // Griffe für das Mitmach-Spiel «Bronze giessen»
+  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'giessen', c = (t*0.11) % 1;
     // 0-0.35 in der Glut, 0.35-0.5 heben und hinüber, 0.5-0.72 giessen, 0.72-0.85 zurück
-    const mv = c < 0.35 ? 0 : c < 0.5 ? sstep(0.35, 0.5, c) : c < 0.72 ? 1 : c < 0.85 ? 1 - sstep(0.72, 0.85, c) : 0;
-    const tilt = c > 0.52 && c < 0.72 ? sstep(0.52, 0.58, c)*(1 - sstep(0.67, 0.72, c)) : 0;
+    const mv = selbst ? szG.mv : c < 0.35 ? 0 : c < 0.5 ? sstep(0.35, 0.5, c) : c < 0.72 ? 1 : c < 0.85 ? 1 - sstep(0.72, 0.85, c) : 0;
+    const tilt = selbst ? szG.tilt : c > 0.52 && c < 0.72 ? sstep(0.52, 0.58, c)*(1 - sstep(0.67, 0.72, c)) : 0;
     C0.lerpVectors(home, pour, mv); C0.y += Math.sin(mv*Math.PI)*0.25; cru.position.copy(C0); cru.rotation.set(0, 0, -tilt*1.5);
-    cru.userData.melt.visible = !(c > 0.7 && c < 0.85);
+    cru.userData.melt.visible = selbst ? szG.schmelze : !(c > 0.7 && c < 0.85);
     stream.visible = tilt > 0.4; if (stream.visible){ stream.position.set(C0.x + 0.06, C0.y + 0.07, C0.z); stream.scale.y = Math.max(0.05, C0.y + 0.07 - 0.3); }
     for (const sd of [-1, 1]){ const st0 = sticks[(sd + 1)/2]; st0.position.set(C0.x - 0.22, C0.y + 0.12, C0.z + sd*0.07); st0.rotation.set(0, 0, Math.PI/2 - 0.35);
       W.set(C0.x - 0.48, C0.y + 0.22, C0.z + sd*0.09); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
@@ -4395,147 +4388,11 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'giessen');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
-/* ===================== BRONZE MISCHEN UND GIESSEN ===================== */
-/* 1. Neun Teile Kupfer und ein Teil Zinn in den Tiegel  2. Mit dem Blasebalg Luft ins Feuer pumpen, bis alles flüssig ist  3. In die Gussform giessen */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg');
-const gCu = $('#gameCu'), gSn = $('#gameSn'), gPour = $('#gamePour');
-const G = { state:'mix', cu:0, sn:0, fly:[], heat:0, pump:0, pourT:0, raf:0, last:0, failT:0, sparks:[] };
-const CRU = { x:320, y:250 }, PILE_CU = { x:110, y:286 }, PILE_SN = { x:530, y:286 };
-function gameReset(){
-  Object.assign(G, { state:'mix', cu:0, sn:0, fly:[], heat:0, pump:0, pourT:0, failT:0, sparks:[] });
-  gCu.classList.remove('hidden'); gSn.classList.remove('hidden'); gPour.classList.add('hidden');
-  gMsg.textContent = 'Lege 10 Metallstücke in den Tiegel. Welche Mischung ergibt gute Bronze? Klicke auf das Kupfer oder das Zinn.';
-}
-function openGame(){ gameReset(); openModal('giessgame'); G.last = performance.now(); cancelAnimationFrame(G.raf); G.raf = requestAnimationFrame(gameLoop); }
-function addMetal(kind){
-  if (G.state !== 'mix' || G.cu + G.sn + G.fly.length >= 10) return;
-  const from = kind === 'cu' ? PILE_CU : PILE_SN; G.fly.push({ kind, t:0, x0:from.x + R(-20, 20), y0:from.y - 10 });
-}
-function landed(kind){
-  if (kind === 'cu') G.cu++; else G.sn++;
-  const n = G.cu + G.sn;
-  if (n < 10){ gMsg.textContent = 'Im Tiegel: ' + G.cu + ' Kupfer und ' + G.sn + ' Zinn. Noch ' + (10 - n) + ' Stück' + (10 - n === 1 ? '' : 'e') + '.'; return; }
-  if (G.cu === 9 && G.sn === 1){ G.state = 'heat'; gCu.classList.add('hidden'); gSn.classList.add('hidden'); chime();
-    gMsg.textContent = 'Perfekt: neun Teile Kupfer und ein Teil Zinn! Jetzt muss das Metall schmelzen. Pumpe mit dem Blasebalg Luft ins Feuer: Klicke schnell hintereinander auf das Bild' + (isTouch ? '.' : ' oder drücke die Leertaste.'); }
-  else { G.state = 'fail'; G.failT = performance.now()/1000;
-    gMsg.textContent = G.sn === 0 ? 'Nur Kupfer! Reines Kupfer ist zu weich für gute Werkzeuge. Es braucht ein wenig Zinn. Versuch es nochmals!'
-      : G.sn > 1 ? 'Zu viel Zinn! So wird die Bronze spröde und zerbricht leicht. Es braucht viel mehr Kupfer. Versuch es nochmals!' : 'Hmm, das stimmt noch nicht ganz. Versuch es nochmals!'; }
-}
-function pumpBellows(){
-  if (G.state !== 'heat') return;
-  G.pump = 1; G.heat = Math.min(100, G.heat + 8);
-  for (let i=0;i<6;i++) G.sparks.push({ x:CRU.x + R(-40, 40), y:CRU.y + 30, vx:R(-30, 30), vy:R(-160, -60), life:0 });
-  if (G.heat >= 100){ G.state = 'melted'; gPour.classList.remove('hidden'); chime(); gMsg.textContent = 'Die Bronze ist flüssig und glüht! Schnell, jetzt giessen!'; }
-  else if (G.heat > 70) gMsg.textContent = 'Es schmilzt! Noch ein bisschen weiter pumpen!';
-  else if (G.heat > 35) gMsg.textContent = 'Das Metall glüht schon rot. Weiter pumpen!';
-}
-function pourNow(){ if (G.state !== 'melted') return; G.state = 'pour'; G.pourT = performance.now()/1000; gPour.classList.add('hidden'); gMsg.textContent = 'Die flüssige Bronze fliesst in die Gussform …'; }
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', gameReset);
-gCu.addEventListener('click', () => addMetal('cu')); gSn.addEventListener('click', () => addMetal('sn')); gPour.addEventListener('click', pourNow);
-gCan.addEventListener('pointerdown', e => { const r = gCan.getBoundingClientRect(), x = (e.clientX - r.left)/r.width*gCan.width;
-  if (G.state === 'mix'){ if (x < 220) addMetal('cu'); else if (x > 420) addMetal('sn'); }
-  else if (G.state === 'heat') pumpBellows(); else if (G.state === 'melted') pourNow(); e.preventDefault(); });
-addEventListener('keydown', e => { if (modal !== 'giessgame') return;
-  if (e.code === 'KeyK'){ addMetal('cu'); e.preventDefault(); }
-  if (e.code === 'KeyZ'){ addMetal('sn'); e.preventDefault(); }
-  if (e.code === 'Space'){ if (G.state === 'heat') pumpBellows(); else if (G.state === 'melted') pourNow(); e.preventDefault(); }
-  if (e.code === 'Enter' && G.state === 'melted'){ pourNow(); e.preventDefault(); } });
-function drawCopper(x, y, s){ gx.fillStyle = '#a0522d'; gx.beginPath(); gx.ellipse(x, y, 13*s, 8*s, 0, 0, TAU); gx.fill(); gx.fillStyle = 'rgba(255,190,140,0.45)'; gx.beginPath(); gx.ellipse(x - 3*s, y - 3*s, 6*s, 3*s, 0, 0, TAU); gx.fill(); }
-function drawTin(x, y, s){ gx.fillStyle = '#a8a8a2'; gx.fillRect(x - 13*s, y - 5*s, 26*s, 10*s); gx.fillStyle = 'rgba(255,255,255,0.45)'; gx.fillRect(x - 11*s, y - 4*s, 20*s, 3*s); }
-function gameLoop(now){
-  if (modal !== 'giessgame'){ G.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - G.last)/1000)), t = now/1000; G.last = now;
-  if (G.state === 'heat') G.heat = Math.max(0, G.heat - dt*3.5);
-  G.pump = Math.max(0, G.pump - dt*3);
-  if (G.state === 'fail' && t - G.failT > 3.2){ G.cu = 0; G.sn = 0; G.state = 'mix'; gMsg.textContent = 'Der Tiegel ist wieder leer. Lege 10 Stücke hinein: Wie viel Kupfer, wie viel Zinn?'; }
-  for (const f of G.fly){ f.t += dt*1.6; } const done = G.fly.filter(f => f.t >= 1); G.fly = G.fly.filter(f => f.t < 1); done.forEach(f => landed(f.kind));
-  for (const s of G.sparks){ s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 200*dt; } G.sparks = G.sparks.filter(s => s.life < 0.9);
-  heatBar.style.width = (G.state === 'mix' || G.state === 'fail' ? (G.cu + G.sn)*10 : G.state === 'heat' ? G.heat : 100) + '%';
-  const W = gCan.width, H = gCan.height;
-  // Werkstatt: Lehmwand, Strohdach, Boden
-  const bg = gx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#5a4630'); bg.addColorStop(0.62, '#8a7050'); bg.addColorStop(0.63, '#6a5438'); bg.addColorStop(1, '#4a3a28'); gx.fillStyle = bg; gx.fillRect(0, 0, W, H);
-  gx.fillStyle = '#a08850'; gx.beginPath(); gx.moveTo(0, 0); gx.lineTo(W, 0); gx.lineTo(W, 34); gx.lineTo(0, 52); gx.closePath(); gx.fill();
-  gx.strokeStyle = 'rgba(70,50,20,0.5)'; gx.lineWidth = 2; for (let i=0;i<W;i+=9){ gx.beginPath(); gx.moveTo(i, 0); gx.lineTo(i + 3, 50 - i*0.028); gx.stroke(); }
-  // Haufen mit Kupfer (links) und Zinn (rechts)
-  for (let i=0;i<14;i++) drawCopper(PILE_CU.x - 40 + (i%5)*20 + (Math.floor(i/5)%2)*10, PILE_CU.y + 18 - Math.floor(i/5)*12, 1);
-  for (let i=0;i<10;i++) drawTin(PILE_SN.x - 34 + (i%4)*22 + (Math.floor(i/4)%2)*10, PILE_SN.y + 20 - Math.floor(i/4)*11, 0.9);
-  gx.fillStyle = '#fff6e6'; gx.font = '600 16px Fredoka, Arial, sans-serif'; gx.textAlign = 'center';
-  gx.fillText('Kupfer', PILE_CU.x, PILE_CU.y - 26); gx.fillText('Zinn', PILE_SN.x, PILE_SN.y - 26);
-  // Feuer mit Holzkohle, Blasebalg links daneben
-  const hot = G.state === 'mix' || G.state === 'fail' ? 0.25 : G.state === 'heat' ? 0.3 + G.heat/140 : 1;
-  for (let i=0;i<6;i++){ const fx = CRU.x - 75 + i*30, fh = (26 + Math.sin(t*9 + i*2)*8)*(0.6 + hot*0.8 + G.pump*0.5); const fg = gx.createLinearGradient(0, CRU.y + 60, 0, CRU.y + 60 - fh); fg.addColorStop(0, 'rgba(255,210,90,0.95)'); fg.addColorStop(1, 'rgba(230,80,20,0)');
-    gx.fillStyle = fg; gx.beginPath(); gx.moveTo(fx - 16, CRU.y + 62); gx.quadraticCurveTo(fx, CRU.y + 60 - fh*1.6, fx + 16, CRU.y + 62); gx.fill(); }
-  gx.fillStyle = '#2a1a12'; gx.beginPath(); gx.ellipse(CRU.x, CRU.y + 64, 110, 16, 0, 0, TAU); gx.fill();
-  for (let i=0;i<18;i++){ gx.fillStyle = 'rgba(255,' + (90 + (i*37)%80) + ',20,' + (0.4 + hot*0.5) + ')'; gx.beginPath(); gx.arc(CRU.x - 95 + (i*53)%190, CRU.y + 60 + (i*7)%8, 6, 0, TAU); gx.fill(); }
-  { const bx = 150, by = 300, sq = G.pump; gx.fillStyle = '#6a4a30'; gx.beginPath(); gx.ellipse(bx, by, 52, 22 - sq*10, 0, 0, TAU); gx.fill(); gx.fillStyle = '#7a5f3c'; gx.fillRect(bx - 56, by - 26 + sq*10, 112, 7); gx.fillRect(bx - 56, by + 19, 112, 7);
-    gx.strokeStyle = '#8a6a50'; gx.lineWidth = 9; gx.beginPath(); gx.moveTo(bx + 50, by); gx.lineTo(CRU.x - 70, CRU.y + 56); gx.stroke();
-    if (G.state === 'heat'){ gx.fillStyle = 'rgba(255,246,230,0.85)'; gx.font = '600 14px Fredoka, Arial, sans-serif'; gx.fillText('Blasebalg', bx, by + 48); } }
-  // Tiegel und Inhalt
-  if (G.state !== 'pour' && G.state !== 'done'){
-    gx.fillStyle = '#6a5444'; gx.beginPath(); gx.moveTo(CRU.x - 48, CRU.y - 20); gx.lineTo(CRU.x + 48, CRU.y - 20); gx.quadraticCurveTo(CRU.x + 46, CRU.y + 46, CRU.x, CRU.y + 50); gx.quadraticCurveTo(CRU.x - 46, CRU.y + 46, CRU.x - 48, CRU.y - 20); gx.fill();
-    gx.fillStyle = '#4a3a30'; gx.beginPath(); gx.ellipse(CRU.x, CRU.y - 20, 48, 10, 0, 0, TAU); gx.fill();
-    const melt = G.state === 'heat' ? G.heat/100 : G.state === 'melted' ? 1 : 0;
-    if (melt > 0.6){ const k = (melt - 0.6)/0.4; gx.fillStyle = 'rgba(255,' + (150 + 60*k|0) + ',40,' + (0.5 + 0.5*k) + ')'; gx.beginPath(); gx.ellipse(CRU.x, CRU.y - 18, 42, 8, 0, 0, TAU); gx.fill(); }
-    if (melt < 1){ const n = G.cu + G.sn; for (let i=0;i<n;i++){ const px = CRU.x - 30 + (i%4)*20, py = CRU.y - 22 - Math.floor(i/4)*7;
-        gx.globalAlpha = 1 - Math.max(0, melt - 0.5)*2; if (i < G.cu) drawCopper(px, py, 0.7); else drawTin(px, py, 0.6); gx.globalAlpha = 1;
-        if (melt > 0.2){ gx.fillStyle = 'rgba(255,100,20,' + (melt*0.5) + ')'; gx.beginPath(); gx.arc(px, py, 10, 0, TAU); gx.fill(); } } }
-    // Zähler für die Mischung
-    if (G.state === 'mix' || G.state === 'fail'){ gx.fillStyle = 'rgba(30,20,12,0.6)'; gx.fillRect(CRU.x - 120, 64, 240, 66);
-      gx.fillStyle = '#fff6e6'; gx.font = '600 16px Fredoka, Arial, sans-serif'; gx.fillText('Im Tiegel:  ' + G.cu + ' Kupfer  +  ' + G.sn + ' Zinn', CRU.x, 88);
-      for (let i=0;i<10;i++){ const px = CRU.x - 99 + i*22, py = 112; if (i < G.cu) drawCopper(px, py, 0.6); else if (i < G.cu + G.sn) drawTin(px, py, 0.55); else { gx.strokeStyle = 'rgba(255,246,230,0.45)'; gx.lineWidth = 1.5; gx.strokeRect(px - 8, py - 6, 16, 12); } } }
-  }
-  for (const f of G.fly){ const k = f.t, x = f.x0 + (CRU.x - f.x0)*k, y = f.y0 + (CRU.y - 30 - f.y0)*k - Math.sin(k*Math.PI)*110; if (f.kind === 'cu') drawCopper(x, y, 0.9); else drawTin(x, y, 0.8); }
-  // Gussform aus Stein: offen zeigt sie die Form eines Beils
-  const MX = 470, MY = 214;
-  if (G.state === 'pour' || G.state === 'done'){
-    const k = Math.min(1, (t - G.pourT)/3), cool = G.state === 'done' ? 1 : Math.min(1, Math.max(0, (t - G.pourT - 3)/2.5));
-    if (G.state === 'pour' && t - G.pourT > 5.5){ G.state = 'done'; gMsg.textContent = 'Super! Du hast ein Beil aus Bronze gegossen. Jetzt wird es noch geschliffen und poliert, bis es glänzt. 🥉'; chime(); burst(); }
-    // Formhälften
-    gx.fillStyle = '#8a7e6c'; gx.fillRect(MX - 70, MY - 20, 140, 150); gx.fillStyle = '#6a6052'; gx.fillRect(MX - 70, MY - 20, 140, 8);
-    gx.fillStyle = '#3a3430'; axePath(MX, MY + 60, 1); gx.fill();
-    // Flüssige Bronze füllt die Form von unten
-    gx.save(); axePath(MX, MY + 60, 1); gx.clip(); const lvl = MY + 140 - k*130;
-    const hotC = [255, 170, 50], cold = [196, 138, 62], cc = hotC.map((v, i) => Math.round(v + (cold[i] - v)*cool));
-    gx.fillStyle = 'rgb(' + cc.join(',') + ')'; gx.fillRect(MX - 70, lvl, 140, 200); if (cool > 0.8){ gx.fillStyle = 'rgba(255,240,200,' + (cool - 0.8)*2 + ')'; gx.fillRect(MX - 30, MY + 20, 18, 90); } gx.restore();
-    // Tiegel kippt über der Form
-    if (G.state === 'pour' && k < 1){ gx.save(); gx.translate(MX - 70, MY - 80); gx.rotate(0.9); gx.fillStyle = '#6a5444'; gx.fillRect(-40, -30, 80, 60); gx.fillStyle = '#ffb040'; gx.fillRect(25, -26, 12, 52); gx.restore();
-      gx.strokeStyle = '#ffb040'; gx.lineWidth = 7; gx.beginPath(); gx.moveTo(MX - 34, MY - 64); gx.quadraticCurveTo(MX - 10, MY - 40, MX, MY - 10); gx.stroke(); }
-    if (cool < 1){ gx.strokeStyle = 'rgba(255,255,255,' + (0.3*(1 - cool)) + ')'; gx.lineWidth = 3; for (let i=0;i<3;i++){ const sx = MX - 20 + i*20, ph = (t*0.8 + i*0.3) % 1; gx.beginPath(); gx.moveTo(sx, MY - 26 - ph*50); gx.bezierCurveTo(sx - 10, MY - 40 - ph*50, sx + 10, MY - 50 - ph*50, sx, MY - 64 - ph*50); gx.stroke(); } }
-    if (G.state === 'done'){ gx.fillStyle = 'rgba(255,250,220,' + (0.5 + 0.5*Math.sin(t*4)) + ')'; for (const [sx, sy] of [[MX - 30, MY + 30], [MX + 25, MY + 110], [MX + 5, MY + 70]]){ gx.beginPath(); gx.moveTo(sx, sy - 9); gx.lineTo(sx + 3, sy); gx.lineTo(sx, sy + 9); gx.lineTo(sx - 3, sy); gx.closePath(); gx.fill(); gx.beginPath(); gx.moveTo(sx - 9, sy); gx.lineTo(sx, sy + 3); gx.lineTo(sx + 9, sy); gx.lineTo(sx, sy - 3); gx.closePath(); gx.fill(); } }
-  } else if (G.state === 'melted' || G.state === 'heat'){ gx.fillStyle = '#8a7e6c'; gx.fillRect(MX + 10, MY + 20, 110, 120); gx.fillStyle = '#6a6052'; gx.fillRect(MX + 10, MY + 20, 110, 8); gx.fillStyle = '#3a3430'; gx.beginPath(); gx.ellipse(MX + 65, MY + 24, 10, 4, 0, 0, TAU); gx.fill();
-    gx.fillStyle = 'rgba(255,246,230,0.85)'; gx.font = '600 14px Fredoka, Arial, sans-serif'; gx.fillText('Gussform', MX + 65, MY + 160); }
-  for (const s of G.sparks){ gx.fillStyle = 'rgba(255,' + (180 - s.life*100|0) + ',60,' + (1 - s.life) + ')'; gx.beginPath(); gx.arc(s.x, s.y, 2.2, 0, TAU); gx.fill(); }
-  gx.fillStyle = 'rgba(255,246,230,0.9)'; gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.textAlign = 'center';
-  gx.fillText(G.state === 'mix' ? 'Klicke auf Kupfer oder Zinn' : G.state === 'fail' ? 'Falsche Mischung …' : G.state === 'heat' ? 'Schnell klicken: Luft ins Feuer pumpen!' : G.state === 'melted' ? 'Klicke zum Giessen!' : G.state === 'pour' ? 'Die Bronze kühlt ab …' : 'Fertig: ein Bronzebeil!', 320, 350);
-  gx.textAlign = 'start';
-  G.raf = requestAnimationFrame(gameLoop);
-}
-/* Umriss eines Beils (Klinge unten breit) */
-function axePath(cx, cy, s){ gx.beginPath(); gx.moveTo(cx - 14*s, cy - 70*s); gx.lineTo(cx + 14*s, cy - 70*s); gx.lineTo(cx + 18*s, cy + 20*s); gx.quadraticCurveTo(cx + 44*s, cy + 50*s, cx + 40*s, cy + 72*s);
-  gx.quadraticCurveTo(cx, cy + 62*s, cx - 40*s, cy + 72*s); gx.quadraticCurveTo(cx - 44*s, cy + 50*s, cx - 18*s, cy + 20*s); gx.closePath(); }
-function renderBook(){
-  $('#bookSummary').textContent = visited.size === STATIONS.length ? 'Du hast alles entdeckt! Tippe auf ein Thema, um es nochmals zu lesen.' :
-    'Du hast ' + visited.size + ' von ' + STATIONS.length + ' Dingen entdeckt. Bei den fehlenden Dingen steht ein Tipp.';
-  let html = '';
-  for (const cat in CATS){
-    html += '<div class="book-group cat-' + cat + '"><h3>' + CATS[cat].name + '</h3><div class="entries">';
-    STATIONS.filter(s => s.cat === cat).forEach(s => {
-      html += visited.has(s.id) ? '<button class="entry found" data-id="' + s.id + '"><span class="em">' + s.icon + '</span><span>' + s.title + '</span></button>'
-        : '<div class="entry locked"><span class="em">' + s.icon + '</span><span>Noch nicht entdeckt<small>Tipp: ' + s.hint + '</small></span></div>';
-    });
-    html += '</div></div>';
-  }
-  $('#bookList').innerHTML = html;
-  $('#bookList').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.id)));
-}
-$('#btnBook').addEventListener('click', () => { renderBook(); openModal('book'); });
-$('#btnReset').addEventListener('click', () => { if (confirm('Möchtest du wirklich neu beginnen? Alle entdeckten Dinge werden gelöscht.')){ visited.clear(); saveVisited(); celebrated = false; updateProgress(); renderBook(); toast('Alles zurückgesetzt. Viel Spass beim Entdecken!'); } });
-$('#btnHelp').addEventListener('click', () => { $('#btnStart').textContent = 'Weiter erkunden'; openModal('start'); });
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ---- Quiz ---- */
 let qi = 0, qscore = 0, qorder = [];
 function shuffle(a){ const b = a.slice(); for (let i=b.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; }
@@ -4855,6 +4712,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*40, 19, Math.sin(a)*40 - 10);
     camera.lookAt(0, 1.5, -12);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -4951,6 +4810,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/bronze.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'bronze', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>

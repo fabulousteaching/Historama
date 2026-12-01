@@ -321,16 +321,6 @@ body.touch .hud-bottom{padding-left:160px}
   </div>
 </div>
 
-<div id="tjostgame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
-  <div class="card">
-    <button class="x" data-close aria-label="Schliessen">✕</button>
-    <h2 id="gameTitle">🐎 Tjost: Zweikampf zu Pferd</h2>
-    <canvas id="gameCanvas" width="640" height="360" aria-label="Spiel: Tjost"></canvas>
-    <div class="heat" aria-hidden="true"><i id="heatBar"></i></div>
-    <p class="game-msg" id="gameMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn" id="gameUp">▲ Höher</button><button class="btn" id="gameDown">▼ Tiefer</button><button class="btn" id="gameGo">🐎 Anreiten</button><button class="btn hidden" id="gameHit">💥 Stoss!</button><button class="btn ghost" id="gameReset">Nochmals von vorne</button></div>
-  </div>
-</div>
 
 <div id="done" class="modal hidden" role="dialog" aria-modal="true">
   <div class="card done-card">
@@ -2297,6 +2287,8 @@ function chickenLife(c, pick, seed){
 }
 /* ===================== HOTSPOTS ===================== */
 const hotspots = {}; const pickables = []; const markers = [];
+/* Mitmach-Spiele in der 3D-Welt (spiele/kern.js): on = laufendes Spiel, liste = Spiele nach Station, szene = Griffe in die Stationen, karte = offene Infokarte */
+const SPIEL = { on:null, liste:{}, szene:{}, karte:null };
 const MARK_NEW = new THREE.SpriteMaterial({ map: canvasTex(128,128,(x)=>{ const g = x.createRadialGradient(64,64,20,64,64,63); g.addColorStop(0,'rgba(255,200,90,.65)'); g.addColorStop(1,'rgba(255,200,90,0)'); x.fillStyle=g; x.fillRect(0,0,128,128);
   x.beginPath(); x.arc(64,64,36,0,TAU); x.fillStyle='#f08a24'; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
   x.fillStyle='#fff'; x.font='bold 52px "Trebuchet MS", Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('?',64,67); }), transparent:true, fog:false, toneMapped:false, depthWrite:false });
@@ -6070,26 +6062,29 @@ function buildPage(){
     return o; };
   let spin = 0, spin0 = -3*Math.PI, hitT = -99, om = 0;   // Ruhelage am Anfang: Schild links (bei x < 0)
   const H = new THREE.Vector3(), HW = new THREE.Vector3(), SW = new THREE.Vector3(), LD = new THREE.Vector3(), FL = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), PT = new THREE.Vector3(), SD = new THREE.Vector3(), aimD = new THREE.Vector3(0, 0, 1);
-  anims.push((t, dt) => { g.updateWorldMatrix(true, false);
+  // Griffe für das Mitmach-Spiel «Ritt gegen die Quintana»: dort lenkt man die Lanze selbst (ax, ay), d = Weg auf der Bahn, duck = geduckt
+  const szQ = SPIEL.szene.page = { g, cart, page, arm, bag, sh, lance, LEN, Z0, TX, SPEED, d:0, ax:0, ay:0, duck:0, treffer:0, spitze:new THREE.Vector3(), dreh(){ hitT = szQ.t; spin0 = spin; }, richte(){ spin0 = -3*Math.PI; hitT = -99; }, still:true, t:0 };
+  anims.push((t, dt) => { g.updateWorldMatrix(true, false); const selbst = SPIEL.on && SPIEL.on.id === 'page', dd = selbst ? szQ.d : t*SPEED; szQ.t = t;
     // Holzpferd und Knecht auf der Bahn
-    track(t*SPEED, tp); cart.position.set(tp.x, 0, tp.z); cart.rotation.y = tp.h;
-    track(t*SPEED - 1.05, tq); pusher.g.position.set(tq.x, localGround(g, tq.x, tq.z), tq.z); pusher.g.rotation.y = tq.h; walkPose(pusher, t*8, 1, 0.55, false);
+    track(dd, tp); cart.position.set(tp.x, 0, tp.z); cart.rotation.y = tp.h;
+    track(dd - 1.05, tq); pusher.g.position.set(tq.x, localGround(g, tq.x, tq.z), tq.z); pusher.g.rotation.y = tq.h; walkPose(pusher, t*8, 1, 0.55, false);
     cart.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.2 : 0.2, 0.92, -0.6); cart.localToWorld(H); ikWorld(pusher, i, H); } pusher.spine.rotation.x = 0.32;
     colM.x = g.position.x - tp.z; colM.z = g.position.z + tp.x;
     // Die Quintana dreht sich nach jedem Treffer anderthalb Mal und bleibt mit dem Schild auf der anderen Seite stehen
-    const u = Math.min(1, (t - hitT)/3.0), e = 1 - Math.pow(1 - u, 3), last = spin; spin = spin0 + e*3*Math.PI; om = dt > 0 ? (spin - last)/dt : 0; arm.rotation.y = spin;
+    const u = Math.min(1, (t - hitT)/3.0), e = 1 - Math.pow(1 - u, selbst ? 1.5 : 3), last = spin;   // im Mitmach-Spiel dreht sie gleichmässiger: so bleibt Zeit, sich zu ducken spin = spin0 + e*3*Math.PI; om = dt > 0 ? (spin - last)/dt : 0; arm.rotation.y = spin;
     bag.rotation.z = Math.min(0.35, om*om*0.95/9.8*0.25);                              // der Sandsack fliegt beim Drehen nach aussen
     // Der Page: linke Hand am Hals des Holzpferds, rechts die Lanze unter dem Arm; er zielt auf den Schild
     page.spine.updateWorldMatrix(true, false); H.set(0.06, 1.24, 0.46); cart.localToWorld(H); ikWorld(page, 1, H);
     HW.set(-0.17, 0.24, 0.2); page.spine.localToWorld(HW); ikWorld(page, 0, HW);
     const hand = page.arms[0].hand; sh.getWorldPosition(SW);
-    LD.set(0.543, 0.242, 0.804).transformDirection(cart.matrixWorld);                  // die Lanze zeigt schräg nach links vorn über den Hals des Holzpferds, leicht nach oben
+    if (selbst) LD.set(0.543 + szQ.ax*0.45, 0.242 + szQ.ay*0.35, 0.804).normalize(); else LD.set(0.543, 0.242, 0.804);
+    LD.transformDirection(cart.matrixWorld);                                            // die Lanze zeigt schräg nach links vorn über den Hals des Holzpferds, leicht nach oben
     aimD.lerp(LD, Math.min(1, dt*8)).normalize(); aimTool(lance, hand, aimD, UP, 0.3);
     lance.getWorldPosition(PT); PT.addScaledVector(aimD, 2.6*0.66);                    // die Lanzenspitze
-    const still = u >= 1, dist = Math.hypot(PT.x - SW.x, PT.z - SW.z);
-    if (still && dist < 0.42){ hitT = t; spin0 = spin; }                               // die Spitze trifft den Schild
+    const still = u >= 1, dist = Math.hypot(PT.x - SW.x, PT.z - SW.z); szQ.still = still; szQ.spitze.copy(PT);
+    if (still && (selbst ? dist < 0.34 && Math.abs(PT.y - SW.y) < 0.36 : dist < 0.42)){ hitT = t; spin0 = spin; if (selbst) szQ.treffer++; }   // die Spitze trifft den Schild
     FL.set(0, 0, 1).transformDirection(cart.matrixWorld); SD.subVectors(SW, PT); const ahead = SD.dot(FL) > 0;
-    page.head.rotation.y = 0.1 + 0.3*(still && ahead ? sstep(5, 2, SD.length()) : 0); page.spine.rotation.x = 0.12;
+    page.head.rotation.y = 0.1 + 0.3*(still && ahead ? sstep(5, 2, SD.length()) : 0); page.spine.rotation.x = 0.12 + (selbst ? szQ.duck*0.95 : 0); page.head.rotation.x = selbst ? szQ.duck*0.5 : 0;
     // Der zweite Page: ausholen, zuschlagen, zurück in die Ausgangsstellung
     const c = (t/1.9) % 1, wind = sstep(0.0, 0.34, c)*(1 - sstep(0.36, 0.46, c)), hit = sstep(0.36, 0.46, c)*(1 - sstep(0.62, 0.95, c));
     p2.spine.rotation.y = -0.4*wind + 0.32*hit; p2.spine.rotation.x = 0.06 + 0.16*hit; p2.head.rotation.y = 0.2*wind - 0.12*hit; p2.g.position.z = -0.2 - 0.07*hit;
@@ -6719,157 +6714,11 @@ function openStation(id){
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
     art.setAttribute('aria-label', 'Bild: ' + st.title); art.classList.remove('hidden'); } else { art.innerHTML = ''; art.classList.add('hidden'); }
-  $('#btnTry').classList.toggle('hidden', id !== 'tjost');
+  SPIEL.karte = id; { const sp = SPIEL.liste[id]; $('#btnTry').classList.toggle('hidden', !sp); if (sp) $('#btnTry').textContent = sp.knopf; }
   openModal('info');
 }
-/* ===================== TJOST: ZWEIKAMPF ZU PFERD ===================== */
-/* Drei Durchgänge. Mit der Maus (oder ▲ ▼) hältst du die Lanzenspitze auf den Schild des Gegners, der beim Galopp auf und ab wippt.
-   Wenn der Gegner im goldenen Bereich ist, stösst du zu. Wer die Lanze am Schild bricht, bekommt einen Punkt;
-   ein genauer Treffer in die Mitte des Schildes hebt den Gegner aus dem Sattel (3 Punkte). */
-const gCan = $('#gameCanvas'), gx = gCan.getContext('2d'), heatBar = $('#heatBar'), gMsg = $('#gameMsg');
-const gUp = $('#gameUp'), gDown = $('#gameDown'), gGo = $('#gameGo'), gHit = $('#gameHit');
-const TJ = { state:'ready', pass:0, me:0, foe:0, aim:0.5, t:0, raf:0, last:0, hitAt:-1, res:null, splinters:[], fell:false, ph:0, tipAt:0, shAt:0 };
-const TJ_W = 640, TJ_H = 360, TJ_LANE = 268, TJ_T = 3.4;           // Dauer eines Anritts in Sekunden, Begegnung in der Mitte
-function tjReset(){ Object.assign(TJ, { state:'ready', pass:0, me:0, foe:0, aim:0.5, t:0, hitAt:-1, res:null, splinters:[], fell:false });
-  gGo.classList.remove('hidden'); gHit.classList.add('hidden'); gUp.classList.remove('hidden'); gDown.classList.remove('hidden');
-  gMsg.textContent = 'Du bist der blaue Ritter. Drei Mal reitet ihr aufeinander zu. Halte die Lanze auf den roten Schild und stoss im richtigen Moment zu! Drücke «Anreiten».'; }
-function openGame(){ tjReset(); openModal('tjostgame'); TJ.last = performance.now(); cancelAnimationFrame(TJ.raf); TJ.raf = requestAnimationFrame(tjLoop); }
-function tjStart(){ if (TJ.state !== 'ready' && TJ.state !== 'between') return; TJ.state = 'ride'; TJ.t = 0; TJ.hitAt = -1; TJ.res = null; TJ.splinters = []; TJ.fell = false; TJ.pass++;
-  TJ.ph = Math.random()*10; gGo.classList.add('hidden'); gHit.classList.remove('hidden');
-  gMsg.textContent = 'Durchgang ' + TJ.pass + ' von 3: Lanze auf den Schild richten … und im goldenen Bereich zustossen!'; }
-/* Wo die beiden Reiter gerade sind (x auf dem Bild) */
-function tjMeX(t){ return 40 + (t/TJ_T)*(TJ_W - 80); }
-function tjFoeX(t){ return TJ_W - 40 - (t/TJ_T)*(TJ_W - 80); }
-/* Höhe des gegnerischen Schildes: wippt im Galopp */
-function tjShieldY(t){ return TJ_LANE - 108 + Math.sin((t + TJ.ph)*11)*9 + Math.sin((t + TJ.ph)*4.3)*5; }
-function tjTipY(){ return TJ_LANE - 150 + TJ.aim*90; }
-function tjHit(){ if (TJ.state !== 'ride' || TJ.hitAt >= 0) return; TJ.hitAt = TJ.t; TJ.tipAt = tjTipY(); TJ.shAt = tjShieldY(TJ.t); }
-function tjResolve(){
-  // Zeitpunkt: ideal kurz vor der Begegnung, wenn die Lanzenspitze den Schild erreicht
-  const tIdeal = TJ_T*0.5 - 0.12, dtHit = TJ.hitAt < 0 ? 9 : Math.abs(TJ.hitAt - tIdeal), err = TJ.hitAt < 0 ? 99 : Math.abs(TJ.tipAt - TJ.shAt);
-  let mine = 0, msg = '';
-  if (TJ.hitAt < 0) msg = 'Du hast gar nicht zugestossen! ';
-  else if (dtHit > 0.32) msg = TJ.hitAt < tIdeal ? 'Zu früh gestossen, die Lanze ging ins Leere. ' : 'Zu spät! Der Gegner war schon vorbei. ';
-  else if (err > 26) msg = TJ.tipAt < TJ.shAt ? 'Zu hoch gezielt, die Lanze rutscht über den Schild. ' : 'Zu tief gezielt, die Lanze trifft nur die Schranke. ';
-  else if (err < 9 && dtHit < 0.14){ mine = 3; msg = 'Volltreffer mitten auf den Schild! Der rote Ritter fällt aus dem Sattel! '; TJ.fell = true; }
-  else { mine = 1; msg = 'Treffer! Deine Lanze zersplittert am Schild. '; }
-  // Der Gegner trifft auch manchmal
-  const foe = TJ.fell ? 0 : (Math.random() < 0.45 ? 1 : 0);
-  if (mine) for (let i=0;i<18;i++) TJ.splinters.push({ x:TJ_W/2 + 30, y:TJ.shAt, vx:R(-60, 160), vy:R(-180, 20), r:R(0, TAU), life:0 });
-  TJ.me += mine; TJ.foe += foe;
-  msg += foe ? 'Der rote Ritter trifft deinen Schild (1 Punkt für ihn).' : TJ.fell ? '' : 'Der rote Ritter verfehlt dich.';
-  TJ.res = { mine, foe, msg:msg.trim() }; if (mine) chime();
-}
-function tjAfter(){
-  const s = ' Stand: ' + TJ.me + ' : ' + TJ.foe + '.';
-  if (TJ.pass >= 3 || TJ.fell){ TJ.state = 'done'; gHit.classList.add('hidden'); gGo.classList.add('hidden');
-    if (TJ.me > TJ.foe){ gMsg.textContent = TJ.res.msg + ' Du gewinnst die Tjost ' + TJ.me + ' : ' + TJ.foe + '! Der Herold ruft deinen Namen, und die Zuschauer jubeln. 🏆'; burst(); chime(); }
-    else if (TJ.me === TJ.foe) gMsg.textContent = TJ.res.msg + ' Unentschieden, ' + TJ.me + ' : ' + TJ.foe + '. Ein fairer Kampf! Versuch es nochmals.';
-    else gMsg.textContent = TJ.res.msg + ' Der rote Ritter gewinnt ' + TJ.foe + ' : ' + TJ.me + '. Übung macht den Meister, auch bei den Rittern!';
-    return; }
-  TJ.state = 'between'; gHit.classList.add('hidden'); gGo.classList.remove('hidden'); gGo.textContent = '🐎 Nächster Durchgang';
-  gMsg.textContent = TJ.res.msg + s;
-}
-$('#btnTry').addEventListener('click', openGame);
-$('#gameReset').addEventListener('click', () => { tjReset(); gGo.textContent = '🐎 Anreiten'; });
-gGo.addEventListener('click', tjStart); gHit.addEventListener('click', tjHit);
-gUp.addEventListener('click', () => { TJ.aim = Math.max(0, TJ.aim - 0.08); }); gDown.addEventListener('click', () => { TJ.aim = Math.min(1, TJ.aim + 0.08); });
-gCan.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const r = gCan.getBoundingClientRect(), y = (e.clientY - r.top)*TJ_H/r.height; TJ.aim = Math.max(0, Math.min(1, (y - (TJ_LANE - 150))/90)); });
-gCan.addEventListener('pointerdown', e => { if (TJ.state === 'ride') tjHit(); else if (TJ.state === 'ready' || TJ.state === 'between') tjStart();
-  if (e.pointerType === 'touch'){ const r = gCan.getBoundingClientRect(), y = (e.clientY - r.top)*TJ_H/r.height; if (TJ.state !== 'ride') TJ.aim = Math.max(0, Math.min(1, (y - (TJ_LANE - 150))/90)); } e.preventDefault(); });
-addEventListener('keydown', e => { if (modal !== 'tjostgame') return;
-  if (e.code === 'ArrowUp'){ TJ.aim = Math.max(0, TJ.aim - 0.06); e.preventDefault(); }
-  if (e.code === 'ArrowDown'){ TJ.aim = Math.min(1, TJ.aim + 0.06); e.preventDefault(); }
-  if (e.code === 'Space' || e.code === 'Enter'){ if (TJ.state === 'ride') tjHit(); else if (TJ.state === 'ready' || TJ.state === 'between') tjStart(); e.preventDefault(); } });
-/* ---- Zeichnen ---- */
-function tjHorse(x, y, s, dir, t, col, col2){ gx.save(); gx.translate(x, y); gx.scale(dir*s, s);
-  const g = t*11, legs = [[-30, 0], [-20, Math.PI], [24, Math.PI*0.5], [34, Math.PI*1.5]];
-  gx.strokeStyle = '#4a2e1a'; gx.lineWidth = 7; gx.lineCap = 'round';
-  for (const [lx, ph] of legs){ const a = Math.sin(g + ph)*0.6; gx.beginPath(); gx.moveTo(lx, -40); gx.lineTo(lx + Math.sin(a)*24, -18); gx.lineTo(lx + Math.sin(a)*24 + Math.sin(a + 0.4)*18, 0); gx.stroke(); }
-  // Rumpf mit Pferdedecke (Schabracke) in den Wappenfarben
-  gx.fillStyle = '#6a4026'; gx.beginPath(); gx.ellipse(0, -52, 46, 20, 0, 0, TAU); gx.fill();
-  gx.beginPath(); gx.moveTo(34, -60); gx.lineTo(56, -96); gx.lineTo(74, -88); gx.lineTo(60, -56); gx.closePath(); gx.fill();
-  gx.beginPath(); gx.ellipse(70, -90, 16, 8, 0.5, 0, TAU); gx.fill();
-  gx.fillStyle = col; gx.beginPath(); gx.moveTo(-50, -66); gx.lineTo(44, -66); gx.lineTo(52, -26); gx.lineTo(-56, -26); gx.closePath(); gx.fill();
-  gx.fillStyle = col2; for (let i=0;i<4;i++){ gx.fillRect(-48 + i*24, -66, 12, 40); }
-  gx.strokeStyle = '#2a1a10'; gx.lineWidth = 2; gx.beginPath(); for (let i=0;i<9;i++){ gx.lineTo(-56 + i*13.5, -26 + (i % 2)*6); } gx.stroke();
-  gx.fillStyle = '#2a1a10'; gx.beginPath(); gx.moveTo(-46, -64); gx.quadraticCurveTo(-70, -60, -66, -30); gx.lineTo(-58, -40); gx.closePath(); gx.fill();
-  gx.restore(); }
-function tjKnight(x, y, s, dir, col, lanceAng, tipLen){ gx.save(); gx.translate(x, y); gx.scale(dir*s, s);
-  // Körper im Sattel, Kettenhemd, Wappenrock, Topfhelm, Schild
-  gx.fillStyle = '#8a8c92'; gx.fillRect(-10, -112, 22, 46); gx.fillStyle = col; gx.fillRect(-12, -104, 26, 40);
-  gx.fillStyle = '#9a9ca4'; gx.fillRect(-9, -140, 20, 28); gx.fillStyle = '#1a1a1e'; gx.fillRect(-7, -130, 18, 3); gx.fillStyle = col; gx.beginPath(); gx.moveTo(-2, -140); gx.quadraticCurveTo(4, -158, 18, -150); gx.lineTo(4, -140); gx.fill();
-  gx.fillStyle = '#7a7c82'; gx.fillRect(0, -66, 9, 30);
-  // Lanze
-  gx.save(); gx.translate(10, -92); gx.rotate(lanceAng); gx.fillStyle = '#e8dcc0'; gx.fillRect(0, -4, tipLen, 8); gx.fillStyle = col; for (let i=0;i<tipLen - 20;i+=24) gx.fillRect(i, -4, 10, 8);
-  gx.fillStyle = '#c8c8cc'; gx.beginPath(); gx.moveTo(tipLen, -6); gx.lineTo(tipLen + 16, 0); gx.lineTo(tipLen, 6); gx.fill(); gx.fillStyle = '#5a5a60'; gx.beginPath(); gx.moveTo(14, -12); gx.lineTo(30, -6); gx.lineTo(30, 6); gx.lineTo(14, 12); gx.fill(); gx.restore();
-  // Schild am linken Arm
-  gx.fillStyle = col; gx.beginPath(); gx.moveTo(-24, -112); gx.lineTo(4, -112); gx.lineTo(4, -86); gx.quadraticCurveTo(-10, -66, -24, -86); gx.closePath(); gx.fill(); gx.strokeStyle = '#2a1a10'; gx.lineWidth = 2; gx.stroke();
-  gx.restore(); }
-function tjLoop(now){
-  if (modal !== 'tjostgame'){ TJ.raf = 0; return; }
-  const dt = Math.min(0.05, Math.max(0.001, (now - TJ.last)/1000)), T = now/1000; TJ.last = now;
-  if (TJ.state === 'ride'){ TJ.t += dt; if (TJ.t >= TJ_T*0.5 && !TJ.res) tjResolve(); if (TJ.t >= TJ_T + 0.4) tjAfter(); }
-  for (const s of TJ.splinters){ s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 420*dt; s.r += dt*8; } TJ.splinters = TJ.splinters.filter(s => s.life < 1.4);
-  heatBar.style.width = (TJ.state === 'ride' ? Math.min(100, TJ.t/TJ_T*100) : TJ.state === 'ready' ? 0 : 100) + '%';
-  const W = TJ_W, H = TJ_H, t = TJ.state === 'ride' ? TJ.t : TJ.state === 'ready' ? 0 : TJ_T;
-  // Himmel, Tribüne mit Zuschauern und Fahnen, Wiese
-  const sky = gx.createLinearGradient(0, 0, 0, 150); sky.addColorStop(0, '#8ec8ec'); sky.addColorStop(1, '#e8f2f0'); gx.fillStyle = sky; gx.fillRect(0, 0, W, H);
-  gx.fillStyle = '#6a8a3a'; gx.fillRect(0, 150, W, H - 150);
-  gx.fillStyle = '#8a6a44'; gx.fillRect(60, 70, 520, 74); gx.fillStyle = '#a8242a'; gx.fillRect(56, 60, 528, 12);
-  for (let i=0;i<12;i++){ gx.fillStyle = i % 2 ? '#2e4a8a' : '#e8c040'; gx.beginPath(); gx.moveTo(62 + i*44, 72); gx.lineTo(84 + i*44, 72); gx.lineTo(73 + i*44, 86); gx.fill(); }
-  for (let i=0;i<22;i++){ const cx = 80 + i*23, cy = 112 + (i % 2)*10, cheer = TJ.res && TJ.res.mine ? Math.abs(Math.sin(T*8 + i))*6 : Math.sin(T*2 + i)*1.5;
-    gx.fillStyle = ['#a8242a', '#2e4a8a', '#2e6a3a', '#c88a1a', '#6a2a6a'][i % 5]; gx.fillRect(cx - 7, cy - cheer, 14, 22); gx.fillStyle = '#e8c4a0'; gx.beginPath(); gx.arc(cx, cy - 8 - cheer, 6, 0, TAU); gx.fill(); }
-  for (const fx of [40, 320, 600]){ gx.fillStyle = '#4a3020'; gx.fillRect(fx - 2, 20, 4, 130); gx.fillStyle = fx === 320 ? '#a8242a' : '#2e4a8a'; gx.beginPath(); gx.moveTo(fx + 2, 22); gx.lineTo(fx + 38 + Math.sin(T*3 + fx)*4, 30); gx.lineTo(fx + 2, 40); gx.fill(); }
-  // Der Gegner auf der anderen Seite der Schranke (etwas kleiner, weiter hinten)
-  const fx = tjFoeX(t), mx = tjMeX(t), sy = tjShieldY(t);
-  const foeY = TJ_LANE - 22 + (TJ.fell && TJ.t > TJ_T*0.5 ? 0 : 0);
-  tjHorse(fx, foeY, 0.86, -1, T*(TJ.state === 'ride' ? 1 : 0.15), '#a8242a', '#e8c040');
-  if (!(TJ.fell && TJ.t > TJ_T*0.5 + 0.05)) tjKnight(fx, foeY - (sy - (TJ_LANE - 108))*0.5, 0.86, -1, '#a8242a', 0.08, 150);
-  else { const k = Math.min(1, (TJ.t - TJ_T*0.5)/0.6); gx.save(); gx.translate(fx + 40 + k*30, foeY - 60 + k*60); gx.rotate(-k*1.4); gx.fillStyle = '#a8242a'; gx.fillRect(-12, -30, 26, 40); gx.fillStyle = '#9a9ca4'; gx.fillRect(-9, -58, 20, 28); gx.restore(); }
-  // Die Schranke (Tilt) zwischen den beiden
-  gx.fillStyle = '#7a5434'; gx.fillRect(0, TJ_LANE - 52, W, 12); gx.fillStyle = '#a8242a'; for (let i=0;i<W;i+=40) gx.fillRect(i, TJ_LANE - 52, 20, 12);
-  for (let i=10;i<W;i+=80){ gx.fillStyle = '#5a3a24'; gx.fillRect(i, TJ_LANE - 52, 6, 52); }
-  // Goldener Bereich: hier musst du zustossen
-  if (TJ.state === 'ride' || TJ.state === 'ready'){ const zx0 = tjFoeX(TJ_T*0.5 - 0.44), zx1 = tjFoeX(TJ_T*0.5 + 0.2);
-    gx.fillStyle = 'rgba(255,210,60,' + (0.16 + 0.1*Math.sin(T*6)) + ')'; gx.fillRect(Math.min(zx0, zx1), 40, Math.abs(zx1 - zx0), TJ_LANE - 40); }
-  // Du (vorne, blau-weiss), die Lanze zeigt nach der Mausposition
-  const tipY = tjTipY(), lanceAng = Math.asin(Math.max(-1, Math.min(1, (tipY - (TJ_LANE - 62))/186)));
-  tjHorse(mx, TJ_LANE + 30, 1, 1, T*(TJ.state === 'ride' ? 1 : 0.15), '#2e4a8a', '#f2ece0');
-  const broken = TJ.res && TJ.res.mine && TJ.t > TJ_T*0.5;
-  tjKnight(mx, TJ_LANE + 30 + Math.sin(T*11)*2, 1, 1, '#2e4a8a', lanceAng, broken ? 80 : 170);
-  // Zielpunkt der Lanze (Hilfe zum Zielen) und Schild des Gegners
-  if (TJ.state === 'ride' && TJ.t < TJ_T*0.5 || TJ.state === 'ready' || TJ.state === 'between'){ gx.strokeStyle = 'rgba(255,255,255,0.85)'; gx.lineWidth = 2; gx.setLineDash([5, 5]); gx.beginPath(); gx.moveTo(W/2 - 40, tipY); gx.lineTo(W/2 + 40, tipY); gx.stroke(); gx.setLineDash([]);
-    gx.fillStyle = 'rgba(255,255,255,0.9)'; gx.beginPath(); gx.arc(W/2 + 44, tipY, 4, 0, TAU); gx.fill(); }
-  for (const s of TJ.splinters){ gx.save(); gx.translate(s.x, s.y); gx.rotate(s.r); gx.fillStyle = 'rgba(232,220,192,' + (1 - s.life/1.4) + ')'; gx.fillRect(-8, -2, 16, 4); gx.restore(); }
-  // Punkte
-  gx.fillStyle = 'rgba(20,14,10,0.6)'; gx.fillRect(W - 196, 8, 186, 46); gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.textAlign = 'left';
-  gx.fillStyle = '#9ec0ff'; gx.fillText('Du (blau): ' + TJ.me, W - 186, 27); gx.fillStyle = '#ff9a9a'; gx.fillText('Gegner (rot): ' + TJ.foe, W - 186, 46);
-  gx.fillStyle = 'rgba(20,14,10,0.6)'; gx.fillRect(10, 8, 150, 26); gx.fillStyle = '#fff6e6'; gx.fillText('Durchgang ' + Math.max(1, TJ.pass) + ' von 3', 20, 26);
-  gx.fillStyle = 'rgba(255,246,230,0.95)'; gx.font = '600 15px Fredoka, Arial, sans-serif'; gx.textAlign = 'center';
-  gx.fillText(TJ.state === 'ride' ? (TJ.t < TJ_T*0.5 ? (isTouch ? 'Zielen mit ▲ ▼ – im goldenen Bereich «Stoss!»' : 'Maus hoch/runter: zielen – Klick im goldenen Bereich: Stoss!') : '') : TJ.state === 'done' ? 'Die Tjost ist vorbei' : 'Bereit? Anreiten!', W/2, H - 10);
-  gx.textAlign = 'start';
-  TJ.raf = requestAnimationFrame(tjLoop);
-}
-function renderBook(){
-  $('#bookSummary').textContent = visited.size === STATIONS.length ? 'Du hast alles entdeckt! Tippe auf ein Thema, um es nochmals zu lesen.' :
-    'Du hast ' + visited.size + ' von ' + STATIONS.length + ' Dingen entdeckt. Bei den fehlenden Dingen steht ein Tipp.';
-  let html = '';
-  for (const cat in CATS){
-    html += '<div class="book-group cat-' + cat + '"><h3>' + CATS[cat].name + '</h3><div class="entries">';
-    STATIONS.filter(s => s.cat === cat).forEach(s => {
-      html += visited.has(s.id) ? '<button class="entry found" data-id="' + s.id + '"><span class="em">' + s.icon + '</span><span>' + s.title + '</span></button>'
-        : '<div class="entry locked"><span class="em">' + s.icon + '</span><span>Noch nicht entdeckt<small>Tipp: ' + s.hint + '</small></span></div>';
-    });
-    html += '</div></div>';
-  }
-  $('#bookList').innerHTML = html;
-  $('#bookList').querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => openStation(b.dataset.id)));
-}
-$('#btnBook').addEventListener('click', () => { renderBook(); openModal('book'); });
-$('#btnReset').addEventListener('click', () => { if (confirm('Möchtest du wirklich neu beginnen? Alle entdeckten Dinge werden gelöscht.')){ visited.clear(); saveVisited(); celebrated = false; updateProgress(); renderBook(); toast('Alles zurückgesetzt. Viel Spass beim Entdecken!'); } });
-$('#btnHelp').addEventListener('click', () => { $('#btnStart').textContent = 'Weiter erkunden'; openModal('start'); });
-
+/* Knopf «Selbst ausprobieren» auf der Infokarte: startet das Mitmach-Spiel der Station in der 3D-Welt (spiele/) */
+$('#btnTry').addEventListener('click', () => { const id = SPIEL.karte; if (SPIEL.liste[id] && SPIEL.start){ closeModal(true); SPIEL.start(id); } });
 /* ---- Quiz ---- */
 let qi = 0, qscore = 0, qorder = [];
 function shuffle(a){ const b = a.slice(); for (let i=b.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; }
@@ -7188,6 +7037,8 @@ function loop(){
   if (!started){
     const a = t*0.05 + 0.6; camera.position.set(Math.cos(a)*120 - 10, 55, Math.sin(a)*120);
     camera.lookAt(-6, 0, -8);
+  } else if (SPIEL.on){
+    SPIEL.on.frame(dt, t);
   } else if (trans){
     const k = Math.min(1, (t - trans.t0)/1.8), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
     tmpV.set(player.x, player.camY, player.z); camera.position.lerpVectors(trans.from, tmpV, e);
@@ -7287,6 +7138,11 @@ qBtn.addEventListener('click', () => {
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
   loop();
 })();
+/* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
+/* Die Spiele liegen in spiele/mittel.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
+{ const WELT = { welt:'mittel', v:'1', SPIEL, sprung(){ zoneT = -1; } }, gib = o => { for (const k in o) Object.defineProperty(WELT, k, { enumerable:true, get(){ try { return o[k](); } catch(e){ return undefined; } } }); };
+  gib({ THREE:() => THREE, scene:() => scene, camera:() => camera, renderer:() => renderer, composer:() => composer, player:() => player, hotspots:() => hotspots, markers:() => markers, pickables:() => pickables, anims:() => anims, colliders:() => colliders, DECKS:() => DECKS, STATIONS:() => STATIONS, BY_ID:() => BY_ID, visited:() => visited, groundH:() => groundH, HQ:() => HQ, isTouch:() => isTouch, TEX:() => TEX, softTex:() => softTex, C:() => C, R:() => R, sstep:() => sstep, mulberry32:() => mulberry32, TAU:() => TAU, M:() => M, mk:() => mk, part:() => part, vmesh:() => vmesh, mergeGeo:() => mergeGeo, mergeParts:() => mergeParts, xf:() => xf, canvasTex:() => canvasTex, jitter:() => jitter, lathe:() => lathe, makePerson:() => makePerson, person:() => person, makeAnimal:() => makeAnimal, makeFireFx:() => makeFireFx, makeFlame:() => makeFlame, addSmoke:() => addSmoke, ikWorld:() => ikWorld, gripAt:() => gripAt, freeHand:() => freeHand, fist:() => fist, aimTool:() => aimTool, standPose:() => standPose, walkPose:() => walkPose, poseSit:() => poseSit, angLerp:() => angLerp, toast:() => toast, tell:() => tell, closeModal:() => closeModal, openStation:() => openStation, chime:() => chime, burst:() => burst, audio:() => audio, wbox:() => wbox, boxUV:() => boxUV, scaleUV:() => scaleUV, romMats:() => romMats, mMats:() => mMats, houseMats:() => houseMats, archWall:() => archWall, column:() => column, poolMat:() => poolMat, flowMat:() => flowMat, waterMat:() => waterMat, METAL:() => METAL, VC:() => VC, VCD:() => VCD, ROCK_GEOS:() => ROCK_GEOS, rockMat:() => rockMat, lowRock:() => lowRock, sunDir:() => sunDir, travelTo:() => travelTo, keep:() => keep, grp:() => grp, addHotspot:() => addHotspot, localGround:() => localGround, onDeck:() => onDeck, texFrom:() => texFrom, agedWood:() => agedWood, scatterMulti:() => scatterMulti, makeTerrain:() => makeTerrain, rnd:() => rnd, WIND:() => WIND, fbm:() => fbm, hash2:() => hash2, CAVE:() => CAVE, CAVE_Y:() => CAVE_Y, P:() => P, STANDS:() => STANDS, faceTo:() => faceTo, rockMesh:() => rockMesh, flatStone:() => flatStone, hairCard:() => hairCard, cardMat:() => cardMat, twoSided:() => twoSided, bake:() => bake, vnoise:() => vnoise, fbm3:() => fbm3, field:() => field, cnv:() => cnv, repTex:() => repTex, ANISO:() => ANISO, makeHorse:() => makeHorse, makeRider:() => makeRider, horsePose:() => horsePose, animalPose:() => animalPose, wander:() => wander, quadBatch:() => quadBatch, columnGeo:() => columnGeo, inscriptionTex:() => inscriptionTex, toStatue:() => toStatue, AQUA:() => AQUA, CITY:() => CITY, riverX:() => riverX, RIVER_Y:() => RIVER_Y, pavedStrip:() => pavedStrip, CASTLE:() => CASTLE, lin:() => lin, houseDims:() => houseDims, wallGeo:() => wallGeo, roofSlope:() => roofSlope, gableGeo:() => gableGeo, HOUSES:() => HOUSES, rcW:() => rcW, rcYaw:() => rcYaw, flatbreadGeo:() => flatbreadGeo, breadMat:() => breadMat, bumpy:() => bumpy, sheafGeo:() => sheafGeo, tuftGeo:() => tuftGeo, wheatMat:() => wheatMat, cropMats:() => cropMats, makeBasket:() => makeBasket, makePot:() => makePot, axeHeadGeo:() => axeHeadGeo, makeMould:() => makeMould, makeCrucible:() => makeCrucible, glowMat:() => glowMat, ashDecal:() => ashDecal, makeBellows:() => makeBellows, makeHeap:() => makeHeap, mPerson:() => mPerson, heaterShield:() => heaterShield });
+  window.WELT = WELT; import('./spiele/kern.js?v=' + WELT.v).then(m => m.start(WELT)).catch(e => console.warn('Mitmach-Spiele nicht geladen:', e)); }
 })();
 </script>
 </body>
