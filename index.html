@@ -102,7 +102,7 @@ body.zs-zu .zs-open{display:flex}
   .zs:not(.atstart) .zs-era:not([aria-current="true"]) .zs-txt{display:none}
   .zs:not(.atstart) .zs-era:not([aria-current="true"]){padding:3px 6px}
 }
-@media (max-width:1100px){ .zs.atstart .zs-date{display:none} }
+@media (max-width:1300px){ .zs.atstart .zs-date{display:none} }   /* sonst ragt die Leiste auf Tablets im Querformat über den Rand */
 /* Schmale Bildschirme: im Spiel senkrecht rechts unter der Karte der Welt */
 @media (max-width:979px){
   .zs:not(.atstart){left:auto;right:12px;transform:none;top:calc(env(safe-area-inset-top,0px) + 176px);flex-direction:column;border-radius:22px;padding:6px 4px}
