@@ -4629,46 +4629,248 @@ function buildPalas(){
   cseg(ix1, iz0, ix1, iz1, 0.15, -50, P2 - 0.5); csegGaps(ix1, iz0, ix1, iz1, [[1.45, 2.75]], 0.15, P2 - 0.5, PT);
   csegGaps(12.4, iz0, 12.4, iz1, [[6.9, 8.3]], 0.15, -50, CY + 2.6); csegGaps(12.4, iz0, 12.4, iz1, [[8.7, 10.1]], 0.15, P2 - 0.5, PT);
 
-  /* --- Küche: grosse Herdstelle mit Kessel und Bratspiess, der Koch rührt, ein Küchenjunge dreht den Spiess, eine Magd schneidet Gemüse --- */
-  { const fy = CY + 0.04, hx = 9.3, hz = iz0 + 0.55, hd = [];
+  /* --- Küche: grosse Herdstelle. Links hängt der Kessel an der Kette über dem Holzfeuer, rechts dreht sich das Ferkel am Bratspiess vor der Glut,
+         darunter fängt eine Pfanne das Fett auf. Der Koch rührt, kostet, würzt, begiesst den Braten und legt Holz nach. Der Küchenjunge dreht die Kurbel
+         und wischt sich zwischendurch den Schweiss ab. Die Magd schneidet Gemüse und bringt es in der Schüssel zum Kessel. --- */
+  { const fy = CY + 0.04, hx = 9.3, hz = iz0 + 0.55, hd = [], PX = hx - 0.75, PZ = hz + 0.42, PY = fy + 0.92, SX0 = hx - 0.2, sy = fy + 0.92, sz = hz + 0.66, PIGX = SX0 + 0.72, eisen = '#2a2a2c';
     hd.push(part(new THREE.BoxGeometry(3.6, 0.35, 1.3), '#8a8274', hx, fy + 0.17, hz + 0.25), part(new THREE.BoxGeometry(0.4, 2.2, 1.3), '#9a9282', hx - 1.9, fy + 1.1, hz + 0.25), part(new THREE.BoxGeometry(0.4, 2.2, 1.3), '#9a9282', hx + 1.9, fy + 1.1, hz + 0.25));
     hd.push(part(new THREE.BoxGeometry(4.2, 0.35, 1.5), '#9a9282', hx, fy + 2.35, hz + 0.35), part(new THREE.BoxGeometry(3.4, 1.6, 0.9), '#8a8274', hx, fy + 3.3, hz + 0.1));
     hd.push(part(new THREE.BoxGeometry(3.4, 1.9, 0.05), '#1a1410', hx, fy + 1.3, iz0 + 0.03));
-    hd.push(part(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 5), '#2a2a2c', hx - 0.6, fy + 1.6, hz + 0.3), part(new THREE.CylinderGeometry(0.02, 0.02, 3.4, 6), '#2a2a2c', hx, fy + 1.0, hz + 0.55, 0, 0, Math.PI/2));
+    // Kesselstange mit Kette, Ständer für den Spiess, Fettpfanne
+    hd.push(part(new THREE.CylinderGeometry(0.022, 0.022, 3.4, 6), eisen, hx, fy + 2.12, PZ, 0, 0, Math.PI/2));
+    for (let i=0;i<16;i++) hd.push(part(new THREE.TorusGeometry(0.03, 0.007, 5, 10), eisen, PX, fy + 2.09 - i*0.05, PZ, 0, i % 2 ? Math.PI/2 : 0, 0));
+    for (const sx of [SX0 + 0.08, SX0 + 1.38]){ hd.push(part(new THREE.CylinderGeometry(0.018, 0.022, sy - fy - 0.38, 6), eisen, sx, (sy + fy + 0.32)/2, sz), part(new THREE.BoxGeometry(0.22, 0.025, 0.22), eisen, sx, fy + 0.362, sz));
+      for (const sd of [-1, 1]) hd.push(part(new THREE.CylinderGeometry(0.01, 0.012, 0.11, 5), eisen, sx, sy + 0.012, sz + sd*0.032, sd*0.35, 0, 0)); }
+    hd.push(part(new THREE.BoxGeometry(0.86, 0.03, 0.3), eisen, PIGX, fy + 0.37, sz));
+    for (const [x, z, w, d] of [[PIGX, sz - 0.15, 0.86, 0.02], [PIGX, sz + 0.15, 0.86, 0.02], [PIGX - 0.43, sz, 0.02, 0.3], [PIGX + 0.43, sz, 0.02, 0.3]]) hd.push(part(new THREE.BoxGeometry(w, 0.05, d), eisen, x, fy + 0.395, z));
+    // Holzvorrat in der Nische links vom Herd (die Scheite zeigen nach vorn), Kräuterbüschel am Rauchfang, Hocker
+    const HOLZ = [6.838, fy + 0.72, hz + 0.37];
+    for (let r=0;r<4;r++) for (let j=0;j<4;j++) if (!(r === 3 && (j === 0 || j === 3))) hd.push(part(new THREE.CylinderGeometry(0.072 + ((r + j) % 3)*0.007, 0.08, 0.58, 8).rotateX(Math.PI/2), (r + j) % 2 ? '#6a4a2e' : '#7a5636', 6.56 + j*0.172 + (r % 2)*0.02, fy + 0.085 + r*0.158, hz + 0.08 + ((r*3 + j) % 3)*0.02));
+    for (let i=0;i<5;i++){ const x = hx - 1.24 + i*0.62; hd.push(part(new THREE.ConeGeometry(0.07, 0.3, 7), i % 2 ? '#5e7a3a' : '#7a8a4a', x, fy + 2.3, hz + 1.15, Math.PI, 0, 0), part(new THREE.CylinderGeometry(0.004, 0.004, 0.08, 4), '#8a7450', x, fy + 2.47, hz + 1.13)); }
+    hd.push(part(new THREE.BoxGeometry(0.34, 0.3, 0.34), '#6a4a2e', hx + 1.95, fy + 0.15, hz + 1.45));
     vmesh(hd, g);
-    const ff = new THREE.Group(); ff.position.set(hx - 0.2, fy + 0.36, hz + 0.3); g.add(ff); makeFireFx(ff, 0.38, 5.5); addSmoke(g, 4, hx, fy + 2.0, hz + 0.3, 0.3, '#8a8478', 1.0);
-    const pot = new THREE.Group(); pot.position.set(hx - 0.6, fy + 0.95, hz + 0.3); g.add(pot);
-    mk(new THREE.SphereGeometry(0.32, 14, 10, 0, TAU, Math.PI/2.4, Math.PI/1.7), M('#2a2a2c', { tex:null, metalness:0.6, roughness:0.5, side:THREE.DoubleSide }), pot, 0, 0, 0);
-    mk(new THREE.CircleGeometry(0.28, 14).rotateX(-Math.PI/2), M('#b89a5a', { tex:null, roughness:0.4 }), pot, 0, 0.1, 0); addSmoke(pot, 3, 0, 0.3, 0, 0.12, '#e8e4dc', 0.7);
-    // Bratspiess mit einem Ferkel
-    const spit = new THREE.Group(); spit.position.set(hx, fy + 1.0, hz + 0.55); g.add(spit);
-    { const pig = makeAnimal('pig', 72, { col:{ back:'#a85a2a', flank:'#b8662e', belly:'#c07032', leg:'#9a5024', face:'#a85a2a', muzzle:'#b06a3a' } }); pig.scale.setScalar(0.35); pig.rotation.y = Math.PI/2; pig.position.set(0.5, -0.17, 0); spit.add(pig);
-      animalPose(pig.userData.rig, 0, { lie:1, graze:false }); const am = M('#8a4a1a', { tex:'skin', roughness:0.45 }); pig.traverse(m => { if (m.isMesh) m.material = am; }); }
-    // Arbeitstisch mit Gemüse, Brot und Messer; Regal mit Töpfen
-    const tb = []; tb.push(part(new THREE.BoxGeometry(2.2, 0.08, 0.9), '#8a6a44', 9.2, fy + 0.86, -11.4)); for (const [a, b] of [[-1, -0.38], [1, -0.38], [-1, 0.38], [1, 0.38]]) tb.push(part(new THREE.BoxGeometry(0.08, 0.86, 0.08), '#5a3e28', 9.2 + a, fy + 0.43, -11.4 + b));
-    for (let i=0;i<10;i++) tb.push(part(new THREE.SphereGeometry(0.06 + (i % 3)*0.015, 8, 6), ['#e88a2a', '#d8c060', '#6a9a3a', '#c8a080', '#8a3a6a'][i % 5], 8.4 + (i % 5)*0.2, fy + 0.95, -11.6 + Math.floor(i/5)*0.25));
-    tb.push(part(new THREE.SphereGeometry(0.15, 10, 8).scale(1, 0.6, 1.3), '#b8783a', 9.9, fy + 0.96, -11.3), part(new THREE.BoxGeometry(0.25, 0.01, 0.03), '#b8bcc4', 9.5, fy + 0.91, -11.15));
+    mk(new THREE.PlaneGeometry(0.8, 0.26).rotateX(-Math.PI/2), M('#c88a2a', { tex:null, roughness:0.12, metalness:0.1 }), g, PIGX, fy + 0.392, sz).castShadow = false;
+    const holzOben = mk(new THREE.CylinderGeometry(0.072, 0.08, 0.58, 8).rotateX(Math.PI/2), M('#7a5636', { tex:'wood' }), g, HOLZ[0], HOLZ[1] - 0.03, hz + 0.08);
+    // Rauch und Dampf steigen nur bis in den Rauchfang
+    const rauch = (n, x, y, z, hoch, breit, col, gross, stark) => { for (let i=0;i<n;i++){ const m = new THREE.SpriteMaterial({ map:TEX.smoke.map, color:new THREE.Color(col), transparent:true, opacity:0, depthWrite:false }), s = new THREE.Sprite(m); g.add(s); const ph = i/n;
+        anims.push(t => { const k = (t*0.16 + ph) % 1; s.position.set(x + Math.sin(k*6 + i)*breit*k, y + k*hoch, z + Math.cos(k*5 + i)*breit*0.5*k); const sc = 0.25 + k*gross; s.scale.set(sc, sc, 1); m.opacity = Math.sin(k*Math.PI)*stark; }); } };
+    const ohneRauch = fx => { for (const o of fx.group.children.slice()) if (o.isSprite && o.material.map === TEX.smoke.map) fx.group.remove(o); return fx; };
+    // Feuer A unter dem Kessel (Scheite), Glutbett B mit kleinen Flammen hinter dem Spiess; ein gemeinsames Feuerlicht
+    const ffA = new THREE.Group(); ffA.position.set(PX, fy + 0.35, PZ); g.add(ffA); const fxA = ohneRauch(makeFireFx(ffA, 0.3, 0, true, true));
+    const glutM = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9, metalness:0, emissive:lin(1.0, 0.24, 0.03), emissiveIntensity:1.4 });
+    { const dunkel = [], hell = [], rr = mulberry32(733); for (let i=0;i<70;i++){ const x = SX0 + 0.05 + rr()*1.35, z = hz + 0.14 + rr()*0.3, s = 0.024 + rr()*0.022; (i % 3 ? hell : dunkel).push(part(ROCK_GEOS[i % 8], i % 3 ? '#3a1408' : '#16110d', x, fy + 0.36 + rr()*0.025, z, rr()*3, rr()*3, rr()*3, s*1.3, s*0.7, s)); }
+      g.add(new THREE.Mesh(mergeParts(dunkel), new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, metalness:0 }))); g.add(new THREE.Mesh(mergeParts(hell), glutM)); }
+    const flB = [SX0 + 0.38, SX0 + 1.05].map(x => { const f = new THREE.Group(); f.position.set(x, fy + 0.38, hz + 0.28); g.add(f); makeFireFx(f, 0.2, 0, false); return f; });
+    const feuerL = new THREE.PointLight(0xff8a3c, 6, 0, 2); feuerL.position.set(hx - 0.3, fy + 0.72, hz + 0.26); g.add(feuerL);
+    rauch(4, PX, fy + 0.9, PZ - 0.3, 1.25, 0.2, '#8a8478', 0.8, 0.26); rauch(4, PIGX, fy + 0.7, hz + 0.2, 1.5, 0.3, '#8a8478', 0.9, 0.2); rauch(4, PX, PY + 0.2, PZ, 1.0, 0.12, '#f0ece4', 0.6, 0.3);
+    // Kessel mit Henkel: die Suppe brodelt
+    const pot = new THREE.Group(); pot.position.set(PX, PY, PZ); g.add(pot); const potM = M(eisen, { tex:null, metalness:0.6, roughness:0.5, side:THREE.DoubleSide });
+    mk(new THREE.SphereGeometry(0.32, 16, 10, 0, TAU, Math.PI/2.4, Math.PI/1.7), potM, pot); mk(new THREE.TorusGeometry(0.31, 0.014, 6, 22).rotateX(Math.PI/2), potM, pot, 0, 0.083, 0);
+    mk(new THREE.TorusGeometry(0.3, 0.011, 5, 18, Math.PI), potM, pot, 0, 0.083, 0);
+    mk(new THREE.CircleGeometry(0.3, 18).rotateX(-Math.PI/2), M('#b8924e', { tex:null, roughness:0.35 }), pot, 0, 0.05, 0).castShadow = false;
+    const blasen = []; { const bm = M('#d8b878', { tex:null, roughness:0.3 }), rr = mulberry32(735); for (let i=0;i<9;i++){ const a = rr()*TAU, r = Math.sqrt(rr())*0.22, b = mk(new THREE.SphereGeometry(1, 8, 6), bm, pot, Math.cos(a)*r, 0.055, Math.sin(a)*r); b.castShadow = false; blasen.push(b); }
+      const st = []; for (let i=0;i<10;i++){ const a = rr()*TAU, r = Math.sqrt(rr())*0.23; st.push(part(new THREE.BoxGeometry(0.035, 0.02, 0.03), ['#e08a2a', '#6a9a3a', '#e8dcc8', '#7a3a6a'][i % 4], Math.cos(a)*r, 0.058, Math.sin(a)*r, 0, rr()*3, 0)); } vmesh(st, pot); }
+    // Bratspiess mit Kurbel und einem Ferkel
+    const spit = new THREE.Group(); spit.position.set(SX0, sy, sz); g.add(spit);
+    mk(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 6).rotateZ(Math.PI/2).translate(0.75, 0, 0), potM, spit); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.15, 6).translate(1.5, 0.075, 0), potM, spit);
+    mk(new THREE.CylinderGeometry(0.022, 0.022, 0.17, 8).rotateZ(Math.PI/2).translate(1.585, 0.15, 0), M('#7a5636', { tex:'wood' }), spit);
+    const am = M('#8a4a1a', { tex:'skin', roughness:0.45 }).clone();
+    { const pig = makeAnimal('pig', 72, { col:{ back:'#a85a2a', flank:'#b8662e', belly:'#c07032', leg:'#9a5024', face:'#a85a2a', muzzle:'#b06a3a' } }); pig.scale.setScalar(0.35); pig.rotation.y = Math.PI/2; pig.position.set(0.72, -0.17, 0); spit.add(pig);
+      animalPose(pig.userData.rig, 0, { lie:1, graze:false }); pig.traverse(m => { if (m.isMesh) m.material = am; }); }
+    const fettM = M('#d89a3a', { tex:null, roughness:0.15 });
+    const tropfen = [0, 1, 2, 3].map(() => { const d = mk(new THREE.SphereGeometry(0.012, 6, 5), fettM, g); d.castShadow = false; return d; });
+    const strahl = mk(new THREE.CylinderGeometry(0.008, 0.012, 1, 5).translate(0, -0.5, 0), fettM, g); strahl.visible = false; strahl.castShadow = false;
+    const NF = 16, fpos = new Float32Array(NF*3), fgeo = new THREE.BufferGeometry(), fv = []; fgeo.setAttribute('position', new THREE.BufferAttribute(fpos, 3)); for (let i=0;i<NF;i++) fv.push([0, 0, 0]);
+    const funkM = new THREE.PointsMaterial({ map:softTex, color:lin(2.6, 1.0, 0.25), size:0.06, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false }), funken = new THREE.Points(fgeo, funkM); funken.frustumCulled = false; g.add(funken);
+    const NS = 14, spos = new Float32Array(NS*3), sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.BufferAttribute(spos, 3));
+    const salzM = new THREE.PointsMaterial({ color:new THREE.Color('#ffffff'), size:0.018, transparent:true, opacity:0 }), salz = new THREE.Points(sgeo, salzM); salz.frustumCulled = false; g.add(salz);
+    // Arbeitstisch: Schneidebrett, Schüssel, Brot und Gemüse, wie es im Mittelalter wuchs (Kohl, Rüben, Lauch, Zwiebeln, Möhren); Regal mit Töpfen
+    const tb = [], TY = fy + 0.9, BRX = 9.2, BRZ = -11.68, SCX = BRX - 0.45, SCZ = BRZ + 0.02; tb.push(part(new THREE.BoxGeometry(2.2, 0.08, 0.9), '#8a6a44', 9.2, fy + 0.86, -11.4)); for (const [a, b] of [[-1, -0.38], [1, -0.38], [-1, 0.38], [1, 0.38]]) tb.push(part(new THREE.BoxGeometry(0.08, 0.86, 0.08), '#5a3e28', 9.2 + a, fy + 0.43, -11.4 + b));
+    tb.push(part(new THREE.BoxGeometry(0.5, 0.03, 0.3), '#a8824e', BRX, TY + 0.015, BRZ));
+    for (const [x, z, r] of [[9.9, -11.12, 0.13], [10.14, -11.26, 0.11]]){ tb.push(part(new THREE.SphereGeometry(r, 12, 9), '#8ab05a', x, TY + r*0.9, z, 0, 0, 0, 1, 0.9, 1)); for (let i=0;i<5;i++){ const a = i/5*TAU + x; tb.push(part(new THREE.SphereGeometry(r*0.75, 8, 6), '#5e8a3a', x + Math.cos(a)*r*0.45, TY + r*0.62, z + Math.sin(a)*r*0.45, 0, 0, 0, 1, 0.75, 1)); } }
+    for (let i=0;i<5;i++){ const x = 8.36 + (i % 3)*0.045, z = -11.34 + i*0.06, c = ['#e08a2a', '#7a3a6a', '#e6c458', '#e08a2a', '#7a3a6a'][i]; tb.push(part(new THREE.ConeGeometry(0.027, 0.22, 7).rotateZ(Math.PI/2), c, x, TY + 0.028, z, 0, 0.25 - i*0.1, 0), part(new THREE.ConeGeometry(0.03, 0.1, 5).rotateZ(-Math.PI/2), '#4e8a34', x + 0.15, TY + 0.03, z - 0.04 + i*0.014, 0, 0.25 - i*0.1, 0)); }
+    for (let i=0;i<3;i++){ const x = BRX + 0.4 + (i % 2)*0.03, z = BRZ + 0.17 + i*0.06; tb.push(part(new THREE.CylinderGeometry(0.022, 0.024, 0.2, 7).rotateZ(Math.PI/2), '#eef0e2', x + 0.1, TY + 0.024, z), part(new THREE.CylinderGeometry(0.03, 0.022, 0.24, 7).rotateZ(Math.PI/2), '#5e8a3a', x + 0.32, TY + 0.03, z)); }
+    for (const [x, z] of [[9.5, -11.12], [9.62, -11.2], [9.56, -11.03], [9.7, -11.1]]) tb.push(part(new THREE.SphereGeometry(0.048, 9, 7), '#c8964e', x, TY + 0.04, z, 0, 0, 0, 1, 0.85, 1), part(new THREE.ConeGeometry(0.012, 0.045, 5), '#a8763e', x, TY + 0.095, z));
+    for (const [x, z] of [[8.78, -11.08], [8.9, -11.2], [8.72, -11.24]]) tb.push(part(new THREE.SphereGeometry(0.06, 10, 7), '#efe6d2', x, TY + 0.05, z), part(new THREE.SphereGeometry(0.045, 8, 6), '#9a4a7a', x, TY + 0.075, z, 0, 0, 0, 1, 0.7, 1), part(new THREE.ConeGeometry(0.014, 0.07, 5), '#efe6d2', x + 0.06, TY + 0.03, z, 0, 0, -Math.PI/2));
+    tb.push(part(new THREE.SphereGeometry(0.16, 12, 8), '#b8783a', 9.2, TY + 0.075, -11.12, 0, 0.5, 0, 1, 0.55, 1.25), part(new THREE.SphereGeometry(0.13, 12, 8), '#c08a4a', 10.05, TY + 0.065, -11.72, 0, 0, 0, 1, 0.55, 1));
     for (const y of [1.2, 1.8]) tb.push(part(new THREE.BoxGeometry(0.4, 0.05, 2.4), '#6a4a2e', ix0 + 0.22, fy + y, -10.0));
     vmesh(tb, g);
     for (let i=0;i<6;i++){ const p = makePot(i % 2 ? 'krug' : 'topf', 'fired', 60 + i); p.position.set(ix0 + 0.22, fy + (i < 3 ? 1.23 : 1.83), -10.8 + (i % 3)*0.75); p.scale.setScalar(0.75); g.add(p); }
-    for (let i=0;i<3;i++) makeSack(i % 2 ? '#c8b48a' : '#b8a47a', g).position.set(11.5, fy, -8.4 + i*0.0 - i*0.45);
+    for (let i=0;i<3;i++) makeSack(i % 2 ? '#c8b48a' : '#b8a47a', g).position.set(11.5, fy, -8.4 - i*0.45);
     makeBarrel(g, 6.9, fy, -9.6, 1);
-    const cook = mPerson(g, { skin:'#e0b898', hair:'#6a4a2a', beard:true, cloth:'#e8e0cc', sleeves:true, apron:'#f4f0e6', leggings:'#5a4a3a', beret:'#f4f0e6' }, hx - 0.6, hz + 1.25, Math.PI);
-    const spoon = new THREE.Group(); mk(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6).translate(0, 0.45, 0), M('#7a5636', { tex:'wood' }), spoon); fist(spoon, cook.arms[0].hand, 0.2);
-    const boy = mPerson(g, Object.assign(peasantO(141, false, true), { hood:null, strawhat:false, apron:'#e8e0cc' }), hx + 1.5, hz + 1.25, Math.PI); poseSit(boy, 0.32);
-    wbox(g, 0.35, 0.3, 0.35, M('#6a4a2e', { tex:'wood' }), hx + 1.5, fy, hz + 1.25, 0, 0.6);
-    const maid = mPerson(g, Object.assign(peasantO(142, true), { apron:'#e8e0cc', cloth:'#8a6a5a' }), 9.2, -10.6, Math.PI);
-    const knife = new THREE.Group(); mk(new THREE.BoxGeometry(0.02, 0.2, 0.01), METAL.iron(), knife, 0, 0.12, 0); fist(knife, maid.arms[0].hand, 0);
-    const H = new THREE.Vector3();
-    anims.push(t => { pot.updateWorldMatrix(true, false); const a = t*2.2; H.set(Math.cos(a)*0.14, 0.15, Math.sin(a)*0.14); pot.localToWorld(H); H.y += 0.6; ikWorld(cook, 0, H); cook.spine.rotation.x = 0.2; cook.head.rotation.x = 0.3;
-      cook.face.talk = Math.max(0, Math.sin(t*5))*0.4*(Math.sin(t*0.3) > 0.3 ? 1 : 0);
-      spit.rotation.x = t*0.8; H.set(hx + 1.75 + CASTLE.x, fy + 1.0 + Math.sin(t*0.8)*0.2, hz + 0.55 + Math.cos(t*0.8)*0.2 + CASTLE.z); ikWorld(boy, 1, H); boy.head.rotation.y = Math.sin(t*0.4)*0.3;
-      maid.spine.updateWorldMatrix(true, false); H.set(0.05, 0.38 + Math.abs(Math.sin(t*5))*0.08, 0.38); maid.spine.localToWorld(H); ikWorld(maid, 0, H); H.set(-0.12, 0.3, 0.38); maid.spine.localToWorld(H); ikWorld(maid, 1, H); maid.head.rotation.x = 0.4; });
-    cseg(hx - 2.1, hz + 0.95, hx + 2.1, hz + 0.95, 0.12, -50, CY + 2.6); cbox4(8.05, 10.35, -11.9, -10.9, 0.05, -50, CY + 2.6);
-    for (const p of [cook, maid]) ccirc(p.g.position.x, p.g.position.z, 0.35, -50, CY + 2.6); ccirc(hx + 1.5, hz + 1.25, 0.35, -50, CY + 2.6);
+    // Gemüse auf dem Brett (wird beim Schneiden kürzer), geschnittene Scheiben, Messer, Schüssel
+    const gemM = M('#dfe6c8', { tex:null, roughness:0.7 }).clone(), schM = M('#d6e2b4', { tex:null, roughness:0.7 }).clone(), GEM = [new THREE.Color('#dfe6c8'), new THREE.Color('#e08a2a'), new THREE.Color('#dfe6c8')], SCH = [new THREE.Color('#d6e2b4'), new THREE.Color('#e89a3a'), new THREE.Color('#d6e2b4')];
+    const lauch = new THREE.Group(); g.add(lauch); mk(new THREE.CylinderGeometry(0.024, 0.024, 0.3, 8).rotateZ(Math.PI/2).translate(0.15, 0, 0), gemM, lauch);
+    const haufen = new THREE.Group(); g.add(haufen); const scheiben = []; for (let i=0;i<7;i++) scheiben.push(mk(new THREE.CylinderGeometry(0.023, 0.023, 0.012, 8).rotateZ(Math.PI/2 - 0.5), schM, haufen, BRX - 0.09 - (i % 4)*0.028, TY + 0.045 + Math.floor(i/4)*0.012, BRZ + ((i*7) % 5 - 2)*0.018));
+    const messerBau = parent => { const k = new THREE.Group(); mk(new THREE.CylinderGeometry(0.013, 0.013, 0.09, 6).translate(0, 0.045, 0), M('#5a3e28', { tex:'wood' }), k); mk(new THREE.BoxGeometry(0.036, 0.2, 0.004).translate(0.006, 0.19, 0), METAL.iron(), k); if (parent) parent.add(k); return k; };
+    const MG = [BRX - 0.155, TY + 0.1, BRZ - 0.12], messer2 = messerBau(g); messer2.position.set(MG[0] - 0.045, TY + 0.036, MG[2]); messer2.rotation.set(Math.PI/2, 0, -Math.PI/2);
+    const schuessel = new THREE.Group(); schuessel.rotation.order = 'YXZ'; schuessel.position.set(SCX, TY, SCZ); g.add(schuessel); mk(new THREE.SphereGeometry(0.15, 14, 8, 0, TAU, Math.PI/2, Math.PI/2).translate(0, 0.15, 0), M('#8a6a44', { tex:'wood', side:THREE.DoubleSide }), schuessel).scale.set(1, 0.6, 1);
+    const fuellung = new THREE.Group(); schuessel.add(fuellung); { const st = [], rr = mulberry32(737); for (let i=0;i<16;i++){ const a = rr()*TAU, r = Math.sqrt(rr())*0.09; st.push(part(new THREE.BoxGeometry(0.03, 0.022, 0.028), ['#dfe6c8', '#e08a2a', '#cfe0a8', '#e89a3a'][i % 4], Math.cos(a)*r, 0.045 + rr()*0.03, Math.sin(a)*r, rr(), rr()*3, rr())); } vmesh(st, fuellung); }
+    const guss = []; for (let i=0;i<6;i++){ const b = mk(new THREE.BoxGeometry(0.03, 0.022, 0.028), M(['#dfe6c8', '#e08a2a', '#cfe0a8'][i % 3], { tex:null }), g); b.visible = false; b.castShadow = false; guss.push(b); }
+    // Scheit, das der Koch trägt, und das frisch aufgelegte Scheit im Feuer
+    const scheit = mk(new THREE.CylinderGeometry(0.072, 0.08, 0.58, 8), M('#7a5636', { tex:'wood' }), g); scheit.visible = false;
+    const scheitF = mk(new THREE.CylinderGeometry(0.072, 0.08, 0.58, 8), M('#4a3524', { tex:'wood' }), g); scheitF.visible = false;
+    // ---- Die drei in der Küche
+    const A = [PX, hz + 1.12], Bp = [PIGX - 0.07, hz + 1.32], W1 = [7.3, hz + 1.32], Cw = [HOLZ[0], hz + 0.97], Fp = [PX - 0.36, hz + 1.05], M0 = [BRX, -12.15], Ms = [PX - 0.6, hz + 1.12];
+    const cook = mPerson(g, { skin:'#e0b898', hair:'#6a4a2a', beard:true, cloth:'#e8e0cc', sleeves:true, apron:'#f4f0e6', leggings:'#5a4a3a', beret:'#f4f0e6' }, A[0], A[1], Math.PI);
+    mk(new THREE.SphereGeometry(0.05, 8, 6), M('#8a6a44', { tex:'leather' }), cook.spine, 0.2, 0.0, 0.12).scale.set(0.8, 1.2, 0.7);
+    const kelleBau = parent => { const k = new THREE.Group(); mk(new THREE.CylinderGeometry(0.013, 0.016, 0.7, 6).translate(0, 0.35, 0), M('#7a5636', { tex:'wood' }), k); mk(new THREE.SphereGeometry(0.06, 10, 6, 0, TAU, Math.PI/2, Math.PI/2).rotateX(Math.PI/2).translate(0, 0.72, 0), M('#6a4a2e', { tex:'wood', side:THREE.DoubleSide }), k); if (parent) parent.add(k); return k; };
+    const kelle = kelleBau(); fist(kelle, cook.arms[0].hand, 0.08);
+    const KR = new THREE.Vector3(0, -0.38, -0.925).normalize(), kelle2 = kelleBau(pot); kelle2.position.set(0.05, -0.05, -0.05).addScaledVector(KR, -0.72); kelle2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), KR); kelle2.visible = false;
+    const BX = SX0 + 1.585, BZ = hz + 1.02;
+    const boy = mPerson(g, Object.assign(peasantO(141, false, true), { hood:null, strawhat:false, apron:'#e8e0cc' }), BX, BZ, Math.PI);
+    const maid = mPerson(g, Object.assign(peasantO(142, true), { apron:'#e8e0cc', cloth:'#8a6a5a' }), M0[0], M0[1], 0);
+    const messer = messerBau(); fist(messer, maid.arms[0].hand, 0.045);
+    const V3 = () => new THREE.Vector3(), T1 = V3(), HA = V3(), T2 = V3(), H2 = V3(), Kp = V3(), Dv = V3(), Fv = V3(), UPv = new THREE.Vector3(0, 1, 0), Xv = new THREE.Vector3(1, 0, 0), Zv = new THREE.Vector3(0, 0, 1), QA = new THREE.Quaternion(), QB = new THREE.Quaternion();
+    // weich nachgeführte Hände: Koch (Kellenspitze, rechte und linke Hand, Öffnung der Kelle), Magd (rechts, links, Messerrichtung), Junge (rechte Hand)
+    const cT = V3(), cH = V3(), cL = V3(), cF = new THREE.Vector3(1, 0, 0), mR = V3(), mL = V3(), mD = new THREE.Vector3(0, 0, 1), bR = V3();
+    const E = { dt:0.016, flare:0, glanz:0, schub:0, salz:0, platsch:0, tScheit:-99, tNimm:-99, guss:-9, legte:false, goss:false, begoss:false, dreh:1, wink:0, hatKelle:true, hatMesser:true, start:true, sx:0, sy:0, sz:0 };
+    const lw = (x, y, z, o) => { o.set(x, y, z); return g.localToWorld(o); };
+    const sp = (p, x, y, z, o) => { p.spine.updateWorldMatrix(true, false); o.set(x, y, z); return p.spine.localToWorld(o); };   // Punkt am eigenen Oberkörper (Schultern bei y = 0.53)
+    const weich = (v, ziel, rate) => v.lerp(ziel, 1 - Math.exp(-E.dt*(rate || 14)));
+    const nah = (p, d) => { p.g.getWorldPosition(Kp); return Math.hypot(Kp.x - camera.position.x, Kp.z - camera.position.z) < d && Math.abs(camera.position.y - Kp.y - 1.5) < 1.6; };
+    const kopf = (p, x, y) => { p.head.rotation.x += (x - p.head.rotation.x)*0.1; p.head.rotation.y += ((y || 0) - p.head.rotation.y)*0.1; };
+    const neige = (p, x, y) => { const a = 1 - Math.exp(-E.dt*9); p._nx = (p._nx || 0) + (x - (p._nx || 0))*a; p._ny = (p._ny || 0) + ((y || 0) - (p._ny || 0))*a; p.spine.rotation.set(p._nx, p._ny, 0); };
+    const beuge = (p, k) => { for (const l of p.legs){ l.hip.rotation.x = -0.8*k; l.knee.rotation.x = 1.35*k; } p.hips.position.y = 0.015 + 0.42*Math.cos(0.8*k) + 0.445*Math.cos(0.55*k); };
+    const schwing = (p, i) => { const th = _wpL[i].th; p.arms[i].sh.rotation.set(-th*0.8, 0, i ? 0.08 : -0.08); p.arms[i].el.rotation.x = -0.25 - Math.max(0, -th)*0.7; freeHand(p, i); };
+    const funkenStart = (x, z, breit) => { for (let i=0;i<NF;i++){ fv[i][0] = (Math.random() - 0.5)*1.4; fv[i][1] = 0.8 + Math.random()*1.8; fv[i][2] = (Math.random() - 0.5)*0.6; fpos[i*3] = x + (Math.random() - 0.5)*breit; fpos[i*3 + 1] = fy + 0.45; fpos[i*3 + 2] = z; } E.flare = 1; };
+    // Zuerst: was nur zeitweise zu sehen ist, ausblenden (die Abläufe blenden es wieder ein); beim ersten Bild die Hände an ihren Platz setzen
+    anims.push((t, dt) => { E.dt = Math.min(0.1, dt || 0.016); g.updateWorldMatrix(true, false); scheit.visible = false; strahl.visible = false; E.salz = 0;
+      if (E.start){ E.start = false; lw(PX, PY + 0.02, PZ, cT); lw(PX + 0.05, PY + 0.44, PZ + 0.46, cH); sp(cook, 0.17, 0.12, 0.08, cL); lw(BRX - 0.04, TY + 0.2, BRZ - 0.09, mR); lw(BRX + 0.1, TY + 0.1, BRZ, mL); lw(BX, sy, sz, bR); } });
+    // ---- Der Koch: Kelle (Spitze und Hand) und linke Hand werden weich zum jeweiligen Ziel geführt
+    const kelleZu = (tip, hand, flat, grip, rate) => { weich(cT, tip, rate); weich(cH, hand, rate); weich(cF, flat || Xv, 8); ikWorld(cook, 0, cH); freeHand(cook, 0); Dv.subVectors(cT, cH).normalize(); aimTool(kelle, cook.arms[0].hand, Dv, cF, grip === undefined ? 0.08 : grip); };
+    const linksZu = (ziel, rate) => { weich(cL, ziel, rate); ikWorld(cook, 1, cL); freeHand(cook, 1); };
+    const links = () => linksZu(sp(cook, 0.17, 0.12, 0.08, Kp));   // linke Hand in die Hüfte
+    const ruehrPunkt = a => { lw(PX + Math.cos(a)*0.15, PY + 0.02, PZ + Math.sin(a)*0.15, T1); HA.copy(T1); HA.x += 0.05; HA.y += 0.42; HA.z += 0.46; };
+    const kelleRuhe = () => { pot.updateWorldMatrix(true, false); T1.set(0.05, -0.05, -0.05); HA.copy(T1).addScaledVector(KR, -0.64); pot.localToWorld(T1); pot.localToWorld(HA); };   // die Kelle lehnt im Kessel
+    const ruehren = t => { const a = t*2.0; neige(cook, 0.28, Math.sin(a)*0.07); pot.rotation.z = Math.sin(a)*0.018;
+      if (nah(cook, 4.2) && (t % 11) < 3.5){ lookAtW(cook, camera.position, 0.08); cook.face.talk = Math.max(0, Math.sin(t*6))*0.35; } else { kopf(cook, 0.36); cook.face.talk = 0; }
+      links();
+      if (!E.hatKelle){ kelleRuhe(); weich(cH, HA, 9); cT.copy(T1); ikWorld(cook, 0, cH); freeHand(cook, 0); if (cH.distanceTo(HA) < 0.06) E.hatKelle = true; return; }
+      ruehrPunkt(a); kelleZu(T1, HA); };
+    const kosten = k => { const u = sstep(0, 0.25, k)*(1 - sstep(0.72, 1, k)); neige(cook, 0.28 - 0.22*u, 0); cook.head.rotation.y *= 0.9;
+      cook.head.rotation.x += (0.36*(1 - u) + (k > 0.3 && k < 0.5 ? 0.12 : 0) + (k > 0.74 && k < 0.95 ? Math.sin((k - 0.74)/0.21*TAU*1.5)*0.14 : 0) - cook.head.rotation.x)*0.2; cook.face.talk = k > 0.3 && k < 0.44 ? 0.5 : 0;
+      ruehrPunkt(0.8); cook.head.updateWorldMatrix(true, false); T2.set(0, 0.05, 0.19); cook.head.localToWorld(T2); H2.copy(T2); H2.x += 0.27; H2.y -= 0.2; H2.z += 0.05;
+      T1.lerp(T2, u); HA.lerp(H2, u); T1.y += Math.sin(u*Math.PI)*0.1; kelleZu(T1, HA, u > 0.15 ? UPv : Xv, 0.08 + u*0.36); links(); };
+    const trageKelle = () => { neige(cook, 0.035, cook._twS || 0); sp(cook, -0.23, 0.14, 0.2, HA); const y = cook.g.rotation.y; T1.set(HA.x + Math.sin(y)*0.4, HA.y + 0.45, HA.z + Math.cos(y)*0.4); kelleZu(T1, HA, UPv, 0.08, 30); schwing(cook, 1); cook.arms[1].hand.getWorldPosition(cL); kopf(cook, 0); cook.face.talk = 0; };
+    const begiessen = k => { const q = (k*2) % 1, dip = sstep(0, 0.28, q)*(1 - sstep(0.34, 0.58, q)), ueber = sstep(0.34, 0.6, q)*(1 - sstep(0.9, 1, q)), kipp = sstep(0.62, 0.72, q)*(1 - sstep(0.84, 0.92, q));
+      beuge(cook, dip*0.45); neige(cook, 0.18 + dip*0.4, 0); kopf(cook, 0.42); links();
+      lw(PIGX, fy + 0.66, sz + 0.26, T1); lw(PIGX + 0.06, fy + 1.27, sz + 0.5, HA);
+      lw(PIGX + 0.1, fy + 0.41, sz, T2); lw(PIGX + 0.18, fy + 0.9, sz + 0.4, H2); T1.lerp(T2, dip); HA.lerp(H2, dip);
+      lw(PIGX, sy + 0.3, sz, T2); lw(PIGX + 0.12, sy + 0.4, sz + 0.46, H2); T1.lerp(T2, ueber); HA.lerp(H2, ueber);
+      Fv.set(0, 1 - kipp*1.35, -kipp*1.4).normalize(); kelleZu(T1, HA, Fv, 0.08 + ueber*0.16, 16);
+      if (kipp > 0.5){ kelle.updateWorldMatrix(true, false); Kp.set(0, 0.72, 0.05); kelle.localToWorld(Kp); g.worldToLocal(Kp); strahl.visible = true; strahl.position.copy(Kp); strahl.scale.y = Math.max(0.05, Kp.y - sy - 0.08);
+        if (!E.begoss){ E.begoss = true; E.glanz = 1; funkenStart(PIGX, hz + 0.3, 0.6); } }
+      else if (kipp < 0.1) E.begoss = false; };
+    const wuerzen = (k, t) => { const greif = sstep(0, 0.2, k)*(1 - sstep(0.26, 0.4, k)), streu = sstep(0.3, 0.46, k)*(1 - sstep(0.8, 0.9, k)), ab = k > 0.86;
+      neige(cook, 0.28 + 0.1*streu, 0); kopf(cook, 0.4, 0.5*greif); if (ab) kelleRuhe(); else ruehrPunkt(0.8); kelleZu(T1, HA, Xv, 0.08, ab ? 9 : 14);
+      sp(cook, 0.17, 0.12, 0.08, Kp); sp(cook, 0.21, 0.02, 0.16, T2); Kp.lerp(T2, greif); lw(PX - 0.04 + Math.sin(t*9)*0.03, PY + 0.46 + Math.sin(t*18)*0.012, PZ + 0.16, T2); Kp.lerp(T2, streu); linksZu(Kp, 16);
+      if (streu > 0.6){ E.salz = 1; g.worldToLocal(Kp.copy(cL)); E.sx = Kp.x; E.sy = Kp.y; E.sz = Kp.z; } };
+    const gehen = () => { E.hatKelle = false; cook.face.talk = 0; kopf(cook, 0.1); neige(cook, 0.035, cook._twS || 0); cook.arms[0].hand.getWorldPosition(cH); cook.arms[1].hand.getWorldPosition(cL); };
+    const haende = (c, br, h, rate) => { const yaw = cook.g.rotation.y; for (const i of [0, 1]){ const s = (i ? 1 : -1)*br, v = i ? cL : cH; Kp.set(c.x + Math.cos(yaw)*s, c.y + (h || 0), c.z - Math.sin(yaw)*s); weich(v, Kp, rate || 16); ikWorld(cook, i, v); freeHand(cook, i); } };
+    const scheitTrag = o => { sp(cook, 0, 0.17, 0.36, o); QB.setFromAxisAngle(UPv, cook.g.rotation.y); QA.setFromAxisAngle(Zv, Math.PI/2); QB.multiply(QA); };   // Scheit quer vor dem Bauch: Ort nach o, Lage nach QB
+    const zeigScheit = (pw, q) => { g.worldToLocal(Kp.copy(pw)); scheit.visible = true; scheit.position.copy(Kp); scheit.quaternion.copy(q); };
+    const aufheben = (k, t) => { E.hatKelle = false; const b = sstep(0, 0.4, k)*(1 - sstep(0.62, 1, k)), w = sstep(0.42, 0.7, k); beuge(cook, b); neige(cook, b*0.85, 0); kopf(cook, 0.3);
+      if (k > 0.42 && t - E.tNimm > 20) E.tNimm = t;
+      if (k <= 0.42){ sp(cook, 0, 0.2, 0.3, T2); lw(HOLZ[0], HOLZ[1], HOLZ[2], T1); T2.lerp(T1, sstep(0.05, 0.4, k)); haende(T2, 0.09, 0.05); }
+      else { lw(HOLZ[0], HOLZ[1] - 0.03, hz + 0.08, T1); scheitTrag(T2); T1.lerp(T2, w); QA.setFromAxisAngle(Xv, Math.PI/2).slerp(QB, w); zeigScheit(T1, QA); lw(HOLZ[0], HOLZ[1], HOLZ[2], H2); H2.lerp(T2, w); haende(H2, 0.09 + 0.07*w, 0.04); } };
+    const scheitGehen = () => { E.hatKelle = false; neige(cook, 0.06, cook._twS || 0); kopf(cook, 0.1); scheitTrag(T1); zeigScheit(T1, QB); haende(T1, 0.16, 0.04, 40); };
+    const einlegen = (k, t) => { E.hatKelle = false; const b = sstep(0, 0.42, k)*(1 - sstep(0.62, 1, k)), w = sstep(0.05, 0.45, k); beuge(cook, b*0.9); neige(cook, b*0.85, 0); kopf(cook, 0.35);
+      if (k < 0.1) E.legte = false;
+      if (k < 0.5){ scheitTrag(T1); lw(PX - 0.03, fy + 0.54, PZ + 0.2, T2); T1.lerp(T2, w); QA.setFromAxisAngle(Zv, 0.22).premultiply(QB); QB.slerp(QA, w); zeigScheit(T1, QB); haende(T1, 0.16, 0.04); }
+      else { if (!E.legte){ E.legte = true; E.tScheit = t; E.schub = 1; scheitF.position.copy(scheit.position); scheitF.quaternion.copy(scheit.quaternion); funkenStart(PX, PZ, 0.4); }
+        const klopf = k > 0.66 && k < 0.92 ? Math.sin(t*15)*0.035 : 0; sp(cook, 0, 0.2, 0.3, T1); T1.y += klopf; haende(T1, 0.07 - Math.abs(klopf)*0.8, 0); } };
+    routine(cook, [
+      { d:9, yaw:Math.PI, act:(k, t) => ruehren(t) },
+      { d:4, yaw:Math.PI, act:kosten },
+      { to:Bp, carry:true, act:trageKelle },
+      { d:7, yaw:Math.PI, act:begiessen },
+      { to:A, carry:true, act:trageKelle },
+      { d:6, yaw:Math.PI, act:(k, t) => ruehren(t) },
+      { d:4.5, yaw:Math.PI, act:wuerzen },
+      { to:W1, act:gehen }, { to:Cw, act:gehen },
+      { d:2.6, yaw:Math.PI, act:aufheben },
+      { to:W1, carry:true, act:scheitGehen }, { to:Fp, carry:true, act:scheitGehen },
+      { d:3.2, yaw:Math.PI - 0.5, act:einlegen },
+      { to:A, act:gehen },
+      { d:1.5, yaw:Math.PI, act:(k, t) => ruehren(t) } ], { speed:0.9, T:46 });
+    // ---- Die Magd: schneidet am Brett, hebt die Scheiben in die Schüssel und bringt sie zum Kessel
+    let ZY = 10, LZ = 0;
+    const mHand = (i, ziel, rate) => { const v = i ? mL : mR; weich(v, ziel, rate || 16); ikWorld(maid, i, v); freeHand(maid, i); };
+    const mMesser = (x, y, z) => { weich(mD, Dv.set(x, y, z).normalize(), 12); Dv.copy(mD).normalize(); aimTool(messer, maid.arms[0].hand, Dv, Xv, 0.045); };
+    const leer = () => { lauch.visible = false; for (const s of scheiben) s.visible = false; haufen.position.set(0, 0, 0); };
+    const schuesselTisch = () => { schuessel.position.set(SCX, TY, SCZ); schuessel.rotation.set(0, 0, 0); };
+    const stand = lvl => { fuellung.visible = lvl > 0.02; fuellung.scale.set(0.55 + 0.45*lvl, 0.25 + 0.75*lvl, 0.55 + 0.45*lvl); };
+    const sammeln = w => { const mv = sstep(0.2, 0.7, w), hin = sstep(0, 0.2, w)*(1 - sstep(0.85, 1, w)); haufen.position.set((SCX - BRX + 0.13)*mv, Math.sin(mv*Math.PI)*0.1 + 0.09*mv, (SCZ - BRZ)*mv); for (const s of scheiben) s.visible = w < 0.74; lauch.visible = false;
+      const px = BRX - 0.13 + haufen.position.x, py = TY + 0.05 + haufen.position.y, pz = BRZ + haufen.position.z;
+      lw(BRX - 0.04, TY + 0.14, BRZ - 0.08, T1); lw(px - 0.08, py + 0.06, pz - 0.03, T2); T1.lerp(T2, hin); mHand(0, T1); mMesser(0.25, -0.05, 1);
+      lw(BRX + 0.05, TY + 0.1, BRZ, T1); lw(px + 0.08, py + 0.06, pz, T2); T1.lerp(T2, hin); mHand(1, T1); return sstep(0.7, 0.85, w); };
+    const zumMesser = nimm => { lw(MG[0], MG[1], MG[2], T1); mHand(0, T1, 12); if (mR.distanceTo(T1) < 0.05) E.hatMesser = nimm; mMesser(1, 0, 0.02); };
+    const schneiden = (t, tc) => { schuesselTisch(); const n = Math.min(2, Math.floor(tc/ZY)), u = tc - n*ZY; gemM.color.copy(GEM[n]); schM.color.copy(SCH[n]); haufen.position.set(0, 0, 0);
+      if (u < 0.9){   // Messer nehmen, neues Gemüse aufs Brett legen
+        const hol = sstep(0.15, 0.85, u); neige(maid, 0.22, 0.12*(1 - hol)); kopf(maid, 0.42, 0.25*(1 - hol)); stand(n/3); for (const s of scheiben) s.visible = false;
+        lauch.visible = true; lauch.scale.x = 1; lauch.position.set(BRX + 0.38 - 0.43*hol, TY + 0.03 + 0.025*hol + Math.sin(hol*Math.PI)*0.05, BRZ + 0.1 - 0.1*hol); lw(lauch.position.x + 0.14, lauch.position.y + 0.05, lauch.position.z, T1); mHand(1, T1);
+        if (!E.hatMesser && u < 0.6) zumMesser(true); else { E.hatMesser = true; lw(BRX - 0.04, TY + 0.2, BRZ - 0.09, T1); mHand(0, T1); mMesser(0, 0.1, 1); } }
+      else if (u < 7.3){   // schneiden: die linke Hand schiebt nach, das Messer wiegt auf und ab
+        const fort = (u - 0.9)/6.4, hack = Math.abs(Math.sin(t*5.5)), len = 0.3*(1 - 0.82*fort); E.hatMesser = true; neige(maid, 0.24 + (1 - hack)*0.015, 0); kopf(maid, 0.46); stand(n/3);
+        lauch.visible = true; lauch.position.set(BRX - 0.05, TY + 0.055, BRZ); lauch.scale.x = len/0.3; scheiben.forEach((s, i) => { s.visible = i < Math.floor(fort*7.99); });
+        lw(BRX - 0.05 + Math.max(0.07, len - 0.05), TY + 0.105, BRZ + 0.005, T1); mHand(1, T1); lw(BRX - 0.04, TY + 0.105 + hack*0.08, BRZ - 0.08, T1); mHand(0, T1, 40); mMesser(0, -0.12 + hack*0.22, 1); }
+      else if (u < 8.9){ neige(maid, 0.26, -0.1); kopf(maid, 0.45, -0.2); stand((n + sammeln((u - 7.3)/1.6))/3); }   // Scheiben mit Messer und Hand in die Schüssel heben
+      else { stand((n + 1)/3); leer();   // Messer ablegen, Hände an der Schürze abwischen, aufschauen
+        if (E.hatMesser && u < 9.5){ neige(maid, 0.22, 0); kopf(maid, 0.4); zumMesser(false); lw(BRX + 0.05, TY + 0.1, BRZ, T1); mHand(1, T1); }
+        else { E.hatMesser = false; neige(maid, 0.08, 0); for (const i of [0, 1]) mHand(i, sp(maid, (i ? 0.09 : -0.09) + Math.sin(t*7 + i*2)*0.03, 0.14 + Math.sin(t*7 + i)*0.03, 0.17, T1), 10); if (nah(maid, 4.5)) lookAtW(maid, camera.position, 0.1); else kopf(maid, 0.05, 0.45); } } };
+    const einsammeln = k => { gemM.color.copy(GEM[2]); schM.color.copy(SCH[2]); neige(maid, 0.26, -0.1*(1 - sstep(0.6, 1, k))); kopf(maid, 0.45, -0.2); const heb = sstep(0.8, 1, k); schuesselTisch();
+      if (k < 0.42) stand((2 + sammeln(k/0.42))/3);
+      else { stand(1); leer();
+        if (E.hatMesser && k < 0.6){ zumMesser(false); lw(BRX + 0.05, TY + 0.1, BRZ, T1); mHand(1, T1); }
+        else { E.hatMesser = false; sp(maid, 0, 0.26, 0.33, Kp); g.worldToLocal(Kp); schuessel.position.set(SCX + (Kp.x - SCX)*heb, TY + (Kp.y - TY)*heb, SCZ + (Kp.z - SCZ)*heb);
+          for (const i of [0, 1]){ lw(schuessel.position.x + (i ? 0.15 : -0.15), schuessel.position.y + 0.08, schuessel.position.z, T1); mHand(i, T1, 14); } } } };
+    const schuesselHalt = () => { const y = maid.g.rotation.y; for (const i of [0, 1]){ const s = i ? 0.15 : -0.15, v = i ? mL : mR; lw(schuessel.position.x + Math.cos(y)*s, schuessel.position.y + 0.08, schuessel.position.z - Math.sin(y)*s, v); ikWorld(maid, i, v); freeHand(maid, i); } };
+    const tragen = voll => { E.hatMesser = false; leer(); stand(voll ? 1 : 0); neige(maid, 0.05, maid._twS || 0); kopf(maid, 0.15);
+      sp(maid, 0, 0.26, 0.33, Kp); g.worldToLocal(Kp); schuessel.position.copy(Kp); schuessel.rotation.set(0, maid.g.rotation.y, 0); schuesselHalt(); };
+    const schuetten = (k, t) => { const reich = sstep(0, 0.3, k)*(1 - sstep(0.78, 1, k)), kipp = sstep(0.3, 0.45, k)*(1 - sstep(0.66, 0.78, k)); E.hatMesser = false; leer(); stand(k < 0.5 ? 1 : 0);
+      neige(maid, 0.08 + 0.36*reich, 0); kopf(maid, 0.4); if (k < 0.1) E.goss = false;
+      sp(maid, 0, 0.26, 0.33, Kp); g.worldToLocal(Kp); T2.set(PX - 0.24, PY + 0.4, PZ + 0.28); Kp.lerp(T2, reich); schuessel.position.copy(Kp); schuessel.rotation.set(kipp*1.3, maid.g.rotation.y, 0); schuesselHalt();
+      if (kipp > 0.7 && !E.goss){ E.goss = true; E.guss = t; E.platsch = 1; } };
+    const abstellen = k => { E.hatMesser = false; leer(); stand(0); const ab = sstep(0, 0.8, k); neige(maid, 0.05 + 0.2*ab, 0); kopf(maid, 0.4, -0.2);
+      sp(maid, 0, 0.26, 0.33, Kp); g.worldToLocal(Kp); T2.set(SCX, TY, SCZ); Kp.lerp(T2, ab); schuessel.position.copy(Kp); schuessel.rotation.set(0, maid.g.rotation.y*(1 - ab), 0); schuesselHalt(); };
+    const mcur = routine(maid, [
+      { d:7.5, yaw:0, act:(k, t, sec) => schneiden(t, sec + LZ) },
+      { d:2.6, yaw:0, act:einsammeln },
+      { to:Ms, carry:true, act:() => tragen(true) },
+      { d:3.2, yaw:Math.PI - 0.7, act:schuetten },
+      { to:M0, carry:true, act:() => tragen(false) },
+      { d:1.3, yaw:0, act:abstellen },
+      { d:5, yaw:0, act:(k, t, sec) => schneiden(t, sec) } ], { speed:0.95, T:46 });
+    LZ = mcur.list[mcur.list.length - 1].d; ZY = (LZ + mcur.list[0].d - 7.3)/2;   // die Schneidezeit vor und nach dem Gang zum Kessel: zwei ganze Durchgänge und ein dritter bis zum Einsammeln
+    // ---- Zuletzt: Küchenjunge an der Kurbel, Feuer, Glut, Fett, Salz, Suppe
+    anims.push(t => { const dt = E.dt;
+      const rast = (t % 17) > 13.2; E.dreh += ((rast ? 0 : 1) - E.dreh)*Math.min(1, dt*2.5); E.wink += dt*1.5*E.dreh; spit.rotation.x = E.wink; spit.updateWorldMatrix(true, false);
+      standPose(boy); boy.spine.rotation.set(0.14 + 0.16*E.dreh + Math.sin(E.wink)*0.07*E.dreh, 0, 0); boy.hips.position.y = 0.875 + Math.cos(E.wink)*0.01*E.dreh;
+      Kp.set(1.585, 0.15, 0); spit.localToWorld(Kp); T2.copy(Kp); T2.x -= 0.04; ikWorld(boy, 1, T2); freeHand(boy, 1);
+      if (E.dreh > 0.5){ T2.copy(Kp); T2.x += 0.04; weich(bR, T2, 30); T2.set(0.72, 0, 0); spit.localToWorld(T2); lookAtW(boy, T2, 0.1); }
+      else { boy.head.updateWorldMatrix(true, false); T2.set(-0.03 + Math.sin(t*4.2)*0.06, 0.13, 0.14); boy.head.localToWorld(T2); weich(bR, T2, 9); if (nah(boy, 4.5)) lookAtW(boy, camera.position, 0.1); else kopf(boy, -0.12, 0.3); }
+      ikWorld(boy, 0, bR); freeHand(boy, 0);
+      // Fett tropft vom Braten in die Pfanne; nach dem Begiessen glänzt er, und die Glut flackert auf
+      E.flare = Math.max(0, E.flare - dt*0.45); E.glanz = Math.max(0, E.glanz - dt*0.07); E.schub = Math.max(0, E.schub - dt*0.1); E.platsch = Math.max(0, E.platsch - dt*0.5);
+      const fk = 0.5 + 0.28*Math.sin(t*2.3) + 0.14*Math.sin(t*5.9 + 1.1) + 0.08*Math.sin(t*13.7 + 0.4); glutM.emissiveIntensity = 1.2 + 0.6*fk + E.flare*1.6; am.roughness = 0.5 - 0.3*E.glanz; feuerL.intensity = 6*(0.82 + 0.26*fk) + E.flare*3 + E.schub*2;
+      flB.forEach((f, i) => f.scale.setScalar(1 + E.flare*(i ? 0.9 : 0.6))); fxA.group.scale.setScalar(1 + E.schub*0.3);
+      tropfen.forEach((d, i) => { const p = (t*(0.55 + E.glanz*0.7) + i*0.27) % 1, y0 = sy - 0.15, y1 = fy + 0.4; d.visible = p < 0.9; d.position.set(PIGX + ((i*37) % 7 - 3)*0.045, y0 - (y0 - y1)*Math.min(1, p*p*1.25), sz + ((i*53) % 5 - 2)*0.02); });
+      if (E.flare > 0.02){ for (let i=0;i<NF;i++){ fv[i][1] -= 3.2*dt; fpos[i*3] += fv[i][0]*dt; fpos[i*3 + 1] += fv[i][1]*dt; fpos[i*3 + 2] += fv[i][2]*dt; } fgeo.attributes.position.needsUpdate = true; } funkM.opacity = Math.min(1, E.flare*1.5);
+      // Suppe: Blasen steigen auf und platzen; das Gemüse aus der Schüssel fällt hinein
+      blasen.forEach((b, i) => { const p = (t*(0.8 + (i % 3)*0.2) + i*0.37) % 1, s = Math.sin(p*Math.PI)*(0.018 + (i % 4)*0.006)*(1 + E.platsch*1.5); b.scale.set(s, s*0.7, s); });
+      guss.forEach((b, i) => { const p = (t - E.guss)*1.6 - i*0.12; b.visible = p > 0 && p < 1; if (b.visible){ b.position.set(schuessel.position.x + (PX - 0.08 - schuessel.position.x)*p + ((i*37) % 5 - 2)*0.02, schuessel.position.y + 0.08 - (schuessel.position.y + 0.02 - PY)*p*p, schuessel.position.z + (PZ + 0.1 - schuessel.position.z)*p); b.rotation.set(p*6 + i, p*4, 0); } });
+      // Kelle in der Hand oder im Kessel, Messer in der Hand oder auf dem Brett; das frische Scheit brennt langsam herunter
+      kelle.visible = E.hatKelle; kelle2.visible = !E.hatKelle; messer.visible = E.hatMesser; messer2.visible = !E.hatMesser; holzOben.visible = t - E.tNimm > 30;
+      { const a = t - E.tScheit; scheitF.visible = a >= 0 && a < 28; if (scheitF.visible) scheitF.scale.setScalar(1 - 0.5*a/28); }
+      // Salz rieselt in den Kessel
+      salzM.opacity = E.salz ? 0.95 : 0; if (E.salz){ for (let i=0;i<NS;i++){ const p = (t*1.8 + i/NS) % 1; spos[i*3] = E.sx + ((i*37) % 7 - 3)*0.012; spos[i*3 + 1] = E.sy - 0.06 - p*(E.sy - 0.12 - PY); spos[i*3 + 2] = E.sz + ((i*53) % 5 - 2)*0.012; } sgeo.attributes.position.needsUpdate = true; }
+    });
+    cseg(ix0, hz + 0.95, hx + 2.1, hz + 0.95, 0.12, -50, CY + 2.6); cbox4(8.05, 10.35, -11.9, -10.9, 0.05, -50, CY + 2.6);
+    for (const p of [cook, maid, boy]) ccirc(p.g.position.x, p.g.position.z, 0.35, -50, CY + 2.6); ccirc(hx + 1.95, hz + 1.45, 0.28, -50, CY + 2.6);
     cseg(ix0 + 0.45, -11.3, ix0 + 0.45, -10.1, 0.1, -50, CY + 2.6); ccirc(6.9, -9.6, 0.45, -50, CY + 2.6); ccirc(11.5, -8.9, 0.5, -50, CY + 2.6);
     const lamp = new THREE.PointLight(0xffc890, 4, 10, 2); lamp.position.set(9.5, fy + 3.0, -11.5); g.add(lamp);
-    addHotspot('kueche', [cook.root, boy.root, spit], P.kueche[0], CY + 2.5, P.kueche[1], 0); }
+    addHotspot('kueche', [cook.root, boy.root, maid.root, spit, pot], P.kueche[0], CY + 2.5, P.kueche[1], 0); }
   /* --- Vorratsraum: Weinfässer, Säcke mit Getreide, Schinken und Würste an der Decke, Käse und Äpfel; der Kellermeister zählt --- */
   { const fy = CY + 0.04;
     for (let i=0;i<4;i++){ const b = makeBarrel(g, 13.4 + i*0.0, fy + 0.45, -17.4 + i*0.95, 1.5); b.rotation.z = -Math.PI/2; b.position.x = 12.8; }
