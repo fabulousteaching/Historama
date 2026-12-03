@@ -1507,7 +1507,7 @@ const P = {
 };
 const START = { x:0, z:98, yaw:0 };
 /* Feste Standplätze beim Sprung von der Karte, wo der Blick sonst verdeckt wäre */
-const STANDS = { motte:[-70.8, 6.0], adel:[41.3, 40.7], burg:[-45.8, -12.9], page:[69.4, 58.6], tjost:[43.9, 56.8], pranger:[52.2, -39.0], handwerk:[49.3, -23.8], muenster:[65.8, -55.0], markt:[47.6, -36.2], ritter:[43.6, 54.4], pest:[92.0, -37.0], abgaben:[-39.0, 43.2], turnier:[19.6, 42.4],
+const STANDS = { motte:[-70.8, 6.0], adel:[41.3, 40.7], burg:[-45.8, -10.6], page:[69.4, 58.6], tjost:[43.9, 56.8], pranger:[52.2, -39.0], handwerk:[49.3, -23.8], muenster:[65.8, -55.0], markt:[47.6, -36.2], ritter:[43.6, 54.4], pest:[92.0, -37.0], abgaben:[-39.0, 43.2], turnier:[19.6, 42.4],
   // in der Burg, teils in oberen Stockwerken: [x, z, Fusshöhe]
   torturm:[-35.4, -24.6, 6.0], wehrgang:[-65.7, -38, 8.0], wachtturm:[-50.8, -24.4, 1.04], bergfried:[-63.5, -56.6, 8.0], palas:[-34.6, -50.6, 5.4], koenig:[-33.7, -54, 5.4],
   kemenate:[-35.4, -51.2, 9.8], abort:[-29.1, -58.1, 9.8], zugbruecke:[-30.5, -9], kueche:[-35.2, -50.4, 1.0], kapelle:[-49, -52, 1.05], stall:[-54.6, -53.6], garten:[-55.1, -46.8], brunnen:[-48, -39.4], burghof:[-33.8, -39] };
@@ -4196,6 +4196,8 @@ function csegGaps(ax, az, bx, bz, gaps, r, y0, y1){ const L = Math.hypot(bx - ax
   if (L > s + 0.01) cseg(ax + ux*s, az + uz*s, bx, bz, r, y0, y1); }
 /* Rechteck-Hindernis (alle vier Seiten) */
 function cbox4(x0, x1, z0, z1, r, y0, y1){ cseg(x0, z0, x1, z0, r, y0, y1); cseg(x1, z0, x1, z1, r, y0, y1); cseg(x1, z1, x0, z1, r, y0, y1); cseg(x0, z1, x0, z0, r, y0, y1); }
+/* Massiver Körper (Mauer, Turmsockel): Man kommt von keiner Seite hinein, auch nicht über die Enden oder von aussen */
+function cblock(x0, x1, z0, z1, y0, y1, r){ const c = { qx0:CASTLE.x + Math.min(x0, x1), qx1:CASTLE.x + Math.max(x0, x1), qz0:CASTLE.z + Math.min(z0, z1), qz1:CASTLE.z + Math.max(z0, z1), r:r === undefined ? 0.15 : r }; if (y0 !== undefined){ c.y0 = y0; c.y1 = y1; } colliders.push(c); return c; }
 /* Begehbarer Boden in einem Stockwerk */
 function cdeck(x0, x1, z0, z1, y, ramp){ const d = { x0:CASTLE.x + x0, x1:CASTLE.x + x1, z0:CASTLE.z + z0, z1:CASTLE.z + z1, y, lv:true }; if (ramp) d.ramp = ramp; DECKS.push(d); return d; }
 /* Holzgeländer von A nach B auf Höhe y (Pfosten und zwei Latten) */
@@ -4253,6 +4255,7 @@ function buildCastle(){
     for (let s = 2; s < L - 1; s += 3.6) CB.parts.push(part(new THREE.BoxGeometry(0.13, 1.1, 0.04), '#14110e', ax + ux*s + nx*(h + 0.01), CY + 3.6, az + uz*s + nz*(h + 0.01), 0, th, 0));
     // Hindernis an der Innenseite (bis unter den Wehrgang)
     cseg(ax - nx*(h + 0.05), az - nz*(h + 0.05), bx - nx*(h + 0.05), bz - nz*(h + 0.05), 0.15, -50, WY - 0.5);
+    cblock(Math.min(ax, bx) - Math.abs(nx)*h, Math.max(ax, bx) + Math.abs(nx)*h, Math.min(az, bz) - Math.abs(nz)*h, Math.max(az, bz) + Math.abs(nz)*h, -50, WY - 0.5);   /* der ganze Mauerkörper, auch Enden und Aussenseite */
     if (walk){
       // Wehrgang: Boden oben auf der Mauer, aussen die Zinnen, innen ein Holzgeländer
       const ox = nx*(h - 0.55), oz = nz*(h - 0.55), ix = -nx*h, iz = -nz*h;
@@ -4291,7 +4294,9 @@ function buildCastle(){
   cseg(-16.4, 19.65, -17.3, 19.65, 0.1, WY - 0.5, WY + 3); cseg(-16.4, 17.8, -17.3, 17.8, 0.08, WY - 0.5, WY + 3);
   // Runde Türme
   const DS = M('#cec6b6', { tex:'castle', side:THREE.DoubleSide });
+  cbox(CB.stone, -C.WT/2 - 20, C.WT/2 - 20, base, WY - 0.03, 15.5, 15.85, 2); cbox(CB.stone, -16.9, -16.5, base, WY - 0.03, 19 - C.WT/2, 19 + C.WT/2, 2);   /* die Mauern reichen bis in den Eckturm hinein (sonst bleibt an der Rundung eine Fuge) */
   for (const t of CTOWERS){ const r = t.r, tg = new THREE.Group(); tg.position.set(t.x, 0, t.z); g.add(tg);
+    ccirc(t.x, t.z, r*1.04 + 0.1, -50, t.walk ? WY - 0.5 : t.top);   /* der Turmkörper ist massiv */
     const cyl = (y0, y1, a0, al) => { const cg = new THREE.CylinderGeometry(r, r*1.04, y1 - y0, 32, 1, true, a0 || 0, al || TAU); scaleUV(cg, (al || TAU)*r/2.2, (y1 - y0)/2.2); cg.translate(0, (y0 + y1)/2, 0); return cg; };
     if (t.walk){
       // Unten und oben geschlossen, auf der Höhe des Wehrgangs zwei Türöffnungen (Norden und Osten)
@@ -4326,7 +4331,8 @@ function buildCastle(){
     arc(x1, z1, 0); arc(x0, z1, Math.PI/2); arc(x0, z0, Math.PI); arc(x1, z0, Math.PI*1.5); pts.push(pts[0]);
     for (let i=0;i<pts.length - 1;i++){ const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       if (az > z1 + d - 0.5 && bz > z1 + d - 0.5){ const gx0 = 7.3, gx1 = 10.7, lo = Math.min(ax, bx), hi2 = Math.max(ax, bx); if (hi2 > gx0 && lo < gx1){ if (lo < gx0) cseg(lo, az, gx0, az, 0.15); if (hi2 > gx1) cseg(gx1, az, hi2, az, 0.15); continue; } }
-      cseg(ax, az, bx, bz, 0.15); } }
+      cseg(ax, az, bx, bz, 0.15); }
+    for (const x of [7.3, 10.7]) cseg(x, z1 + d - 2.8, x, z1 + d, 0.15); }   /* am äusseren Brückenende seitlich zu: kein Weg auf den Uferstreifen im Graben */
   cbFlush(g); keep(g);
 }
 /* ---------- Torturm (3) mit Fallgatter (4), Pechnase (5) und der Torstube darüber ---------- */
@@ -4359,6 +4365,7 @@ function buildGateTower(){
   for (const x of [cx - 1.7, cx + 1.7]) cseg(x, G.z0 - 0.1, x, G.z1 + 0.1, 0.12, -50, CY + 3);
   csegGaps(G.x0, G.z0, G.x1, G.z0, [[W/2 - 1.7, W/2 + 1.7]], 0.15, -50, CY + 3);
   cseg(G.x1, G.z0, G.x1, 17.8, 0.15, -50, CY + 3); cseg(G.x0, G.z0, G.x0, 17.8, 0.15, -50, CY + 3);
+  cblock(G.x0, cx - 1.7, G.z0, G.z1, -50, GR - 0.5, 0.12); cblock(cx + 1.7, G.x1, G.z0, G.z1, -50, GR - 0.5, 0.12);   /* massive Seitenblöcke */
   const R0 = GR - 0.5, R1 = GR + 3;
   cseg(G.x0 + 1, G.z0 + 1, G.x1 - 1, G.z0 + 1, 0.15, R0, R1); cseg(G.x0 + 1, G.z1 - 1, G.x1 - 1, G.z1 - 1, 0.15, R0, R1); cseg(G.x0 + 1, G.z0 + 1, G.x0 + 1, G.z1 - 1, 0.15, R0, R1);
   csegGaps(G.x1 - 1, G.z0 + 1, G.x1 - 1, G.z1 - 1, [[16.4 - (G.z0 + 1), 17.6 - (G.z0 + 1)]], 0.15, R0, R1);
@@ -4466,6 +4473,8 @@ function buildWatchTower(){
   cseg(ix0, iz0, ix0, iz1, 0.15, -50, TOP - 0.5); cseg(ix1, iz0, ix1, iz1, 0.15, -50, TOP - 0.5); cseg(ix0, iz1, ix1, iz1, 0.15, -50, TOP - 0.5);
   csegGaps(ix0, iz0, ix1, iz0, [[dx - 0.7 - ix0, dx + 0.7 - ix0]], 0.15, -50, CY + 2.4); cseg(ix0, iz0, ix1, iz0, 0.15, CY + 2.4, TOP - 0.5);
   cbox4(x0 + 0.55, x1 - 0.55, z0 + 0.55, z1 - 0.55, 0.1, TOP - 0.5, TOP + 3);
+  cblock(x0, ix0, z0, z1, -50, TOP - 0.5); cblock(ix1, x1, z0, z1, -50, TOP - 0.5); cblock(x0, x1, iz1, z1, -50, TOP - 0.5);   /* massive Mauern */
+  cblock(x0, dx - 0.7, z0, iz0, -50, TOP - 0.5, 0.1); cblock(dx + 0.7, x1, z0, iz0, -50, TOP - 0.5, 0.1); cblock(dx - 0.7, dx + 0.7, z0, iz0, CY + 2.6, TOP - 0.5, 0.1);
   // Waffenkammer: Speere an der Wand, Schilde, Schwerter, Armbrüste, ein Fass mit Pfeilen, eine Truhe
   const wpn = [];
   for (let i=0;i<7;i++){ const x = -5.5 + i*0.45; wpn.push(part(new THREE.CylinderGeometry(0.018, 0.02, 2.6, 6), '#6a4a2e', x, CY + 1.35, iz1 - 0.25, 0.12, 0, 0), part(new THREE.ConeGeometry(0.035, 0.26, 6), '#9aa0a8', x, CY + 2.75, iz1 - 0.1, 0.12, 0, 0)); }
@@ -4489,16 +4498,17 @@ function buildWatchTower(){
     anims.push(t => { pr.head.rotation.x = 0.4 + Math.sin(t*0.3)*0.1; pr.head.rotation.y = Math.sin(t*0.17)*0.3; pr.arms[0].sh.rotation.set(-0.6, 0, -0.2); pr.arms[1].sh.rotation.set(-0.6, 0, 0.2); pr.arms[0].el.rotation.x = pr.arms[1].el.rotation.x = -1.2; }); }
   // Mannschaftsraum: Etagenbett, Tisch mit Bänken, drei Soldaten würfeln
   { const fy = U1, bd = [];
-    for (const x of [-5.6, -2.4]) for (const z of [21.5, 23.6]) bd.push(part(new THREE.BoxGeometry(0.12, 2.0, 0.12), '#5a3e28', x, fy + 1.0, z));
-    for (const y of [0.4, 1.4]) bd.push(part(new THREE.BoxGeometry(3.3, 0.12, 2.1), '#6a4a2e', -4.0, fy + y, 22.55), part(new THREE.BoxGeometry(3.1, 0.14, 1.9), '#c8a860', -4.0, fy + y + 0.13, 22.55), part(new THREE.BoxGeometry(1.4, 0.06, 1.9), '#7a6a4a', -4.6, fy + y + 0.22, 22.55));
-    bd.push(part(new THREE.BoxGeometry(1.8, 0.07, 0.8), '#7a5636', -4.0, fy + 0.78, 18.9)); for (const sx of [-0.75, 0.75]) bd.push(part(new THREE.BoxGeometry(0.08, 0.78, 0.7), '#5a3e28', -4.0 + sx, fy + 0.39, 18.9));
-    for (const sz of [-0.75, 0.75]) bd.push(part(new THREE.BoxGeometry(1.8, 0.07, 0.3), '#6a4a2e', -4.0, fy + 0.45, 18.9 + sz), part(new THREE.BoxGeometry(0.07, 0.45, 0.25), '#5a3e28', -4.8, fy + 0.22, 18.9 + sz), part(new THREE.BoxGeometry(0.07, 0.45, 0.25), '#5a3e28', -3.2, fy + 0.22, 18.9 + sz));
-    for (let i=0;i<3;i++) bd.push(part(new THREE.BoxGeometry(0.03, 0.03, 0.03), '#f2ece0', -4.2 + i*0.15, fy + 0.83, 18.95 + (i % 2)*0.1, 0, i, 0.5));
+    const bx = -4.85, bz = 21.05, tx = -4.9;   /* Bett und Tisch stehen am Geländer der unteren Treppe: daneben bleibt ein Gang von Treppe zu Treppe frei */
+    for (const x of [bx - 0.95, bx + 0.95]) for (const z of [bz - 0.7, bz + 0.7]) bd.push(part(new THREE.BoxGeometry(0.12, 2.0, 0.12), '#5a3e28', x, fy + 1.0, z));
+    for (const y of [0.4, 1.4]) bd.push(part(new THREE.BoxGeometry(2.0, 0.12, 1.5), '#6a4a2e', bx, fy + y, bz), part(new THREE.BoxGeometry(1.86, 0.14, 1.36), '#c8a860', bx, fy + y + 0.13, bz), part(new THREE.BoxGeometry(1.0, 0.06, 1.36), '#7a6a4a', bx - 0.35, fy + y + 0.22, bz));
+    bd.push(part(new THREE.BoxGeometry(1.8, 0.07, 0.8), '#7a5636', tx, fy + 0.78, 18.9)); for (const sx of [-0.75, 0.75]) bd.push(part(new THREE.BoxGeometry(0.08, 0.78, 0.7), '#5a3e28', tx + sx, fy + 0.39, 18.9));
+    for (const sz of [-0.75, 0.75]) bd.push(part(new THREE.BoxGeometry(1.8, 0.07, 0.3), '#6a4a2e', tx, fy + 0.45, 18.9 + sz), part(new THREE.BoxGeometry(0.07, 0.45, 0.25), '#5a3e28', tx - 0.8, fy + 0.22, 18.9 + sz), part(new THREE.BoxGeometry(0.07, 0.45, 0.25), '#5a3e28', tx + 0.8, fy + 0.22, 18.9 + sz));
+    for (let i=0;i<3;i++) bd.push(part(new THREE.BoxGeometry(0.03, 0.03, 0.03), '#f2ece0', tx - 0.2 + i*0.15, fy + 0.83, 18.95 + (i % 2)*0.1, 0, i, 0.5));
     for (let i=0;i<3;i++) bd.push(part(new THREE.SphereGeometry(0.17, 12, 8, 0, TAU, 0, Math.PI/2), '#7a7e86', -5.4 + i*0.55, fy + 1.9, iz0 + 0.18), part(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 5), '#5a3e28', -5.4 + i*0.55, fy + 1.82, iz0 + 0.08, Math.PI/2, 0, 0));
     vmesh(bd, g);
-    cseg(-5.75, 21.4, -2.25, 21.4, 0.12, U1 - 0.5, U1 + 3); cbox4(-4.95, -3.05, 18.05, 19.75, 0.1, U1 - 0.5, U1 + 3);
-    const sol = [[-4.6, 18.15, 0], [-3.4, 18.15, 0], [-4.0, 19.65, Math.PI]].map(([x, z, ry], i) => { const p = mPerson(g, { skin:['#c89a78', '#d8b090', '#b88a68'][i], hair:['#4a3020', '#7a5a3a', '#2a1a10'][i], beard:i !== 1, cloth:'#6a6a70', sleeves:true, mail:i !== 2, surcoat:['#a8242a', '#e8c040'], leggings:'#4a3a2a' }, x, z, ry); poseSit(p, 0.45); p.g.position.y = fy; return p; });
-    const sleeper = mPerson(g, { skin:'#c89a78', hair:'#5a3a22', cloth:'#8a7a5a', sleeves:true, leggings:'#4a3a2a' }, -3.4, 22.55, -Math.PI/2); sleeper.g.position.y = fy + 0.62; sleeper.g.rotation.z = 0; sleeper.root.rotation.x = -Math.PI/2; sleeper.root.position.y = 0.12;
+    cblock(bx - 1.0, bx + 1.0, bz - 0.75, bz + 0.75, U1 - 0.5, U1 + 3, 0.1); cblock(tx - 0.95, tx + 0.95, 18.05, 19.75, U1 - 0.5, U1 + 3, 0.1);
+    const sol = [[tx - 0.6, 18.15, 0], [tx + 0.6, 18.15, 0], [tx, 19.65, Math.PI]].map(([x, z, ry], i) => { const p = mPerson(g, { skin:['#c89a78', '#d8b090', '#b88a68'][i], hair:['#4a3020', '#7a5a3a', '#2a1a10'][i], beard:i !== 1, cloth:'#6a6a70', sleeves:true, mail:i !== 2, surcoat:['#a8242a', '#e8c040'], leggings:'#4a3a2a' }, x, z, ry); poseSit(p, 0.45); p.g.position.y = fy; return p; });
+    const sleeper = mPerson(g, { skin:'#c89a78', hair:'#5a3a22', cloth:'#8a7a5a', sleeves:true, leggings:'#4a3a2a' }, bx - 0.85, bz, -Math.PI/2); sleeper.g.position.y = fy + 0.62; sleeper.g.rotation.z = 0; sleeper.root.rotation.x = -Math.PI/2; sleeper.root.position.y = 0.12;
     const H = new THREE.Vector3();
     anims.push(t => { sol.forEach((p, i) => { const thr = Math.max(0, Math.sin(t*1.3 + i*2.1)); p.spine.updateWorldMatrix(true, false); H.set(0.12, 0.35 + thr*0.15, 0.35 + thr*0.1); p.spine.localToWorld(H); ikWorld(p, 0, H);
         p.head.rotation.x = 0.35; p.face.talk = Math.max(0, Math.sin(t*6 + i))*0.5*(Math.sin(t*0.5 + i*2) > 0.3 ? 1 : 0); });
@@ -4539,6 +4549,7 @@ function buildKeep(){
   cdeck(x0 + 0.3, sB.x0, z0 + 0.3, z1 - 0.3, KT); cdeck(sB.x1, x1 - 0.3, z0 + 0.3, z1 - 0.3, KT); cdeck(sB.x0, sB.x1, z0 + 0.3, sB.z0, KT); cdeck(sB.x0, sB.x1, sB.z1, z1 - 0.3, KT);
   // Hindernisse
   cseg(-18.8, z1, x1, z1, 0.15, -50, K1 - 0.5); cseg(x1, -17.8, x1, z1, 0.15, -50, KT - 0.5);
+  cblock(x0, x1, z0, z1, -50, K1 - 0.5);   /* der Sockel ist massiv */
   csegGaps(-20.65, z1, -18.8, z1, [[dx - dw + 20.65, dx + dw + 20.65]], 0.15, K1 - 0.5, K1 + 3);
   for (const x of [dx - dw, dx + dw]) cseg(x, iz1, x, z1, 0.1, K1 - 0.5, K1 + 3);
   cseg(ix0, iz0, ix0, iz1, 0.15, K1 - 0.5, KT - 0.5); cseg(ix1, iz0, ix1, iz1, 0.15, K1 - 0.5, KT - 0.5); cseg(ix0, iz0, ix1, iz0, 0.15, K1 - 0.5, KT - 0.5);
@@ -4623,6 +4634,8 @@ function buildPalas(){
   // Hindernisse: Aussenseite im Hof, Innenseiten je Stockwerk, Trennwände, Türleibungen
   csegGaps(x0, z1, 17.8, z1, [[2.2, 3.6]], 0.15, -50, CY + 2.6); cseg(x0, z1, 17.8, z1, 0.15, CY + 2.6, P1 - 0.5); csegGaps(x0, z1, 17.8, z1, [[4.6, 6.0]], 0.15, P1 - 0.5, P1 + 3);
   cseg(x0, -17.8, x0, z1, 0.15, -50, PT);
+  cblock(x0, ix0, z0, z1, -50, PT); cblock(x0, x1, z0, iz0, -50, PT); cblock(ix1, x1, z0, z1, -50, P2 - 0.5);   /* massive Mauern: Westen, Norden, Osten */
+  cblock(x0, 7.2, iz1, z1, -50, P1 - 0.5, 0.1); cblock(8.6, x1, iz1, z1, -50, P1 - 0.5, 0.1); cblock(7.2, 8.6, iz1, z1, CY + 2.6, P1 - 0.5, 0.1);   /* Süden mit der Küchentür */
   csegGaps(ix0, iz1, ix1, iz1, [[0.8, 2.2]], 0.15, -50, CY + 2.6); csegGaps(ix0, iz1, ix1, iz1, [[3.2, 4.6]], 0.15, P1 - 0.5, P1 + 2.8); cseg(ix0, iz1, ix1, iz1, 0.15, P2 - 0.5, PT);
   for (const x of [7.2, 8.6]) cseg(x, iz1, x, z1, 0.1, -50, CY + 2.6); for (const x of [9.6, 11.0]) cseg(x, iz1, x, z1, 0.1, P1 - 0.5, P1 + 2.8);
   cseg(ix0, iz0, ix0, iz1, 0.15, -50, PT); cseg(ix0, iz0, ix1, iz0, 0.15, -50, PT);
@@ -5029,7 +5042,18 @@ function buildChapel(){
   const ws = (ax, az, bx, bz) => wallSeg(g, ax, az, bx, bz, 0.15);
   wallSeg(g, Ch.x1 - T + 0.15, cz - 0.9, Ch.x1 - T + 0.15, cz + 0.9, 0.55);
   for (let i=0;i<2;i++) for (const sd of [-1, 1]) wallSeg(g, Ch.x0 + 1.6 + i*1.4, cz + sd*0.35, Ch.x0 + 1.6 + i*1.4, cz + sd*1.55, 0.2);
-  ws(Ch.x0, Ch.z0, Ch.x0, cz - 0.8); ws(Ch.x0, cz + 0.8, Ch.x0, Ch.z1); ws(Ch.x0, Ch.z0 + 0.05, Ch.x1, Ch.z0 + 0.05); ws(Ch.x0, Ch.z1 - 0.05, Ch.x1, Ch.z1 - 0.05); ws(Ch.x1 + 1.5, Ch.z0, Ch.x1 + 1.5, Ch.z1);
+  ws(Ch.x0, Ch.z0, Ch.x0, cz - 0.8); ws(Ch.x0, cz + 0.8, Ch.x0, Ch.z1); ws(Ch.x0, Ch.z0 + 0.05, Ch.x1, Ch.z0 + 0.05); ws(Ch.x0, Ch.z1 - 0.05, Ch.x1, Ch.z1 - 0.05);
+  cblock(Ch.x0, Ch.x1, Ch.z0, Ch.z0 + T); cblock(Ch.x0, Ch.x1, Ch.z1 - T, Ch.z1); cblock(Ch.x0, Ch.x0 + T, Ch.z0, cz - 0.8); cblock(Ch.x0, Ch.x0 + T, cz + 0.8, Ch.z1);   /* massive Mauern */
+  cblock(Ch.x1 - T, Ch.x1, Ch.z0, cz - 1.4); cblock(Ch.x1 - T, Ch.x1, cz + 1.4, Ch.z1);
+  for (let i=0;i<8;i++){ const a0 = -Math.PI/2 + i/8*Math.PI, a1 = -Math.PI/2 + (i + 1)/8*Math.PI; cseg(Ch.x1 - T + Math.cos(a0)*1.5, cz + Math.sin(a0)*1.5, Ch.x1 - T + Math.cos(a1)*1.5, cz + Math.sin(a1)*1.5, 0.15); }   /* Apsis */
+  /* Zwischen Kapelle und Palas schliesst eine Mauer mit einer Pforte den kleinen Hof hinter der Kapelle ab */
+  { const wx0 = Ch.x1, wx1 = PALAS.x0, wz0 = Ch.z1 - 0.6, wz1 = Ch.z1 - 0.1, wm = (wx0 + wx1)/2, zm = (wz0 + wz1)/2, hh = 3.3;
+    mk(boxUV(wx1 - wx0, hh, wz1 - wz0, 2), MW, gs, wm, hh/2, zm); mk(boxUV(wx1 - wx0, 0.16, wz1 - wz0 + 0.2, 1.2), MT.stone2, gs, wm, hh + 0.08, zm);
+    const pf = [part(new THREE.BoxGeometry(1.06, 2.16, 0.06), '#3a2a1c', wm, 1.08, wz1 + 0.01)];
+    for (let i=0;i<5;i++) pf.push(part(new THREE.BoxGeometry(0.17, 2.0, 0.07), i % 2 ? '#6a4a30' : '#5e4028', wm - 0.36 + i*0.18, 1.02, wz1 + 0.03));
+    for (const y of [0.45, 1.6]) pf.push(part(new THREE.BoxGeometry(0.86, 0.07, 0.02), '#2a2a2c', wm, y, wz1 + 0.075));
+    pf.push(part(new THREE.TorusGeometry(0.06, 0.012, 6, 12), '#2a2a2c', wm + 0.3, 1.05, wz1 + 0.085));
+    vmesh(pf, gs); cblock(wx0, wx1, wz0, wz1); }
   addHotspot('kapelle', [gs], P.kapelle[0], g.position.y + 2.6, P.kapelle[1], 0);
   keep(gs);
 }
@@ -5037,6 +5061,9 @@ function buildChapel(){
 function buildStable(){
   const MT = mMats(), S = STABLE, g = castleGrp(), gs = castleGrp(), CY = HY.CY, H = 3.0, W = S.x1 - S.x0, D = S.z1 - S.z0, cx = (S.x0 + S.x1)/2;
   for (const x of [S.x0 + 0.2, S.x1 - 0.2]) cbox(CB.stone, x - 0.2, x + 0.2, CY - 0.1, CY + H, S.z0, S.z1, 1.6);
+  /* Der Stall steht dicht hinter der Kapelle: Die Ostwand reicht bis an die Kapellenmauer, vorne schliesst ein Pfeiler den Spalt */
+  cbox(CB.stone, S.x1 - 0.4, S.x1, CY - 0.1, CY + H, S.z1, CHAPEL.z0, 1.6); cbox(CB.stone, CHAPEL.x0 - 0.475, CHAPEL.x0, CY - 0.1, CY + H - 0.25, S.z1 - 0.2, CHAPEL.z0, 1.2);
+  cblock(S.x1 - 0.4, S.x1, S.z0, CHAPEL.z0, -50, CY + 4); cblock(S.x0, S.x0 + 0.4, S.z0, S.z1, -50, CY + 4); cblock(CHAPEL.x0 - 0.475, CHAPEL.x0, S.z1 - 0.2, CHAPEL.z0, -50, CY + 4);
   for (const x of [S.x0 + 0.2, S.x1 - 0.2]) mk(gableTri(D + 0.6, 2.4, 0.4), MT.stone, gs, x, CY + H, (S.z0 + S.z1)/2, 0, Math.PI/2, 0);
   saddleRoof(gs, { w:D + 0.6, d:W + 0.4, rise:2.4, y:CY + H, x:cx, z:(S.z0 + S.z1)/2, ry:Math.PI/2, mat:MT.tiles, ov:0.5, ovG:0.25 });
   const n = 4, bw = (W - 0.8)/n, sb = [];
@@ -5048,7 +5075,7 @@ function buildStable(){
   const hs = [];
   [[0, '#3a2416', '#2a1a10', '#1a120c'], [1, '#e8e0d4', '#c8c0b4', '#d8d0c4'], [2, '#8a5a32', '#6a4024', '#3a2416']].forEach(([i, c, leg, mane]) => { const x = S.x0 + 0.4 + (i + 0.5)*bw;
     const h = makeAnimal('horse', 120 + i, { col:{ back:c, flank:c, belly:c, face:c, leg, mane } }); h.position.set(x, CY, S.z0 + 1.6); h.rotation.y = Math.PI + (i - 1)*0.08; g.add(h); hs.push(h); ccirc(x, S.z0 + 1.6, 0.9, -50, CY + 3); });
-  makeCart(g).g.position.set(S.x0 + 0.4 + 3.5*bw, CY, S.z0 + 2.0);
+  { const kx = S.x0 + 0.4 + 3.5*bw, kz = S.z0 + 1.35; makeCart(g).g.position.set(kx, CY, kz); cblock(kx - 0.75, kx + 0.75, kz - 1.15, kz + 1.15, -50, CY + 3, 0.1); cseg(kx, kz + 1.15, kx, kz + 3.5, 0.08, -50, CY + 3); }
   const sm = mPerson(g, Object.assign(peasantO(51, false), { cloth:'#6a5a3a', leggings:'#4a3a28', hood:null, strawhat:false }), S.x0 + 0.4 + 0.5*bw + 0.75, S.z0 + 2.2, -Math.PI/2 - 0.3);
   const brush = new THREE.Group(); mk(new THREE.BoxGeometry(0.16, 0.05, 0.08), M('#6a4a2e', { tex:'wood' }), brush); fist(brush, sm.arms[0].hand, 0);
   const Hb = new THREE.Vector3();
@@ -5115,6 +5142,7 @@ function buildCourtyard(){
   // Schmiede unter einem Pultdach an der Mauer
   { const sh = []; for (const z of [S.z0 + 0.2, (S.z0 + S.z1)/2, S.z1 - 0.2]) sh.push(part(new THREE.BoxGeometry(0.18, 2.6, 0.18), '#4e3424', S.x0, CY + 1.3, z));
     sh.push(part(new THREE.BoxGeometry(0.2, 0.16, S.z1 - S.z0), '#4e3424', S.x0, CY + 2.6, (S.z0 + S.z1)/2)); vmesh(sh, g);
+    for (const z of [S.z0 + 0.2, (S.z0 + S.z1)/2, S.z1 - 0.2]) ccirc(S.x0, z, 0.1, -50, CY + 3);   /* die Pfosten der Schmiede */
     const rl = Math.hypot(S.x1 - S.x0 + 0.6, 0.9), ang = Math.atan2(0.9, S.x1 - S.x0 + 0.6); mk(boxUV(rl, 0.1, S.z1 - S.z0 + 0.4, 1.4), MT.shingle, g, (S.x0 + S.x1)/2 - 0.3, CY + 3.1, (S.z0 + S.z1)/2, 0, 0, ang); }
   const fx = 16.6, fz = 0.6, fg = []; fg.push(part(new THREE.BoxGeometry(1.1, 0.9, 1.4), '#8a8070', fx, CY + 0.45, fz), part(new THREE.BoxGeometry(0.7, 1.6, 0.9), '#7a7062', fx + 0.3, CY + 1.7, fz)); vmesh(fg, g);
   { const ff = new THREE.Group(); ff.position.set(fx - 0.1, CY + 0.92, fz); g.add(ff); makeFireFx(ff, 0.22, 3.5); }
@@ -7041,6 +7069,12 @@ function handleClick(cx, cy){
 function pushOut(x, z, rad, skip, py){
   for (let it=0; it<2; it++) for (const c of colliders){ if (c === skip) continue; const m = c.r + rad;
     if (c.y0 !== undefined){ const q = py !== undefined && py !== null ? py : groundH(x, z); if (q < c.y0 || q > c.y1) continue; }
+    if (c.qx0 !== undefined){   /* massiver Quader: von aussen hält er Abstand, und wer doch hineingerät, wird zur nächsten Seite hinausgeschoben */
+      if (x <= c.qx0 - m || x >= c.qx1 + m || z <= c.qz0 - m || z >= c.qz1 + m) continue;
+      const px = x < c.qx0 ? c.qx0 : x > c.qx1 ? c.qx1 : x, pz = z < c.qz0 ? c.qz0 : z > c.qz1 ? c.qz1 : z, dx = x - px, dz = z - pz;
+      if (dx !== 0 || dz !== 0){ const d = Math.hypot(dx, dz); if (d < m){ x = px + dx/d*m; z = pz + dz/d*m; } }
+      else { const a = x - c.qx0, b = c.qx1 - x, e = z - c.qz0, f = c.qz1 - z, mn = Math.min(a, b, e, f); if (mn === a) x = c.qx0 - m; else if (mn === b) x = c.qx1 + m; else if (mn === e) z = c.qz0 - m; else z = c.qz1 + m; }
+      continue; }
     if (c.ax !== undefined){ const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let t = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = c.ax + ex*t, pz = c.az + ez*t, dx = x - px, dz = z - pz; if (dx > m || dx < -m || dz > m || dz < -m) continue;
       const d = Math.hypot(dx, dz); if (d < m && d > 1e-5){ x = px + dx/d*m; z = pz + dz/d*m; } }
