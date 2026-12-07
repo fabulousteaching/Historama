@@ -2708,16 +2708,21 @@ function buildSowing(){
   let si = 0, lastThrow = 0; const H = new THREE.Vector3(), B = new THREE.Vector3(), lz = 0.9, half = 7;
   const yawF = rcYaw(rc, 1, 0), yawB = rcYaw(rc, -1, 0);
   const szS = SPIEL.szene.saat = { u:0.3, c:0.99, geht:0, pg };   // Griffe für das Mitmach-Spiel «Vom Korn zum Brot»: dort wirft man selbst
+  /* Würfe in Gruppen mit kurzen Pausen (Hand im Beutel), jeder Wurf etwas anders lang */
+  const tkW = LEB.takt({ d:1/0.85, zahl:[4, 8], pause:[0.8, 1.9], seed:1 }), Lk = new THREE.Vector3();
   anims.push((t, dt) => { const selbst = SPIEL.on && SPIEL.on.id === 'brot';
     const cyc = (t*0.14) % 4, u = selbst ? szS.u : cyc < 2 ? cyc/2 : 1 - (cyc - 2)/2, dir = selbst ? 1 : cyc < 2 ? 1 : -1, turn = selbst ? szS.geht : Math.min(1, Math.min(cyc % 2, 2 - cyc % 2)*6);
     const lx = -half + u*half*2, [wx, wz] = rcW(rc, lx, lz);
     pg.position.set(wx, groundH(wx, wz), wz); pg.rotation.y = angLerp(pg.rotation.y, dir > 0 ? yawF : yawB, 0.12);
     walkPose(p, t, 5.2, 0.32*turn, false);
     // Wurfbewegung: Hand in den Beutel, dann in weitem Bogen nach aussen
-    const c = selbst ? szS.c : (t*0.85) % 1, k = c < 0.45 ? sstep(0, 0.45, c) : 1 - sstep(0.45, 1, c);
+    if (!selbst) tkW.bei(t, p);
+    const c = selbst ? szS.c : tkW.phase, k = c < 0.45 ? sstep(0, 0.45, c) : 1 - sstep(0.45, 1, c);
     B.set(0.08, 0.06, 0.2); H.set(0.08 + 0.48*k, 0.08 + 0.36*k, 0.2 + 0.25*Math.sin(k*Math.PI)); armIK(p, 1, H.x, H.y, H.z);
     p.arms[0].sh.rotation.set(-Math.sin(t*5.2)*0.25, 0, -0.1); p.arms[0].el.rotation.x = -0.3;
-    p.spine.rotation.y = -k*0.25; p.head.rotation.y = -k*0.35;
+    p.spine.rotation.y = -k*0.25;
+    if (selbst) p.head.rotation.y = -k*0.35;
+    else { Lk.set(0.4 + k*0.7, 0, 3.0); pg.localToWorld(Lk); LEB.schau(p, Lk); }   /* schaut über den Acker, dorthin, wo die Körner fallen */
     if (c > 0.42 && t - lastThrow > 0.5){ lastThrow = t; p.arms[1].hand.updateWorldMatrix(true, false); p.arms[1].hand.getWorldPosition(H);
       const fx = Math.sin(pg.rotation.y), fz = Math.cos(pg.rotation.y);
       for (let i=0;i<12;i++){ const s = seeds[si++ % NS]; s.t0 = t; s.p.copy(H); s.v.set(fz*R(1.2, 2.6) + fx*R(-0.2, 0.8), R(0.6, 1.6), -fx*R(1.2, 2.6) + fz*R(-0.2, 0.8)); } }
@@ -2730,13 +2735,15 @@ function buildSowing(){
   const [hx, hz] = rcW(rc, 8.5, -1.6), hg = new THREE.Group(); hg.position.set(hx, groundH(hx, hz), hz); hg.rotation.y = rcYaw(rc, 0, 1); scene.add(hg);
   const w = makePerson({ skin:'#c48f6c', hair:'#3a2414', female:true, bun:true, linen:'#c4ab84' }); hg.add(w.root);
   const hoe = makeHoe(w.arms[1].hand); hoe.position.set(0, -0.06, 0.02); hoe.rotation.set(Math.PI/2 + 0.2, 0, 0);
-  const Hh = new THREE.Vector3();
-  anims.push(t => { const c = (t*0.8) % 1, k = c < 0.55 ? sstep(0, 0.55, c) : 1 - sstep(0.55, 0.7, c);
-    w.spine.rotation.x = 0.35 + (1 - k)*0.25; w.hips.position.y = 0.86;
+  const Hh = new THREE.Vector3(), Hb = new THREE.Vector3();
+  /* Hacken: langsam ausholen, schnell in die Erde, nach ein paar Schlägen kurz aufrichten */
+  const tkH = LEB.takt({ d:1/0.8, form:'schlag', zahl:[4, 7], pause:[1.2, 2.6], seed:2 });
+  anims.push(t => { tkH.bei(t, w); const k = tkH.k;
+    w.spine.rotation.x = 0.35 + (1 - k)*0.25 - tkH.ruhe*0.2; w.hips.position.y = 0.86 - (1 - k)*0.02;
     w.arms[1].sh.rotation.set(-1.0 - k*1.4, 0, 0.1); w.arms[1].el.rotation.x = -0.25 - k*0.4;
     hoe.rotation.x = Math.PI/2 + 0.6 - k*0.9;
     w.arms[1].hand.updateWorldMatrix(true, false); w.arms[1].hand.getWorldPosition(Hh); Hh.y -= 0.18; ikWorld(w, 0, Hh);
-    w.head.rotation.x = 0.35; });
+    Hb.set(0.05, 0, 0.75); hg.localToWorld(Hb); LEB.schau(w, Hb); });   /* schaut auf die Erde, die sie lockert */
   // Krähen suchen nach Körnern
   for (let i=0;i<4;i++){ const cr = makeCrow(), [cx, cz] = rcW(rc, R(-9, 4), R(-3.5, 3.5)); cr.g.position.set(cx, groundH(cx, cz), cz); cr.g.rotation.y = R(0, TAU); scene.add(cr.g);
     const ph = R(0, 10), home = cr.g.position.clone();
@@ -2762,15 +2769,19 @@ function buildHarvest(){
   for (let i=0;i<5;i++){ const s = mk(sheafGeo(), HMt.thatch, pile, (i%3)*0.18 - 0.2, 0.09, Math.floor(i/3)*0.25, 0, 0.3 + i*0.4, Math.PI/2); s.scale.setScalar(0.9); s.visible = i < 2; }
   const Lh = new THREE.Vector3(), Rh = new THREE.Vector3(), W = new THREE.Vector3();
   const szE = SPIEL.szene.ernte = { c:0, n:0, g };
+  const tkE = LEB.takt({ d:1/0.32, zahl:[2, 5], pause:[1.0, 2.4], seed:5 }), Lp = new THREE.Vector3();
   anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot';
-    const c = selbst ? szE.c : (t*0.32) % 1, cyc = Math.floor(t*0.32);
+    if (!selbst) tkE.bei(t, p);
+    const c = selbst ? szE.c : tkE.phase, cyc = tkE.nr;
     // 0-0.3 greifen, 0.3-0.55 schneiden, 0.55-0.8 ablegen, 0.8-1 aufrichten
     const reach = c < 0.3 ? sstep(0, 0.3, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.8, c), cut = c > 0.3 && c < 0.55 ? Math.sin((c - 0.3)/0.25*Math.PI) : 0;
     p.spine.rotation.x = 0.35 + reach*0.55; p.hips.position.y = 0.86 - reach*0.08; for (const l of p.legs){ l.hip.rotation.x = -reach*0.35; l.knee.rotation.x = reach*0.5; }
     p.spine.rotation.y = c > 0.55 && c < 0.85 ? -sstep(0.55, 0.7, c)*0.9*(1 - sstep(0.75, 0.85, c)) : 0;
     W.set(0.1, 0.62 - reach*0.05, 0.75); g.localToWorld(W); ikWorld(p, 0, W);
     Rh.set(0.18 + cut*0.12, 0.38 - cut*0.05, 0.62 + cut*0.15); g.localToWorld(Rh); if (reach > 0.4) ikWorld(p, 1, Rh); else { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.4, 0, 0.15); p.arms[1].el.rotation.x = -0.6; }
-    bunch.visible = c > 0.22 && c < 0.72; p.head.rotation.x = 0.4*reach;
+    bunch.visible = c > 0.22 && c < 0.72;
+    if (selbst) p.head.rotation.x = 0.4*reach;
+    else { if (c > 0.55 && c < 0.8){ Lp.set(-0.6, 0.15, -0.6); g.localToWorld(Lp); } else Lp.copy(W); LEB.schau(p, Lp); }   /* auf die Halme, beim Ablegen auf den Haufen */
     pile.children.forEach((s, i) => { s.visible = i < (selbst ? szE.n : 2 + (cyc % 4)) + (c > 0.72 ? 1 : 0); });
   });
   // Binderin: dreht mit einem Strohband eine Garbe zusammen
@@ -2778,9 +2789,12 @@ function buildHarvest(){
   poseKneel(b); b.spine.rotation.x = 0.35;
   const sheaf = mk(sheafGeo(), HMt.thatch, b.g, 0.42, 0.32, 0.42, 0, 0, Math.PI/2); sheaf.scale.setScalar(0.95);
   const Bv = new THREE.Vector3();
-  anims.push(t => { const tw = Math.sin(t*2.2);
+  /* Strohband drehen: ein paar kräftige Drehungen, dann zurechtrücken */
+  const tkB = LEB.takt({ d:TAU/2.2, form:'zug', hin:0.5, zahl:[3, 6], pause:[1.2, 2.6], seed:6 });
+  anims.push(t => { tkB.bei(t, b); const tw = tkB.k*2 - 1;
     Bv.set(0.1 + tw*0.05, 0.38, 0.42 + tw*0.06); b.g.localToWorld(Bv); ikWorld(b, 0, Bv);
-    Bv.set(-0.1 - tw*0.05, 0.36, 0.4 - tw*0.06); b.g.localToWorld(Bv); ikWorld(b, 1, Bv); b.head.rotation.x = 0.45; });
+    Bv.set(-0.1 - tw*0.05, 0.36, 0.4 - tw*0.06); b.g.localToWorld(Bv); ikWorld(b, 1, Bv);
+    Bv.set(0, 0.34, 0.42); b.g.localToWorld(Bv); LEB.schau(b, Bv); });
   // Ein Korb mit Ähren, ein Krug mit Wasser
   const bk = makeBasket(0.22, 0.26, g); bk.position.set(-2.4, 0, -1.2); grainFill(bk, 0.2, 0.2);
   const j = makePot('krug', 'fired', 2); j.position.set(-2.1, 0, -0.6); g.add(j);
@@ -2801,11 +2815,16 @@ function buildQuern(){
   const bk2 = makeBasket(0.17, 0.2, g); bk2.position.set(-0.8, 0, 0.15); grainFill(bk2, 0.15, 0.17, '#c9a24f');
   const W = new THREE.Vector3();
   const szM = SPIEL.szene.mahlen = { s:0, g };
-  anims.push(t => { const s = SPIEL.on && SPIEL.on.id === 'brot' ? szM.s : Math.sin(t*2.4), z = 0.3 + s*0.12;
+  /* Mahlen mit Druck: der Läufer geht langsam nach vorn, leichter zurück; nach einer Reihe Züge kurz aufrichten. Stein und Hände am selben Takt */
+  const tkM = LEB.takt({ d:TAU/2.4, form:'zug', hin:0.6, zahl:[5, 9], pause:[1.0, 2.2], seed:7 });
+  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot';
+    if (!selbst) tkM.bei(t, p);
+    const s = selbst ? szM.s : tkM.k*2 - 1, z = 0.3 + s*0.12;
     q.hand.position.z = s*0.12; q.hand.rotation.z = s*0.03;
-    p.spine.rotation.x = 0.95 + s*0.15; p.hips.position.y = 0.44 + s*0.02;
+    p.spine.rotation.x = 0.95 + s*0.15 - (selbst ? 0 : tkM.ruhe*0.12); p.hips.position.y = 0.44 + s*0.02;
     for (const sd of [-1, 1]){ W.set(sd*0.1, 0.41, z); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
-    p.head.rotation.x = 0.1 - s*0.05; });
+    if (selbst) p.head.rotation.x = 0.1 - s*0.05;
+    else { W.set(0, 0.3, 0.3 + s*0.06); g.localToWorld(W); LEB.schau(p, W); } });
   colliders.push({ x:P.mahlen[0], z:P.mahlen[1], r:1.1 });
   addHotspot('mahlen', [g], P.mahlen[0], gy(P.mahlen[0], P.mahlen[1]) + 1.9, P.mahlen[1], 1.6);
 }
@@ -2830,12 +2849,16 @@ function buildBakery(){
   mk(bumpy(new THREE.SphereGeometry(0.12, 14, 10), 0.08, 4, 2).scale(1, 0.45, 1), M('#e0cfa8', { tex:'skin', roughness:0.7 }), bowl, 0, 0.09, 0);
   const W = new THREE.Vector3();
   const szB = SPIEL.szene.brot = { c:0, brot:true, fertig:0, g, bread };
-  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot', c = selbst ? szB.c : (t*0.25) % 1, push = c < 0.35 ? sstep(0.05, 0.35, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.85, c);
+  const tkO = LEB.takt({ d:1/0.25, zahl:[2, 4], pause:[1.4, 3.0], seed:8 });
+  anims.push(t => { const selbst = SPIEL.on && SPIEL.on.id === 'brot'; if (!selbst) tkO.bei(t, p);
+    const c = selbst ? szB.c : tkO.phase, push = c < 0.35 ? sstep(0.05, 0.35, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.85, c);
     peel.position.set(0.12, 0.45 - push*0.1, 1.35 - push*0.4); peel.rotation.x = -0.06 + push*0.05;
     bread.visible = selbst ? szB.brot : c < 0.4 || c > 0.5;
     for (const sd of [-1, 1]){ W.set(0.12 + sd*0.05, 0.47 - push*0.1, 1.35 - push*0.4 - (sd > 0 ? 0 : 0.25)); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
-    p.spine.rotation.x = 0.15 + push*0.35; p.head.rotation.x = 0.2;
-    breads.forEach((b, i) => { b.visible = i < (selbst ? szB.fertig : 3 + (Math.floor(t*0.25) % 4)); }); });
+    p.spine.rotation.x = 0.15 + push*0.35;
+    if (selbst) p.head.rotation.x = 0.2;
+    else { W.set(0.12, 0.42, 0.05 - push*0.4); g.localToWorld(W); LEB.schau(p, W); }   /* schaut auf den Fladen und in den Ofen */
+    breads.forEach((b, i) => { b.visible = i < (selbst ? szB.fertig : 3 + (tkO.nr % 4)); }); });
   colliders.push({ x:P.brot[0], z:P.brot[1], r:1.4 });
   addHotspot('brot', [g], P.brot[0], gy(P.brot[0], P.brot[1]) + 2.3, P.brot[1], 2.0);
 }
@@ -2942,8 +2965,7 @@ function buildDog(){
     dog.position.y = groundH(dog.position.x, dog.position.z); col.x = dog.position.x; col.z = dog.position.z;
     run += ((state === 1 ? 1 : 0) - run)*Math.min(1, dt*4); gait += dt*(4 + 10*run);
     animalPose(rig, t, { run, gait, sit:state === 0 && wait > 0.6 ? 1 : 0, graze:false, wag:state === 0 ? 1 : 0, look:state === 0 ? Math.sin(t*0.5)*0.4 : 0 });
-    D.copy(dog.position); D.y += 0.4; lookAtW(b, D, 0.06);
-    b.spine.rotation.z = Math.sin(t*0.6)*0.02;
+    D.copy(dog.position); D.y += 0.4; lookAtW(b, D, 0.06);   /* das Wiegen im Stand kommt aus figuren.js */
   });
   colliders.push({ x:P.hund[0], z:P.hund[1], r:0.5 });
   addHotspot('hund', [g, dog], P.hund[0], gy(P.hund[0], P.hund[1]) + 1.9, P.hund[1], 1.6);
@@ -2972,13 +2994,15 @@ function buildMilking(){
   const milk = mk(new THREE.CircleGeometry(0.125, 16).rotateX(-Math.PI/2), M('#f2eee4', { tex:null, roughness:0.25 }), bowl, 0, 0.075, 0);
   const jets = [-1, 1].map(sd => { const m = mk(new THREE.CylinderGeometry(0.003, 0.003, 1, 4).translate(0, -0.5, 0), M('#f8f6f0', { tex:null, roughness:0.2, transparent:true, opacity:0.85 }), g); m.visible = false; m.castShadow = false; return m; });
   const W = new THREE.Vector3(), T = new THREE.Vector3();
+  /* Melken: abwechselnd links und rechts ziehen, nach einer Reihe Züge kurz ausruhen (Milchstrahl am selben Takt) */
+  const tkG = LEB.takt({ d:TAU/5, zahl:[6, 11], pause:[1.0, 2.4], seed:9 });
   anims.push(t => {
     animalPose(rig, t, { graze:false, look:0.15 + Math.sin(t*0.3)*0.25 });
-    goat.updateWorldMatrix(true, true);
-    for (const i of [0, 1]){ const sd = i ? 1 : -1, s = Math.sin(t*5 + i*Math.PI), pull = Math.max(0, s);
+    goat.updateWorldMatrix(true, true); tkG.bei(t, p);
+    for (const i of [0, 1]){ const sd = i ? 1 : -1, s = Math.sin(tkG.phase*TAU + i*Math.PI), pull = Math.max(0, s);
       T.set(sd*0.035, -0.12 - pull*0.03, 0.01); ud.localToWorld(T); W.copy(T); W.y -= 0.03; ikWorld(p, i, W);
       const j = jets[i]; j.visible = pull > 0.6; if (j.visible){ const top = T.clone(); g.worldToLocal(top); const bot = new THREE.Vector3(-0.22, 0.08, -0.02); j.position.copy(top); j.scale.y = Math.max(0.01, top.y - bot.y); } }
-    p.spine.rotation.x = 0.55; p.head.rotation.x = 0.35;
+    p.spine.rotation.x = 0.55; T.set(0, -0.08, 0); ud.localToWorld(T); LEB.schau(p, T);
     milk.position.y = 0.05 + ((t*0.02) % 1)*0.03;
   });
   colliders.push({ x:P.melken[0], z:P.melken[1], r:1.0 });
@@ -3014,13 +3038,14 @@ function buildCowMilking(cow, list){
   const milk = mk(new THREE.CircleGeometry(0.135, 16).rotateX(-Math.PI/2), M('#f2eee4', { tex:null, roughness:0.25 }), pot, 0, 0.24, 0);
   const jets = [0, 1].map(() => { const m = mk(new THREE.CylinderGeometry(0.003, 0.003, 1, 4).translate(0, -0.5, 0), M('#f8f6f0', { tex:null, roughness:0.2, transparent:true, opacity:0.85 }), g); m.visible = false; m.castShadow = false; return m; });
   const W = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3();
+  const tkK = LEB.takt({ d:TAU/4.6, zahl:[6, 12], pause:[1.1, 2.6], seed:10 });
   anims.push(t => {
     animalPose(rig, t, { graze:false, look:Math.sin(t*0.25)*0.35 });
-    cow.updateWorldMatrix(true, true);
-    for (const i of [0, 1]){ const s = Math.sin(t*4.6 + i*Math.PI), pull = Math.max(0, s);
+    cow.updateWorldMatrix(true, true); tkK.bei(t, p);
+    for (const i of [0, 1]){ const s = Math.sin(tkK.phase*TAU + i*Math.PI), pull = Math.max(0, s);
       T.copy(U.teats[i]).add(new THREE.Vector3(0, -pull*0.03, 0)); U.ud.localToWorld(T); W.copy(T); W.y -= 0.02; ikWorld(p, i, W);
       const j = jets[i]; j.visible = pull > 0.6; if (j.visible){ const top = T.clone(); g.worldToLocal(top); j.position.copy(top); B.set(0, 0.25, 0); pot.localToWorld(B); g.worldToLocal(B); j.scale.y = Math.max(0.01, top.y - B.y); } }
-    p.spine.rotation.x = 0.5; p.head.rotation.x = 0.3; p.head.rotation.y = 0.15;
+    p.spine.rotation.x = 0.5; B.copy(U.teats[0]).lerp(U.teats[1], 0.5); U.ud.localToWorld(B); LEB.schau(p, B);
     milk.position.y = 0.2 + ((t*0.015) % 1)*0.06;
   });
   g.updateWorldMatrix(true, false); colliders.push({ x:g.position.x, z:g.position.z, r:1.05 });
@@ -3110,10 +3135,10 @@ function buildCheese(){
   for (let i=0;i<6;i++){ const r = 0.07 + (i % 3)*0.012; mk(new THREE.CylinderGeometry(r, r*1.04, 0.07, 18), i < 3 ? cheeseM : rindM, board, -0.38 + (i % 3)*0.33 + (i > 2 ? 0.12 : 0), 0.48, i > 2 ? 0.1 : -0.09); }
   const jug = makePot('krug', 'fired', 8); jug.position.set(-0.55, 0, 0.55); g.add(jug);
   const W = new THREE.Vector3(), S = new THREE.Vector3();
-  anims.push(t => { const tilt = Math.sin(t*0.7)*0.08;
-    sieve.position.set(0.25 + Math.sin(t*0.9)*0.02, 0.5, 0.42); sieve.rotation.set(tilt, 0, Math.sin(t*0.5)*0.06);
+  anims.push(t => { const r = LEB.rausch, tilt = r(t*0.35 + 2)*0.08;   /* das Sieb wird unregelmässig gekippt und gerüttelt, damit die Molke abläuft */
+    sieve.position.set(0.25 + r(t*0.45 + 7)*0.02, 0.5, 0.42); sieve.rotation.set(tilt, 0, r(t*0.25 + 4)*0.06);
     for (const sd of [-1, 1]){ W.set(sd*0.17, 0.2, 0); sieve.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
-    p.spine.rotation.x = 0.2; p.head.rotation.x = 0.4;
+    p.spine.rotation.x = 0.2; W.set(0, 0.22, 0); sieve.localToWorld(W); LEB.schau(p, W);
     sieve.updateWorldMatrix(true, false); S.set(0, 0, 0); sieve.localToWorld(S); g.worldToLocal(S);
     for (const d of drops){ const k = (t*0.9 + d.ph) % 1; d.m.position.set(S.x + d.x, S.y - k*0.42, S.z + d.z); d.m.visible = k < 0.95; }
   });
@@ -3156,10 +3181,12 @@ function buildMeat(){
   mk(new THREE.CylinderGeometry(0.014, 0.016, 0.1, 6), M('#7a5f3c', { tex:'wood' }), knife, 0, 0, 0);
   mk(new THREE.OctahedronGeometry(1, 0), M('#4c4640', { tex:null, roughness:0.3 }), knife, 0, 0.1, 0).scale.set(0.016, 0.06, 0.005);
   const W = new THREE.Vector3();
-  anims.push(t => { const s = Math.sin(t*3.2);
-    W.set(1.75 + s*0.1, 0.72, 1.12); g.localToWorld(W); ikWorld(p, 1, W);
+  /* Schneiden: langsamer Zug mit Druck, leichter zurück (Messer etwas angehoben), ab und zu absetzen und nachschauen */
+  const tkF = LEB.takt({ d:TAU/3.2, form:'zug', hin:0.6, zahl:[4, 8], pause:[1.0, 2.4], seed:11 });
+  anims.push(t => { tkF.bei(t, p); const s = tkF.k*2 - 1, heb = tkF.phase > tkF.hin ? Math.sin(Math.PI*(tkF.phase - tkF.hin)/(1 - tkF.hin))*0.025 : 0;
+    W.set(1.75 + s*0.1, 0.72 + heb, 1.12); g.localToWorld(W); ikWorld(p, 1, W);
     W.set(1.62, 0.66, 0.98); g.localToWorld(W); ikWorld(p, 0, W);
-    p.spine.rotation.x = 0.6; p.head.rotation.x = 0.3;
+    p.spine.rotation.x = 0.6 + (tkF.k*0.04 - tkF.ruhe*0.12); W.set(1.72, 0.62, 1.05); g.localToWorld(W); LEB.schau(p, W);
     pieces.forEach((h, i) => { h.rotation.z = Math.sin(t*0.8 + i)*0.04; h.rotation.x = Math.sin(t*0.6 + i*2)*0.03; }); });
   // Fett in einem Topf, ein Korb mit Knochen für Werkzeuge
   const lard = makePot('topf', 'fired', 5); lard.position.set(2.4, 0, 0.35); g.add(lard);
@@ -3184,9 +3211,12 @@ function buildLonghouses(){
   const stick = new THREE.Group(); p.arms[1].hand.add(stick); stick.position.set(0, -0.07, 0.02);
   mk(new THREE.CylinderGeometry(0.01, 0.013, 0.6, 6).translate(0, -0.22, 0), M('#7a5f3c', { tex:'wood' }), stick);
   const W = new THREE.Vector3();
-  anims.push(t => { const a = t*1.6; W.set(0.38 + Math.cos(a)*0.08, 0.08 + 0.62, hz + Math.sin(a)*0.08); g.localToWorld(W); ikWorld(p, 1, W);
+  /* Rühren: ein paar Runden, weich anlaufen und auslaufen, dann kurz ruhen */
+  const tkR = LEB.takt({ d:TAU/1.6, form:'kreis', zahl:[3, 7], pause:[1.4, 3.0], seed:12 });
+  anims.push(t => { tkR.bei(t, p); const a = tkR.k*TAU; W.set(0.38 + Math.cos(a)*0.08, 0.08 + 0.62, hz + Math.sin(a)*0.08); g.localToWorld(W); ikWorld(p, 1, W);
     stick.rotation.set(0.3 + Math.sin(a)*0.15, 0, Math.cos(a)*0.2);
-    p.arms[0].sh.rotation.set(-0.5, 0, -0.2); p.arms[0].el.rotation.x = -1.1; p.spine.rotation.x = 0.3; p.head.rotation.x = 0.3; });
+    p.arms[0].sh.rotation.set(-0.5, 0, -0.2); p.arms[0].el.rotation.x = -1.1; p.spine.rotation.x = 0.3;
+    W.set(0.38, 0.08 + 0.36, hz); g.localToWorld(W); LEB.schau(p, W); });   /* schaut in den Topf */
   // Brennholz an der Hauswand, Krüge neben der Tür
   const wood = []; for (let i=0;i<24;i++){ const row = Math.floor(i/8); wood.push(part(new THREE.CylinderGeometry(0.07 + (i%3)*0.012, 0.075, 0.9, 7), i % 2 ? '#5e4026' : '#6b4a2b', D.W/2 + 0.65 + (i%2)*0.02, 0.09 + row*0.15, D.L/2 - 1.2 - (i%8)*0.16, Math.PI/2, 0, Math.PI/2)); }
   vmesh(wood, g);
@@ -3203,9 +3233,11 @@ function buildConstruction(){
   const w = person(g, { skin:'#b98260', hair:'#3a2414', female:true, bun:true, linen:'#b39b72' }, -D.W/2 - 0.55, 0.4, Math.PI/2);
   const lump = mk(bumpy(new THREE.SphereGeometry(0.07, 10, 8), 0.3, 4, 2), HMt.daub, w.arms[0].hand, 0, -0.09, 0.02);
   const Wv = new THREE.Vector3();
-  anims.push(t => { const a = t*2.2, k = (Math.floor(t*0.25) % 3);
+  /* Lehm verstreichen: ein paar Kreise, kurz absetzen, dann eine Reihe höher oder tiefer weiter (die Hand gleitet hin, sie springt nicht) */
+  const tkL = LEB.takt({ d:TAU/2.2, form:'kreis', zahl:[3, 6], pause:[1.0, 2.4], seed:13 }); let reihe = 0;
+  anims.push((t, dt) => { tkL.bei(t, w); const a = tkL.k*TAU, ziel = Math.floor(tkL.nr/4) % 3; reihe += (ziel - reihe)*Math.min(1, (dt || 0.016)*2.5); const k = reihe;
     Wv.set(-D.W/2 - 0.06, 0.75 + k*0.2 + Math.sin(a)*0.12, 0.25 + Math.cos(a)*0.18); g.localToWorld(Wv); ikWorld(w, 1, Wv);
-    w.arms[0].sh.rotation.set(-0.7, 0, -0.15); w.arms[0].el.rotation.x = -1.0; w.spine.rotation.x = 0.12; w.head.rotation.x = 0.15 - k*0.1; });
+    w.arms[0].sh.rotation.set(-0.7, 0, -0.15); w.arms[0].el.rotation.x = -1.0; w.spine.rotation.x = 0.12; LEB.schau(w, Wv); });
   // Ein Mann trägt Strohbündel zum Dach
   const m = person(g, { skin:'#b07a58', hair:'#2b1d12', beard:true, leggings:'#5a3e28', linen:'#bca77f', pouch:true }, 0, 0, 0);
   const bundle = new THREE.Group(); m.spine.add(bundle); bundle.position.set(0, 0.58, -0.05);
@@ -3223,10 +3255,12 @@ function buildConstruction(){
   // Ein Junge flicht Haselruten zwischen die Staken
   const b = person(g, { scale:0.78, skin:'#c99068', hair:'#5a3a22', linen:'#c4ab84', barefoot:true }, D.W/2 + 0.5, -0.8, -Math.PI/2);
   const rod = new THREE.Group(); b.arms[1].hand.add(rod); mk(new THREE.CylinderGeometry(0.008, 0.012, 1.4, 5).rotateX(Math.PI/2), M('#7a5a38', { tex:'wood' }), rod, 0, -0.08, 0.3);
-  anims.push(t => { const s = Math.sin(t*1.4);
+  /* Rute einflechten: hin, zurück, ein paar Mal, dann die Rute zurechtrücken */
+  const tkJ = LEB.takt({ d:TAU/1.4, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.2, 2.6], seed:14 });
+  anims.push(t => { tkJ.bei(t, b); const s = tkJ.k*2 - 1;
     Wv.set(D.W/2 + 0.08, 0.72, -0.8 + s*0.35); g.localToWorld(Wv); ikWorld(b, 1, Wv);
     Wv.set(D.W/2 + 0.08, 0.7, -0.8 + s*0.35 - 0.3); g.localToWorld(Wv); ikWorld(b, 0, Wv);
-    rod.rotation.y = s*0.3; b.spine.rotation.x = 0.25; b.head.rotation.x = 0.3; });
+    rod.rotation.y = s*0.3; b.spine.rotation.x = 0.25; LEB.schau(b, Wv); });
   SPIEL.szene.hausbau = { g, D, H3 };
   addHotspot('hausbau', [g], P.hausbau[0], gy(P.hausbau[0], P.hausbau[1]) + 6.6, P.hausbau[1], 0);
   hotspots.hausbau.snapZoom = 0.85;
@@ -3275,11 +3309,13 @@ function buildRiver(){
   poseKneel(girl);
   const jug = makePot('krug', 'fired', 4); gw.add(jug);
   const J = new THREE.Vector3();
-  anims.push(t => { const c = (t*0.18) % 1, dip = c < 0.25 ? sstep(0, 0.25, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.8, c);
+  const tkQ = LEB.takt({ d:1/0.18, zahl:[1, 2], pause:[1.5, 3.5], seed:15 });
+  anims.push(t => { tkQ.bei(t, girl); const c = tkQ.phase, dip = c < 0.25 ? sstep(0, 0.25, c) : c < 0.55 ? 1 : 1 - sstep(0.55, 0.8, c);
     const wy = Math.max(RIVER_Y - gw.position.y - 0.2, -0.15);
     jug.position.set(0.04, 0.42 + (wy - 0.42)*dip, 0.55 + dip*0.35); jug.rotation.set(dip*0.9*(c < 0.55 ? 1 : 0.4), 0, 0);
     girl.spine.rotation.x = 0.2 + dip*0.4;
-    for (const i of [0, 1]){ J.set(i ? 0.12 : -0.12, 0.2, 0); jug.localToWorld(J); ikWorld(girl, i, J); } girl.head.rotation.x = 0.3*dip; });
+    for (const i of [0, 1]){ J.set(i ? 0.12 : -0.12, 0.2, 0); jug.localToWorld(J); ikWorld(girl, i, J); }
+    if (dip > 0.05){ J.set(0, 0.15, 0); jug.localToWorld(J); LEB.schau(girl, J); } });   /* beim Schöpfen schaut sie auf den Krug, sonst schaut sie sich um */
   // Fischreuse aus Weidenruten
   { const [rx, rz] = [riverX(pz - 5) - 6.5, pz - 5], re = grp(rx, rz, 0.05); re.rotation.set(0, 0.6, 0);
     mk(new THREE.ConeGeometry(0.32, 1.3, 16, 1, true).rotateZ(Math.PI/2), houseMats().wattle, re, 0, 0.12, 0);
@@ -3300,22 +3336,31 @@ function buildFamily(){
   mk(new THREE.SphereGeometry(0.065, 14, 10), M('#d8a07c', { tex:'skin', roughness:0.6 }), baby, 0, 0.22, 0.02);
   mk(new THREE.SphereGeometry(0.068, 14, 10, 0, TAU, 0, Math.PI*0.5), M('#3a2414', { tex:'hairD' }), baby, 0, 0.235, 0.0, -0.4, 0, 0);
   const Bv = new THREE.Vector3();
-  anims.push(t => { const r = Math.sin(t*1.4)*0.08; baby.rotation.z = 1.25 + r;
+  anims.push(t => { const r = Math.sin(t*1.4)*0.08; baby.rotation.z = 1.25 + r;   /* das Wiegen bleibt gleichmässig, so beruhigt man ein Kind */
     Bv.set(0.12, 0.32, 0.25); mo.spine.localToWorld(Bv); ikWorld(mo, 1, Bv); Bv.set(-0.08, 0.42, 0.24); mo.spine.localToWorld(Bv); ikWorld(mo, 0, Bv);
-    mo.spine.rotation.z = r*0.5; mo.head.rotation.x = 0.4; mo.head.rotation.y = 0.25; });
+    mo.spine.rotation.z = r*0.5;
+    /* Mutter und Grossvater plaudern ab und zu, abwechselnd; sonst schaut sie auf den Säugling */
+    const w = Math.sin(t*0.19 + 1.7); mo.face.talk = w > 0.55 ? 1 : 0; gp.face.talk = w < -0.6 ? 1 : 0;
+    if (!mo.face.talk && w > -0.6){ Bv.set(0.08, 0.72, 0.32); mo.g.localToWorld(Bv); LEB.schau(mo, Bv); } });   /* Blickziel fest am Sitzplatz, nicht am Oberkörper (sonst jagt der Körper dem Ziel nach) */
   // Grossvater schnitzt einen Löffel
   const gp = person(g, { skin:'#b98260', hair:'#cfcbc2', beard:true, leggings:'#5a3e28', linen:'#a99068', vest:'#6e5a46' }, 0.55, 0.05, 0); poseSit(gp, 0.4);
   const spoon = new THREE.Group(); gp.arms[0].hand.add(spoon); spoon.position.set(0, -0.08, 0.02);
   mk(new THREE.CylinderGeometry(0.012, 0.016, 0.22, 6), M('#b8956a', { tex:'wood' }), spoon); mk(new THREE.SphereGeometry(0.035, 10, 8).scale(1, 0.4, 1.3), M('#b8956a', { tex:'wood' }), spoon, 0, -0.12, 0.01);
   const blade = new THREE.Group(); gp.arms[1].hand.add(blade); blade.position.set(0, -0.08, 0.02); mk(new THREE.OctahedronGeometry(1, 0), M('#4c4640', { tex:null, roughness:0.3 }), blade, 0, -0.03, 0, 0, 0, 0).scale.set(0.012, 0.045, 0.006);
-  anims.push(t => { const s = Math.sin(t*3);
+  /* Schnitzen: kurze Späne vom Körper weg, dann den Löffel drehen und prüfen; beim Erzählen ruhen die Hände */
+  const tkS = LEB.takt({ d:TAU/3, form:'zug', hin:0.42, zahl:[3, 7], pause:[1.2, 2.8], seed:16 }); let sv = -1;
+  anims.push(t => { tkS.bei(t, gp); sv += ((gp.face.talk ? -1 : tkS.k*2 - 1) - sv)*0.3; const s = sv;
     Bv.set(-0.02, 0.28, 0.3); gp.spine.localToWorld(Bv); ikWorld(gp, 0, Bv); Bv.set(0.06 + s*0.04, 0.3 + s*0.02, 0.32); gp.spine.localToWorld(Bv); ikWorld(gp, 1, Bv);
-    gp.spine.rotation.x = 0.3; gp.head.rotation.x = 0.45; });
+    gp.spine.rotation.x = 0.3 - tkS.ruhe*0.08;
+    if (!gp.face.talk){ Bv.set(0.02, 0.58, 0.38); gp.g.localToWorld(Bv); LEB.schau(gp, Bv); } });
   // Ein kleines Kind spielt mit Kieseln und einem Tonfigürchen
   const tod = person(g, { scale:0.52, skin:'#d8a07c', hair:'#4a2e1a', linen:'#d3c3a0', barefoot:true }, 0.1, 0.72, 0); poseSit(tod, 0.0);
   { const pb = []; for (let i=0;i<9;i++) pb.push(part(ROCK_GEOS[i % 8], '#8a857c', 0.1 + Math.cos(i*2.4)*0.2, 0.03, 1.15 + Math.sin(i*2.4)*0.15, i, i, 0, 0.035, 0.025, 0.03)); vmesh(pb, g);
     const fig = makeAnimal('cow', 99, { scale:0.12, col:{ back:'#8a5a3a', flank:'#9a6a46', belly:'#9a6a46', leg:'#8a5a3a', face:'#8a5a3a', muzzle:'#8a5a3a', nose:'#6a4a32' } }); fig.position.set(-0.05, 0, 1.25); fig.rotation.y = 0.8; g.add(fig); }
-  anims.push(t => { const s = Math.sin(t*2.2); for (const i of [0, 1]){ tod.arms[i].sh.rotation.set(-0.9 + (i ? s : -s)*0.3, 0, (i ? 0.2 : -0.2)); tod.arms[i].el.rotation.x = -0.4; } tod.head.rotation.x = 0.4; tod.head.rotation.y = 0; });
+  /* Das Kind spielt: die Hände greifen unregelmässig nach Kieseln und Figürchen, der Blick folgt ihnen */
+  const Tk = new THREE.Vector3();
+  anims.push(t => { const r = LEB.rausch; for (const i of [0, 1]){ const s = r(t*(0.9 + i*0.3) + i*5); tod.arms[i].sh.rotation.set(-0.9 + s*0.35, 0, (i ? 0.2 : -0.2) + r(t*0.7 + i*3)*0.12); tod.arms[i].el.rotation.x = -0.4 + r(t*0.8 + 9 + i)*0.2; }
+    Tk.set(0.1 + r(t*0.3 + 2)*0.25, 0.03, 1.15); g.localToWorld(Tk); LEB.schau(tod, Tk); });
   addHotspot('familie', [g], P.familie[0], gy(P.familie[0], P.familie[1]) + 2.0, P.familie[1], 2.4);
 }
 
@@ -3383,10 +3428,12 @@ function buildAxeGrinding(){
   for (let i=0;i<2;i++){ const ax = makeNeoAxe(g); ax.position.set(-0.75 + i*0.22, 0, -0.15); ax.rotation.set(-0.25, 0.4 + i*0.5, 0.05); }
   const rough = []; for (let i=0;i<6;i++) rough.push(part(ROCK_GEOS[i % 8], i % 2 ? '#5a554c' : '#6a655a', 0.75 + (i%3)*0.14, 0.04, -0.2 + Math.floor(i/3)*0.16, i, i*2, 0, 0.07, 0.035, 0.05)); vmesh(rough, g);
   const W = new THREE.Vector3();
-  anims.push(t => { const s = Math.sin(t*2.6);
-    blade.position.z = 0.5 + s*0.17; p.spine.rotation.x = 0.9 + s*0.12;
-    for (const sd of [-1, 1]){ W.set(sd*0.05, 0.2, 0.5 + s*0.17 - 0.02); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
-    p.head.rotation.x = 0.15; });
+  /* Schleifen mit Druck: vor (langsam), zurück (leichter), die Bahn wandert ein wenig; ab und zu Wasser nachgiessen bzw. die Schneide prüfen (Pause) */
+  const tkA = LEB.takt({ d:TAU/2.6, form:'zug', hin:0.6, zahl:[5, 9], pause:[1.1, 2.5], seed:17 }); let bx = 0;
+  anims.push(t => { tkA.bei(t, p); const s = tkA.k*2 - 1; bx += (((tkA.nr % 3) - 1)*0.025 - bx)*0.12; const bahn = bx;
+    blade.position.x = bahn; blade.position.z = 0.5 + s*0.17; p.spine.rotation.x = 0.9 + s*0.12 - tkA.ruhe*0.1;
+    for (const sd of [-1, 1]){ W.set(bahn + sd*0.05, 0.2, 0.5 + s*0.17 - 0.02); g.localToWorld(W); ikWorld(p, sd < 0 ? 0 : 1, W); }
+    W.set(bahn, 0.16, 0.5 + s*0.17); g.localToWorld(W); LEB.schau(p, W); });
   colliders.push({ x:P.beil[0], z:P.beil[1], r:1.1 });
   addHotspot('beil', [g], P.beil[0], gy(P.beil[0], P.beil[1]) + 1.9, P.beil[1], 1.5);
 }
@@ -3420,15 +3467,18 @@ function buildClearing(){
   const axe = new THREE.Group(); swing.add(axe); const inner = new THREE.Group(); inner.rotation.y = -Math.PI/2; axe.add(inner); makeNeoAxe(inner);
   const chips = []; for (let i=0;i<10;i++){ const c = mk(new THREE.BoxGeometry(0.04, 0.008, 0.025), fresh, scene); c.visible = false; chips.push({ m:c, v:new THREE.Vector3(), t0:-9 }); }
   const H = new THREE.Vector3(), A = new THREE.Vector3(), Hw = new THREE.Vector3(), N = new THREE.Vector3(); let lastHit = -9;
+  /* Hiebe: langsam ausholen, schnell zuschlagen, jeder Hieb etwas anders; nach einigen Hieben verschnaufen (Beil bleibt in der Kerbe) */
+  const tkX = LEB.takt({ d:1/0.62, form:'schlag', zahl:[3, 6], pause:[1.4, 3.0], seed:18 });
   anims.push((t, dt) => {
-    const c = (t*0.62) % 1, k = c < 0.62 ? sstep(0, 0.62, c) : c < 0.72 ? 1 - sstep(0.62, 0.72, c)*1.0 : 0;
+    tkX.bei(t, p); const k = tkX.k;
     const ph = -0.35 + (1 - k)*2.15, ah = ph + 0.15 + (1 - k)*0.6;
     H.set(0, Math.cos(ph)*0.38, Math.sin(ph)*0.38); A.set(0, Math.cos(ah), Math.sin(ah));
     axe.position.copy(H).addScaledVector(A, -0.1); axe.rotation.set(ah, 0, 0);
     Hw.copy(H); swing.localToWorld(Hw); ikWorld(p, 1, Hw);
     Hw.copy(H).addScaledVector(A, 0.17); swing.localToWorld(Hw); ikWorld(p, 0, Hw);
-    p.spine.rotation.x = 0.1 + (1 - k)*0.25; p.spine.rotation.y = -0.15 - k*0.25; p.head.rotation.x = 0.25;
-    if (c > 0.6 && c < 0.64 && t - lastHit > 0.8){ lastHit = t; N.set(-0.2, 1.02, -0.36); tree.localToWorld(N);
+    p.spine.rotation.x = 0.1 + (1 - k)*0.25 - tkX.ruhe*0.12; p.spine.rotation.y = -0.15 - k*0.25;
+    N.set(-0.2, 1.02, -0.36); tree.localToWorld(N); LEB.schau(p, N);   /* schaut auf die Kerbe */
+    if (tkX.treff && t - lastHit > 0.8){ lastHit = t; N.set(-0.2, 1.02, -0.36); tree.localToWorld(N);
       chips.forEach(ch => { ch.t0 = t; ch.m.position.copy(N); ch.v.set(R(-1.2, 1.2), R(0.8, 2.2), R(-1.6, -0.4)); ch.v.applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y); ch.m.visible = true; }); }
     for (const ch of chips){ const a = t - ch.t0; if (a > 1.2){ ch.m.visible = false; continue; } ch.m.position.x += ch.v.x*dt; ch.m.position.z += ch.v.z*dt; ch.v.y -= 9.8*dt; ch.m.position.y = Math.max(groundH(ch.m.position.x, ch.m.position.z) + 0.01, ch.m.position.y + ch.v.y*dt); ch.m.rotation.x += dt*12; ch.m.rotation.z += dt*9; }
   });
@@ -3459,11 +3509,13 @@ function buildPottery(){
   for (const sx of [-0.6, 0.6]) mk(new THREE.BoxGeometry(0.08, 0.2, 0.4), M('#6b4a2b', { tex:'wood' }), shelf, sx, 0.1, 0);
   ['becher', 'krug', 'schale', 'topf', 'becher'].forEach((k, i) => { const pp = makePot(k, 'dry', 30 + i); pp.position.set(-0.55 + i*0.27, 0.225, 0); shelf.add(pp); });
   const W = new THREE.Vector3();
-  anims.push(t => { pot.rotation.y = t*0.35; const c = (t*0.12) % 1; coil.rotation.y = -t*0.35*0.5; coil.visible = c < 0.6;
-    const ph = Math.sin(t*1.7);
+  /* Aufbauen und Glätten: die Hände streichen die Wand hinauf und hinunter, ab und zu ruhen sie; die Drehscheibe läuft dabei langsamer */
+  const tkT = LEB.takt({ d:TAU/1.7, form:'zug', hin:0.5, zahl:[3, 6], pause:[1.2, 2.6], seed:19 }); let dreh = 0;
+  anims.push((t, dt) => { tkT.bei(t, p); dreh += (dt || 0.016)*0.35*(1 - tkT.ruhe*0.7); pot.rotation.y = dreh; const c = (t*0.12) % 1; coil.rotation.y = -t*0.35*0.5; coil.visible = c < 0.6;
+    const ph = tkT.k*2 - 1;
     W.set(0.04, 0.3 + ph*0.04, 0.35 - 0.1); g.localToWorld(W); ikWorld(p, 0, W);
     W.set(0.0, 0.32 + ph*0.03, 0.35 + 0.02); g.localToWorld(W); ikWorld(p, 1, W);
-    p.spine.rotation.x = 0.55; p.head.rotation.x = 0.45; });
+    p.spine.rotation.x = 0.55 - tkT.ruhe*0.1; LEB.schau(p, W); });
   colliders.push({ x:P.toepfern[0], z:P.toepfern[1], r:1.0 });
   addHotspot('toepfern', [g], P.toepfern[0], gy(P.toepfern[0], P.toepfern[1]) + 1.8, P.toepfern[1], 1.6);
 }
@@ -3480,9 +3532,12 @@ function buildKiln(){
   const p = person(g, { skin:'#b98260', hair:'#5a3a22', beard:true, leggings:'#5e4430', linen:'#bca77f' }, 0.2, 2.05, Math.PI);
   const pole = new THREE.Group(); p.arms[1].hand.add(pole); pole.position.set(0, -0.06, 0.02); mk(new THREE.CylinderGeometry(0.018, 0.024, 1.9, 6).translate(0, -0.75, 0), M('#5e4026', { tex:'wood' }), pole);
   mk(new THREE.SphereGeometry(0.03, 8, 6), M('#151010', { tex:null, emissive:'#ff5a10', emissiveIntensity:1.5 }), pole, 0, -1.7, 0);
-  anims.push(t => { const c = t % 6, poke = c > 3.8 && c < 5.4 ? Math.sin((c - 3.8)/1.6*Math.PI) : 0;
+  /* Schüren: mal einmal, mal zweimal stochern, dazwischen unterschiedlich lange ins Feuer schauen */
+  const tkK2 = LEB.takt({ d:3.4, zahl:[1, 3], pause:[1.5, 4.5], seed:20 }), Fz = new THREE.Vector3();
+  anims.push(t => { tkK2.bei(t, p); const c = 2.2 + tkK2.phase*3.4, poke = c > 3.8 && c < 5.4 ? Math.sin((c - 3.8)/1.6*Math.PI)*tkK2.kraft : 0;
     p.arms[1].sh.rotation.set(-0.85 - poke*0.4, 0, 0.12); p.arms[1].el.rotation.x = -0.5 + poke*0.3; pole.rotation.x = -0.6 + poke*0.2;
-    p.arms[0].sh.rotation.set(-0.3, 0, -0.1); p.arms[0].el.rotation.x = -0.9; p.spine.rotation.x = 0.1 + poke*0.25; p.head.rotation.x = 0.3; });
+    p.arms[0].sh.rotation.set(-0.3, 0, -0.1); p.arms[0].el.rotation.x = -0.9; p.spine.rotation.x = 0.1 + poke*0.25;
+    Fz.set(0, 0.5, 0.4); g.localToWorld(Fz); LEB.schau(p, Fz); });   /* schaut ins Feuer */
   // Brennholz und abkühlende Gefässe
   const wood = []; for (let i=0;i<15;i++) wood.push(part(new THREE.CylinderGeometry(0.05, 0.06, 1.0, 7), i % 2 ? '#5e4026' : '#6b4a2b', -1.9 + (i%5)*0.13, 0.06 + Math.floor(i/5)*0.11, 0.8, Math.PI/2, 0, 0)); vmesh(wood, g);
   for (let i=0;i<3;i++){ const pt = makePot(['schale', 'becher', 'topf'][i], 'fired', 70 + i); pt.position.set(1.9 + i*0.35, 0, 0.6 - i*0.2); g.add(pt); }
@@ -3498,10 +3553,12 @@ function buildWeaving(){
   const shuttle = new THREE.Group(); w.arms[1].hand.add(shuttle); shuttle.position.set(0, -0.06, 0.02);
   mk(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6).rotateZ(Math.PI/2), M('#7a5634', { tex:'wood' }), shuttle); mk(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 10).rotateZ(Math.PI/2), M('#d8c8a0', { tex:'weave' }), shuttle);
   const W = new THREE.Vector3();
-  anims.push(t => { const s = Math.sin(t*0.9);
-    W.set(s*0.6, lm.weaveY, lm.weaveZ - 0.2 + 0.05); g.localToWorld(W); ikWorld(w, 1, W);
+  /* Weben: das Schiffchen geht hin und her, nach einigen Durchgängen hält sie inne und zieht den Faden zurecht. Der Blick folgt dem Schiffchen */
+  const tkWb = LEB.takt({ d:TAU/0.9, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.2, 2.6], seed:21 });
+  anims.push(t => { tkWb.bei(t, w); const s = tkWb.k*2 - 1;
+    W.set(s*0.6, lm.weaveY, lm.weaveZ - 0.2 + 0.05); g.localToWorld(W); ikWorld(w, 1, W); LEB.schau(w, W);
     W.set(-0.35 + s*0.15, lm.weaveY + 0.12, lm.weaveZ - 0.2 + 0.04); g.localToWorld(W); ikWorld(w, 0, W);
-    w.spine.rotation.y = s*0.12; w.head.rotation.y = -s*0.2; w.head.rotation.x = 0.1; });
+    w.spine.rotation.y = s*0.12; });
   // Ein Mädchen spinnt mit der Spindel einen Faden
   const bench = new THREE.Group(); bench.position.set(1.7, 0, 0.9); bench.rotation.y = -0.5; g.add(bench);
   mk(new THREE.CylinderGeometry(0.18, 0.2, 1.2, 12), logMats(), bench, 0, 0.18, 0, 0, 0, Math.PI/2);
@@ -3513,10 +3570,11 @@ function buildWeaving(){
   const thread = mk(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 4).translate(0, -0.5, 0), M('#e0d4b4', { tex:null }), g); thread.castShadow = false;
   const Hh = new THREE.Vector3(), Sp = new THREE.Vector3();
   anims.push(t => { sp.arms[0].sh.rotation.set(-1.2, 0, -0.3); sp.arms[0].el.rotation.x = -1.4;
-    const tw = Math.sin(t*3)*0.04; Hh.set(0.18 + tw, 0.55, 0.32); sp.spine.localToWorld(Hh); ikWorld(sp, 1, Hh);
+    const tw = LEB.rausch(t*1.3 + 5)*0.04; Hh.set(0.18 + tw, 0.55, 0.32);   /* die Hand zupft unregelmässig Fasern nach */ sp.spine.localToWorld(Hh); ikWorld(sp, 1, Hh);
     sp.arms[1].hand.updateWorldMatrix(true, false); sp.arms[1].hand.getWorldPosition(Hh); Hh.y -= 0.08;
     const len = 0.45 + ((t*0.03) % 1)*0.1; Sp.copy(Hh); Sp.y -= len; g.worldToLocal(Sp); spindle.position.copy(Sp); spindle.rotation.y = t*14;
-    const top = Hh.clone(); g.worldToLocal(top); thread.position.copy(top); thread.scale.y = len - 0.06; sp.head.rotation.x = 0.35; });
+    const top = Hh.clone(); g.worldToLocal(top); thread.position.copy(top); thread.scale.y = len - 0.06;
+    Sp.set(0.15, 0.42, 0.42); sp.g.localToWorld(Sp); LEB.schau(sp, Sp); });   /* schaut auf Faden und Spindel (Punkt fest vor ihr, nicht am Oberkörper) */
   // Leinbündel trocknen, ein Korb mit Garnknäueln
   const HMt = houseMats(); cropMats(); const flaxM = HMt.thatch.clone(); flaxM.color = C('#b4b67e');
   for (let i=0;i<3;i++){ const st = makeStook(g, 0, 0, 5, i); const v = new THREE.Vector3(-1.8 - i*0.55, 0, 0.9 + (i%2)*0.4); g.updateWorldMatrix(true, false); g.localToWorld(v); st.parent.remove(st); scene.add(st); st.position.set(v.x, groundH(v.x, v.z) - 0.03, v.z); st.scale.set(0.62, 1.0, 0.62); st.children.forEach(m => { m.material = flaxM; }); }
@@ -3546,8 +3604,8 @@ function buildCart(){
     cart.wheels.forEach(w => { w.rotation.x = dist/0.42; });
     oxen.forEach((o, i) => { o.position.y = groundH(cg.position.x, cg.position.z) - cg.position.y; animalPose(o.userData.rig, t, { walk:1, gait:dist/1.35*TAU + i*Math.PI*0.5, graze:false, look:0 }); });
     walkPose(dr, dist/0.85*1.0, 5.2, 0.32, false); dr.arms[0].sh.rotation.set(Math.sin(dist*5.2/0.85)*0.25, 0, -0.08); dr.arms[0].el.rotation.x = -0.2;
-    dr.head.rotation.y = 0.4;
     cg.updateWorldMatrix(true, false);
+    v.set(-0.4 + LEB.rausch(t*0.2 + 3)*0.3, 1.1, 4.2); cg.localToWorld(v); LEB.schau(dr, v);   /* behält die Rinder und den Weg im Auge */
     v.set(0, 0, 0); cg.localToWorld(v); cols[0].x = v.x; cols[0].z = v.z;
     v.set(0, 0, 3.1); cg.localToWorld(v); cols[1].x = v.x; cols[1].z = v.z;
     v.set(-1.35, 0, 2.6); cg.localToWorld(v); cols[2].x = v.x; cols[2].z = v.z;
