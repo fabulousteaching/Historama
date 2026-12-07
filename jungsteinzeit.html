@@ -334,6 +334,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { lebendig } from './figuren.js?v=1';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1473,6 +1474,8 @@ function hairCapGeo(front, back, side, top, line){
 }
 /* Kleidung der Jungsteinzeit: Kittel und Kleider aus Leinen, Beinlinge und Schuhe aus Leder, dazu Westen aus Ziegenfell */
 const LINENS = ['#cbb894','#bca77f','#d3c3a0','#b39b72','#c4ab84','#a99068'];
+/* Lebendigkeit aller Figuren (figuren.js): Atmen, Gewicht verlagern, Blick, Blinzeln, Mund, Mitgehen des Oberkörpers, Reaktion auf den Besucher */
+const LEB = lebendig({ kamera: () => camera, ruhe: () => !started || !!SPIEL.on });
 function makePerson(o){
   o = o || {};
   const seed = 1 + Math.floor(rnd()*900);
@@ -1571,10 +1574,11 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  return { root, hips, spine, head, legs, arms, skirt, face };
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { haut:skinM, kind:kid, seed }); return P;
 }
 const _lk = new THREE.Vector3();
-function lookAtW(p, w, k){ p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
+function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
+  p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
   const yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(_lk.x, _lk.z))), pitch = Math.max(-0.6, Math.min(0.85, Math.atan2(-_lk.y, Math.hypot(_lk.x, _lk.z))));
   k = k || 0.1; p.head.rotation.y += (yaw - p.head.rotation.y)*k; p.head.rotation.x += (pitch - p.head.rotation.x)*k; }
 function poseSit(p, seat){ if (p._tw) standPose(p); p.hips.position.y = seat + 0.08; for (const l of p.legs){ l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.5; } if (p.skirt){ p.skirt.rotation.x = -1.1; p.skirt.scale.set(1, 0.72, 1); } }
@@ -1858,7 +1862,7 @@ function armIK(p, i, tx, ty, tz){
     _ikC.crossVectors(_ikE, _ikP); if (_ikC.dot(_ikA) < 0) ang = -ang; _ikQ2.setFromAxisAngle(_ikA, ang); _ikQ.premultiply(_ikQ2); }
   arm.sh.quaternion.copy(_ikQ);
 }
-function ikWorld(p, i, w){ p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
+function ikWorld(p, i, w){ LEB.ik(p, i, w); p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
 /* Natürlicher Gang: Standphase (Fuss steht fest am Boden) und Schwungphase (Knie gebeugt, Fuss wird nach vorne geholt).
    Bewegt sich die Figur wirklich, richtet sich der Schritt nach der zurückgelegten Strecke, damit die Füsse nicht rutschen.
    Auf unebenem Gelände setzt jeder Fuss auf dem Boden auf (Beine werden mit IK angepasst), die Hüfte senkt sich, wenn die Beine gespreizt sind. */
@@ -1890,11 +1894,13 @@ function walkPose(p, t, rate, amp, arms){
   if (arms){ p.arms[0].sh.rotation.set(-_wpL[0].th*0.8, 0, -0.08); p.arms[1].sh.rotation.set(-_wpL[1].th*0.8, 0, 0.08); p.arms[0].el.rotation.x = -0.25 - Math.max(0, -_wpL[0].th)*0.7; p.arms[1].el.rotation.x = -0.25 - Math.max(0, -_wpL[1].th)*0.7; }
   p.hips.position.y = hy;
   // Becken dreht mit dem vorderen Bein mit, die Schultern drehen dagegen, der Oberkörper neigt sich leicht nach vorne
-  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w); p.hips.rotation.y = tw; p._twS = -tw*1.25; p._lean = 0.035*k; p.spine.rotation.y = p._twS; p.spine.rotation.x = p._lean; p._tw = true;
-    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; } }
+  /* Dazu wandert das Becken über das Standbein und kippt leicht (die Hüfte des Standbeins steht höher), die Schultern gleichen es aus */
+  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w), sw = Math.cos(w - 0.3*TAU), rz = -0.03*k*sw, hx = -0.013*k*sw;
+    p.hips.rotation.y = tw; p.hips.rotation.z = rz; p.hips.position.x = hx; p._twS = -tw*1.25; p._lean = 0.035*k; p._rol = -rz*0.7; p.spine.rotation.set(p._lean, p._twS, p._rol); p._tw = true;
+    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; leg.hip.rotation.z = -rz - hx/0.865; } }
 }
 function standPose(p){ for (const l of p.legs){ l.hip.rotation.x = 0; l.knee.rotation.x = 0; } p.hips.position.y = 0.88;
-  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.spine.rotation.y = 0; p.spine.rotation.x = 0; p._twS = p._lean = 0; for (const l of p.legs) l.hip.rotation.y = 0; } }
+  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.hips.rotation.z = 0; p.hips.position.x = 0; p.spine.rotation.set(0, 0, 0); p._twS = p._lean = p._rol = 0; for (const l of p.legs){ l.hip.rotation.y = 0; l.hip.rotation.z = 0; } } }
 function poseKneelLow(p, hy){ if (p._tw) standPose(p); p.hips.position.y = hy; for (const l of p.legs){ l.hip.rotation.x = -0.95; l.knee.rotation.x = 2.35; } if (p.skirt){ p.skirt.rotation.x = -0.9; p.skirt.scale.set(1, 0.7, 1); } }
 function angLerp(a, b, k){ let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d*k; }
 /* Flacher Stein mit ebener Oberfläche (Oberkante = Höhe h) */
@@ -2673,7 +2679,7 @@ function rcYaw(rc, dx, dz){ const c = Math.cos(rc.yaw), s = Math.sin(rc.yaw); re
 const _pl = new THREE.Vector3();
 function localGround(g, lx, lz){ g.updateWorldMatrix(true, false); const oy = g.matrixWorld.elements[13]; _pl.set(lx, 0, lz); g.localToWorld(_pl); return groundH(_pl.x, _pl.z) - oy; }
 function person(parent, o, x, z, ry){ const pg = new THREE.Group(); pg.position.set(x, parent.isScene ? groundH(x, z) : localGround(parent, x, z), z); pg.rotation.y = ry || 0; parent.add(pg); const p = makePerson(o); pg.add(p.root); p.g = pg; return p; }
-function idle(p, ph, look){ anims.push(t => { p.spine.rotation.z = Math.sin(t*0.7 + ph)*0.02; if (look !== false) p.head.rotation.y += (Math.sin(t*0.37 + ph)*0.45 - p.head.rotation.y)*0.05; }); }
+function idle(p, ph, look){ /* Gewicht verlagern, Blick wandern lassen, kleine Gesten: das übernimmt figuren.js für jede Figur */ }
 function makeBasket(r, h, parent){ const b = new THREE.Group(); if (parent) parent.add(b);
   mk(new THREE.CylinderGeometry(r, r*0.78, h, 18, 3, true).translate(0, h/2, 0), M('#a5824c', { tex:'weave', side:THREE.DoubleSide }), b);
   mk(new THREE.CircleGeometry(r*0.78, 16).rotateX(-Math.PI/2), M('#8a6a3c', { tex:'weave' }), b, 0, 0.01, 0);
@@ -3309,7 +3315,7 @@ function buildFamily(){
   const tod = person(g, { scale:0.52, skin:'#d8a07c', hair:'#4a2e1a', linen:'#d3c3a0', barefoot:true }, 0.1, 0.72, 0); poseSit(tod, 0.0);
   { const pb = []; for (let i=0;i<9;i++) pb.push(part(ROCK_GEOS[i % 8], '#8a857c', 0.1 + Math.cos(i*2.4)*0.2, 0.03, 1.15 + Math.sin(i*2.4)*0.15, i, i, 0, 0.035, 0.025, 0.03)); vmesh(pb, g);
     const fig = makeAnimal('cow', 99, { scale:0.12, col:{ back:'#8a5a3a', flank:'#9a6a46', belly:'#9a6a46', leg:'#8a5a3a', face:'#8a5a3a', muzzle:'#8a5a3a', nose:'#6a4a32' } }); fig.position.set(-0.05, 0, 1.25); fig.rotation.y = 0.8; g.add(fig); }
-  anims.push(t => { const s = Math.sin(t*2.2); for (const i of [0, 1]){ tod.arms[i].sh.rotation.set(-0.9 + (i ? s : -s)*0.3, 0, (i ? 0.2 : -0.2)); tod.arms[i].el.rotation.x = -0.4; } tod.head.rotation.x = 0.4; tod.head.rotation.y = Math.sin(t*0.7)*0.3; });
+  anims.push(t => { const s = Math.sin(t*2.2); for (const i of [0, 1]){ tod.arms[i].sh.rotation.set(-0.9 + (i ? s : -s)*0.3, 0, (i ? 0.2 : -0.2)); tod.arms[i].el.rotation.x = -0.4; } tod.head.rotation.x = 0.4; tod.head.rotation.y = 0; });
   addHotspot('familie', [g], P.familie[0], gy(P.familie[0], P.familie[1]) + 2.0, P.familie[1], 2.4);
 }
 
@@ -3327,26 +3333,32 @@ function makeWalker(o, seed, follow){
   const rr = mulberry32(seed), p = makePerson(o), g = new THREE.Group(); g.add(p.root); scene.add(g); p.g = g;
   let [x, z] = follow ? [follow.x + 1, follow.z] : villageSpot(rr), tx = x, tz = z, wait = 1 + rr()*3, stuck = 0, gait = rr()*6, mv = 0;
   const col = { x, z, r:0.3 }; colliders.push(col);
-  const me = { g, p, get x(){ return x; }, get z(){ return z; } };
-  const L = new THREE.Vector3();
+  const me = { g, p, seed, get x(){ return x; }, get z(){ return z; } };
+  let halt = 0, pass = 0;
   anims.push((t, dt) => {
     let speed = 1.0, go = false;
     if (follow){ const fy = follow.g.rotation.y; tx = follow.x + Math.cos(fy)*0.95; tz = follow.z - Math.sin(fy)*0.95; speed = 1.25; go = Math.hypot(tx - x, tz - z) > 0.3; }
     else if (wait > 0) wait -= dt;
     else { go = true; if (Math.hypot(tx - x, tz - z) < 0.3){ go = false; wait = 2 + rr()*6; [tx, tz] = villageSpot(rr); } }
+    /* Steht der Besucher nah davor, bleibt die Figur stehen, wendet sich ihm zu und grüsst (figuren.js); danach geht sie weiter */
+    const gruss = pass <= 0 && (LEB.haelt(p) || !!(follow && LEB.haelt(follow.p)) || !!(me.partner && LEB.haelt(me.partner.p)));
+    if (gruss){ go = false; halt += dt; if (LEB.haelt(p)) g.rotation.y = angLerp(g.rotation.y, Math.atan2(camera.position.x - x, camera.position.z - z), Math.min(1, dt*2.2));
+      if (halt > 7){ halt = 0; pass = 8; if (!follow) [tx, tz] = villageSpot(rr); } }
+    else { halt = Math.max(0, halt - dt*0.5); pass -= dt; }
     if (go){ const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz);
       g.rotation.y = angLerp(g.rotation.y, want, Math.min(1, dt*4));
       const st = Math.min(d, speed*dt*Math.max(0.2, Math.cos(want - g.rotation.y))*(follow ? Math.min(1.3, d + 0.3) : 1));
-      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col), moved = Math.hypot(r[0] - x, r[1] - z);
+      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col);
+      { const ax = r[0] - camera.position.x, az = r[1] - camera.position.z, ad = Math.hypot(ax, az); if (ad < 0.8 && ad > 1e-3){ r[0] = camera.position.x + ax/ad*0.8; r[1] = camera.position.z + az/ad*0.8; } }   /* um den Besucher herumgehen, nicht durch ihn hindurch */
+      const moved = Math.hypot(r[0] - x, r[1] - z);
       x = r[0]; z = r[1];
       if (!follow){ stuck = moved < st*0.35 ? stuck + dt : Math.max(0, stuck - dt); if (stuck > 1.2){ stuck = 0; [tx, tz] = villageSpot(rr); } } }
-    else if (follow) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
+    else if (follow && !gruss) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
     mv += ((go ? 1 : 0) - mv)*Math.min(1, dt*5); gait += dt*6.5*mv;
     walkPose(p, gait, 1, 0.42*mv, true);
     g.position.set(x, groundH(x, z), z); col.x = x; col.z = z;
-    // Die beiden schauen sich ab und zu beim Reden an
-    const other = follow || me.partner; if (other && Math.sin(t*0.4 + seed) > 0.3){ L.set(other.x, groundH(other.x, other.z) + 1.1, other.z); lookAtW(p, L, 0.05); }
-    else p.head.rotation.y += (Math.sin(t*0.5 + seed)*0.3 - p.head.rotation.y)*0.05;
+    // Die beiden unterhalten sich: abwechselnd redet eine Figur, die andere hört zu (Blick, Nicken und Mund kommen aus figuren.js)
+    if (follow || me.partner){ const w = Math.sin(t*0.23 + (follow ? follow.seed : seed)*1.7); p.face.talk = (follow ? w < -0.25 : w > 0.25) ? 1 : 0; }
   });
   return me;
 }
@@ -3534,7 +3546,7 @@ function buildCart(){
     cart.wheels.forEach(w => { w.rotation.x = dist/0.42; });
     oxen.forEach((o, i) => { o.position.y = groundH(cg.position.x, cg.position.z) - cg.position.y; animalPose(o.userData.rig, t, { walk:1, gait:dist/1.35*TAU + i*Math.PI*0.5, graze:false, look:0 }); });
     walkPose(dr, dist/0.85*1.0, 5.2, 0.32, false); dr.arms[0].sh.rotation.set(Math.sin(dist*5.2/0.85)*0.25, 0, -0.08); dr.arms[0].el.rotation.x = -0.2;
-    dr.head.rotation.y = 0.4 + Math.sin(t*0.3)*0.3;
+    dr.head.rotation.y = 0.4;
     cg.updateWorldMatrix(true, false);
     v.set(0, 0, 0); cg.localToWorld(v); cols[0].x = v.x; cols[0].z = v.z;
     v.set(0, 0, 3.1); cg.localToWorld(v); cols[1].x = v.x; cols[1].z = v.z;
@@ -4275,7 +4287,9 @@ function loop(){
     updatePlayer(dt, t); updateHover(t); updatePrompt();
   }
   WIND.value = t; SKY_UNI.uTime.value = t; updateSun(started ? player.x : 0, started ? player.z : 0);
+  LEB.vor(t, dt);
   for (const f of anims) f(t, dt);
+  LEB.nach(t, dt);
   if (typeof fitSkirts === 'function') fitSkirts();
   for (const h of markers){ h.marker.position.y = h.baseY + Math.sin(t*2 + h.x)*0.12; const s = (h.id === hoverId ? 1.45 : 1.15); h.marker.scale.set(s,s,1);
     if (h.ring) h.ring.material.opacity = (h.id === hoverId || h.id === promptId) ? 0.6 : (visited.has(h.id) ? 0.12 : 0.18 + Math.sin(t*3 + h.x)*0.08); }

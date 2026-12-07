@@ -343,6 +343,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { lebendig } from './figuren.js?v=1';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1851,6 +1852,8 @@ function fitSkirts(){
       A[v*3] = F.b[v*3]*f; A[v*3 + 2] = F.b[v*3 + 2]*f; }
     pa.needsUpdate = true; F.on = true; }
 }
+/* Lebendigkeit aller Figuren (figuren.js): Atmen, Gewicht verlagern, Blick, Blinzeln, Mund, Mitgehen des Oberkörpers, Reaktion auf den Besucher */
+const LEB = lebendig({ kamera: () => camera, ruhe: () => !started || !!SPIEL.on });
 function makePerson(o){
   o = o || {};
   const seed = 1 + Math.floor(rnd()*900);
@@ -2019,10 +2022,11 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { haut:skinM, kind:kid, seed }); return P;
 }
 const _lk = new THREE.Vector3();
-function lookAtW(p, w, k){ p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
+function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
+  p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
   const yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(_lk.x, _lk.z))), pitch = Math.max(-0.6, Math.min(0.85, Math.atan2(-_lk.y, Math.hypot(_lk.x, _lk.z))));
   k = k || 0.1; p.head.rotation.y += (yaw - p.head.rotation.y)*k; p.head.rotation.x += (pitch - p.head.rotation.x)*k; }
 function poseSit(p, seat){ if (p._tw) standPose(p); p.hips.position.y = seat + 0.08; for (const l of p.legs){ l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.5; } if (p.skirt){ p.skirt.rotation.x = -1.1; p.skirt.scale.set(1, 0.72, 1); } }
@@ -2353,7 +2357,7 @@ function armIK(p, i, tx, ty, tz){
     _ikC.crossVectors(_ikE, _ikP); if (_ikC.dot(_ikA) < 0) ang = -ang; _ikQ2.setFromAxisAngle(_ikA, ang); _ikQ.premultiply(_ikQ2); }
   arm.sh.quaternion.copy(_ikQ);
 }
-function ikWorld(p, i, w){ p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
+function ikWorld(p, i, w){ LEB.ik(p, i, w); p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
 /* Natürlicher Gang: Standphase (Fuss steht fest am Boden) und Schwungphase (Knie gebeugt, Fuss wird nach vorne geholt).
    Bewegt sich die Figur wirklich, richtet sich der Schritt nach der zurückgelegten Strecke, damit die Füsse nicht rutschen.
    Auf unebenem Gelände setzt jeder Fuss auf dem Boden auf (Beine werden mit IK angepasst), die Hüfte senkt sich, wenn die Beine gespreizt sind. */
@@ -2385,11 +2389,13 @@ function walkPose(p, t, rate, amp, arms){
   if (arms){ p.arms[0].sh.rotation.set(-_wpL[0].th*0.8, 0, -0.08); p.arms[1].sh.rotation.set(-_wpL[1].th*0.8, 0, 0.08); p.arms[0].el.rotation.x = -0.25 - Math.max(0, -_wpL[0].th)*0.7; p.arms[1].el.rotation.x = -0.25 - Math.max(0, -_wpL[1].th)*0.7; }
   p.hips.position.y = hy;
   // Becken dreht mit dem vorderen Bein mit, die Schultern drehen dagegen, der Oberkörper neigt sich leicht nach vorne
-  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w); p.hips.rotation.y = tw; p._twS = -tw*1.25; p._lean = 0.035*k; p.spine.rotation.y = p._twS; p.spine.rotation.x = p._lean; p._tw = true;
-    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; } }
+  /* Dazu wandert das Becken über das Standbein und kippt leicht (die Hüfte des Standbeins steht höher), die Schultern gleichen es aus */
+  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w), sw = Math.cos(w - 0.3*TAU), rz = -0.03*k*sw, hx = -0.013*k*sw;
+    p.hips.rotation.y = tw; p.hips.rotation.z = rz; p.hips.position.x = hx; p._twS = -tw*1.25; p._lean = 0.035*k; p._rol = -rz*0.7; p.spine.rotation.set(p._lean, p._twS, p._rol); p._tw = true;
+    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; leg.hip.rotation.z = -rz - hx/0.865; } }
 }
 function standPose(p){ for (const l of p.legs){ l.hip.rotation.x = 0; l.knee.rotation.x = 0; } p.hips.position.y = 0.88;
-  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.spine.rotation.y = 0; p.spine.rotation.x = 0; p._twS = p._lean = 0; for (const l of p.legs) l.hip.rotation.y = 0; } }
+  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.hips.rotation.z = 0; p.hips.position.x = 0; p.spine.rotation.set(0, 0, 0); p._twS = p._lean = p._rol = 0; for (const l of p.legs){ l.hip.rotation.y = 0; l.hip.rotation.z = 0; } } }
 function poseKneelLow(p, hy){ if (p._tw) standPose(p); p.hips.position.y = hy; for (const l of p.legs){ l.hip.rotation.x = -0.95; l.knee.rotation.x = 2.35; } if (p.skirt){ p.skirt.rotation.x = -0.9; p.skirt.scale.set(1, 0.7, 1); } }
 function angLerp(a, b, k){ let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d*k; }
 /* Flacher Stein mit ebener Oberfläche (Oberkante = Höhe h) */
@@ -3659,12 +3665,12 @@ function routine(p, steps, o){
       walkPose(p, (s.cum + d)*TAU/1.3, 1, Math.max(0, amp), !s.carry); if (!s.carry){ freeHand(p, 0); freeHand(p, 1); } }
     else { ry = angLerp(s.yaw0, s.yaw1, Math.min(1, sec/0.5)); standPose(p); }
     p.g.position.set(px, parent.isScene ? groundH(px, pz) : localGround(parent, px, pz), pz); p.g.rotation.y = ry;
-    p.spine.rotation.set(s.to ? (p._lean || 0) : 0, s.to ? (p._twS || 0) : 0, 0);
+    p.spine.rotation.set(s.to ? (p._lean || 0) : 0, s.to ? (p._twS || 0) : 0, s.to ? (p._rol || 0) : 0);
     if (s.act) s.act(k, t, sec);
   });
   return cur;
 }
-function idle(p, ph, look){ anims.push(t => { p.spine.rotation.z = Math.sin(t*0.7 + ph)*0.02; if (look !== false) p.head.rotation.y += (Math.sin(t*0.37 + ph)*0.45 - p.head.rotation.y)*0.05; }); }
+function idle(p, ph, look){ /* Gewicht verlagern, Blick wandern lassen, kleine Gesten: das übernimmt figuren.js für jede Figur */ }
 function makeBasket(r, h, parent){ const b = new THREE.Group(); if (parent) parent.add(b);
   mk(new THREE.CylinderGeometry(r, r*0.78, h, 18, 3, true).translate(0, h/2, 0), M('#a5824c', { tex:'weave', side:THREE.DoubleSide }), b);
   mk(new THREE.CircleGeometry(r*0.78, 16).rotateX(-Math.PI/2), M('#8a6a3c', { tex:'weave' }), b, 0, 0.01, 0);
@@ -3723,26 +3729,32 @@ function makeWalker(o, seed, follow, spot){
   const rr = mulberry32(seed), p = makePerson(o), g = new THREE.Group(); g.add(p.root); scene.add(g); p.g = g;
   let [x, z] = follow ? [follow.x + 1, follow.z] : spot(rr), tx = x, tz = z, wait = 1 + rr()*3, stuck = 0, gait = rr()*6, mv = 0;
   const col = { x, z, r:0.3 }; colliders.push(col);
-  const me = { g, p, get x(){ return x; }, get z(){ return z; } };
-  const L = new THREE.Vector3();
+  const me = { g, p, seed, get x(){ return x; }, get z(){ return z; } };
+  let halt = 0, pass = 0;
   anims.push((t, dt) => {
     let speed = 1.0, go = false;
     if (follow){ const fy = follow.g.rotation.y; tx = follow.x + Math.cos(fy)*0.95; tz = follow.z - Math.sin(fy)*0.95; speed = 1.25; go = Math.hypot(tx - x, tz - z) > 0.3; }
     else if (wait > 0) wait -= dt;
     else { go = true; if (Math.hypot(tx - x, tz - z) < 0.3){ go = false; wait = 2 + rr()*6; [tx, tz] = spot(rr); } }
+    /* Steht der Besucher nah davor, bleibt die Figur stehen, wendet sich ihm zu und grüsst (figuren.js); danach geht sie weiter */
+    const gruss = pass <= 0 && (LEB.haelt(p) || !!(follow && LEB.haelt(follow.p)) || !!(me.partner && LEB.haelt(me.partner.p)));
+    if (gruss){ go = false; halt += dt; if (LEB.haelt(p)) g.rotation.y = angLerp(g.rotation.y, Math.atan2(camera.position.x - x, camera.position.z - z), Math.min(1, dt*2.2));
+      if (halt > 7){ halt = 0; pass = 8; if (!follow) [tx, tz] = spot(rr); } }
+    else { halt = Math.max(0, halt - dt*0.5); pass -= dt; }
     if (go){ const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz);
       g.rotation.y = angLerp(g.rotation.y, want, Math.min(1, dt*4));
       const st = Math.min(d, speed*dt*Math.max(0.2, Math.cos(want - g.rotation.y))*(follow ? Math.min(1.3, d + 0.3) : 1));
-      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col), moved = Math.hypot(r[0] - x, r[1] - z);
+      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col);
+      { const ax = r[0] - camera.position.x, az = r[1] - camera.position.z, ad = Math.hypot(ax, az); if (ad < 0.8 && ad > 1e-3){ r[0] = camera.position.x + ax/ad*0.8; r[1] = camera.position.z + az/ad*0.8; } }   /* um den Besucher herumgehen, nicht durch ihn hindurch */
+      const moved = Math.hypot(r[0] - x, r[1] - z);
       x = r[0]; z = r[1];
       if (!follow){ stuck = moved < st*0.35 ? stuck + dt : Math.max(0, stuck - dt); if (stuck > 1.2){ stuck = 0; [tx, tz] = spot(rr); } } }
-    else if (follow) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
+    else if (follow && !gruss) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
     mv += ((go ? 1 : 0) - mv)*Math.min(1, dt*5); gait += dt*6.5*mv;
     walkPose(p, gait, 1, 0.42*mv, true);
     g.position.set(x, groundH(x, z), z); col.x = x; col.z = z;
-    // Die beiden schauen sich ab und zu beim Reden an
-    const other = follow || me.partner; if (other && Math.sin(t*0.4 + seed) > 0.3){ L.set(other.x, groundH(other.x, other.z) + 1.1, other.z); lookAtW(p, L, 0.05); }
-    else p.head.rotation.y += (Math.sin(t*0.5 + seed)*0.3 - p.head.rotation.y)*0.05;
+    // Die beiden unterhalten sich: abwechselnd redet eine Figur, die andere hört zu (Blick, Nicken und Mund kommen aus figuren.js)
+    if (follow || me.partner){ const w = Math.sin(t*0.23 + (follow ? follow.seed : seed)*1.7); p.face.talk = (follow ? w < -0.25 : w > 0.25) ? 1 : 0; }
   });
   return me;
 }
@@ -4495,7 +4507,7 @@ function buildWatchTower(){
     const jug = makePot('krug', 'fired', 12); jug.position.set(-3.6, fy, 21.2); g.add(jug);
     const ch = []; ch.push(rodPart(-4.6, fy + 0.15, 22.3, -4.6, fy + 0.9, iz1 - 0.05, 0.02, '#3a3a3e')); vmesh(ch, g);
     const lamp = new THREE.PointLight(0xc8d4e8, 1.4, 5, 2); lamp.position.set(-4, fy + 2.4, 20.2); g.add(lamp);
-    anims.push(t => { pr.head.rotation.x = 0.4 + Math.sin(t*0.3)*0.1; pr.head.rotation.y = Math.sin(t*0.17)*0.3; pr.arms[0].sh.rotation.set(-0.6, 0, -0.2); pr.arms[1].sh.rotation.set(-0.6, 0, 0.2); pr.arms[0].el.rotation.x = pr.arms[1].el.rotation.x = -1.2; }); }
+    anims.push(t => { pr.head.rotation.x = 0.4; pr.head.rotation.y = 0; pr.arms[0].sh.rotation.set(-0.6, 0, -0.2); pr.arms[1].sh.rotation.set(-0.6, 0, 0.2); pr.arms[0].el.rotation.x = pr.arms[1].el.rotation.x = -1.2; }); }
   // Mannschaftsraum: Etagenbett, Tisch mit Bänken, drei Soldaten würfeln
   { const fy = U1, bd = [];
     const bx = -4.85, bz = 21.05, tx = -4.9;   /* Bett und Tisch stehen am Geländer der unteren Treppe: daneben bleibt ein Gang von Treppe zu Treppe frei */
@@ -4517,7 +4529,7 @@ function buildWatchTower(){
   // Oben: ein Wächter mit der Armbrust schaut über den Graben, eine Fahne weht
   { const gd = mPerson(g, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:['#a8242a', '#e8c040'], kettle:true, leggings:'#4a3a28' }, -5.5, 23.9, 0);
     gd.g.position.y = TOP; const xb = new THREE.Group(); mk(new THREE.BoxGeometry(0.05, 0.06, 0.75), M('#6a4a2e', { tex:'wood' }), xb, 0, 0, 0.2); mk(new THREE.BoxGeometry(0.6, 0.03, 0.04), METAL.iron(), xb, 0, 0.02, 0.5); gd.spine.add(xb); xb.position.set(0, 0.42, 0.2);
-    anims.push(t => { gd.arms[0].sh.rotation.set(-1.35, 0, -0.25); gd.arms[1].sh.rotation.set(-1.4, 0, 0.35); gd.arms[0].el.rotation.x = -0.35; gd.arms[1].el.rotation.x = -0.5; gd.head.rotation.y = Math.sin(t*0.25)*0.5; gd.g.rotation.y = Math.sin(t*0.12)*0.5; });
+    anims.push(t => { gd.arms[0].sh.rotation.set(-1.35, 0, -0.25); gd.arms[1].sh.rotation.set(-1.4, 0, 0.35); gd.arms[0].el.rotation.x = -0.35; gd.arms[1].el.rotation.x = -0.5; gd.head.rotation.y = 0; gd.g.rotation.y = Math.sin(t*0.12)*0.5; });
     ccirc(-5.5, 23.9, 0.4, TOP - 0.5, TOP + 3);
     const pole = []; pole.push(part(new THREE.CylinderGeometry(0.05, 0.06, 4.0, 8), '#5a3e28', x1 - 0.9, TOP + 2.0, z0 + 0.9)); vmesh(pole, g);
     const fl = mk(new THREE.PlaneGeometry(1.4, 0.9, 6, 1), M('#a8242a', { tex:'wool', side:THREE.DoubleSide }), g, x1 - 0.9 - 0.72, TOP + 3.5, z0 + 0.9); const fp = fl.geometry.attributes.position, fx0 = Float32Array.from(fp.array);
@@ -4896,7 +4908,7 @@ function buildPalas(){
     for (let i=0;i<3;i++){ const b = makeBasket(0.22, 0.25, g); b.position.set(ix1 - 0.4, fy + 1.75, -11.5 + i*0.7); for (let k=0;k<5;k++) mk(new THREE.SphereGeometry(0.045, 8, 6), M('#b8302a', { tex:null, roughness:0.5 }), b, (k % 3 - 1)*0.07, 0.22, (Math.floor(k/3) - 0.5)*0.07); }
     const stw = mPerson(g, { skin:'#d8b090', hair:'#8a8278', beard:true, cloth:'#3a4a6a', sleeves:true, long:true, beret:'#2a2a2a', leggings:'#2a2a2a' }, 15.4, -11.0, Math.PI/2);
     const tab = new THREE.Group(); mk(new THREE.BoxGeometry(0.25, 0.32, 0.02), M('#8a6a44', { tex:'wood' }), tab); mk(new THREE.BoxGeometry(0.21, 0.28, 0.005), M('#3a3a30', { tex:null }), tab, 0, 0, 0.012); fist(tab, stw.arms[1].hand, 0);
-    anims.push(t => { stw.arms[1].sh.rotation.set(-0.9, 0, 0.2); stw.arms[1].el.rotation.x = -1.0; stw.arms[0].sh.rotation.set(-0.7 + Math.sin(t*3)*0.1, 0, -0.1); stw.arms[0].el.rotation.x = -1.2; stw.head.rotation.x = 0.35; stw.head.rotation.y = Math.sin(t*0.4)*0.4; stw.face.talk = Math.max(0, Math.sin(t*4))*0.3; });
+    anims.push(t => { stw.arms[1].sh.rotation.set(-0.9, 0, 0.2); stw.arms[1].el.rotation.x = -1.0; stw.arms[0].sh.rotation.set(-0.7 + Math.sin(t*3)*0.1, 0, -0.1); stw.arms[0].el.rotation.x = -1.2; stw.head.rotation.x = 0.35; stw.head.rotation.y = 0; stw.face.talk = Math.max(0, Math.sin(t*4))*0.3; });
     cseg(12.6, -18.0, 13.7, -18.0, 0.1, -50, CY + 2.6); cbox4(12.5, 13.6, -18.0, -13.6, 0.05, -50, CY + 2.6); cseg(ix1 - 0.6, -12.2, ix1 - 0.6, -9.0, 0.1, -50, CY + 2.6); cbox4(14.7, 16.4, -18.0, -17.2, 0.05, -50, CY + 2.6);
     ccirc(15.4, -11.0, 0.35, -50, CY + 2.6);
     wallTorch(g, 12.65, fy + 2.2, -9.5, Math.PI/2, 2.0); }
@@ -4930,7 +4942,7 @@ function buildPalas(){
   anims.push(t => {
     vas.spine.updateWorldMatrix(true, false); H.set(0, 0.45, 0.38); vas.spine.localToWorld(H);
     for (const i of [0, 1]){ Hk.copy(H); Hk.x += (i ? 0.05 : -0.05); ikWorld(vas, i, Hk); ikWorld(king, i, Hk.set(H.x + (i ? 0.09 : -0.09), H.y + 0.03, H.z)); }
-    vas.spine.rotation.x = 0.18; vas.head.rotation.x = 0.25 + Math.sin(t*0.5)*0.03; king.head.rotation.x = 0.18; king.head.rotation.y = Math.sin(t*0.3)*0.1;
+    vas.spine.rotation.x = 0.18; vas.head.rotation.x = 0.25; king.head.rotation.x = 0.18; king.head.rotation.y = 0;
     herald.arms[1].el.rotation.x = -1.3; herald.arms[0].el.rotation.x = -0.4; herald.head.rotation.x = 0.3; herald.face.talk = Math.max(0, Math.sin(t*9))*0.6*(Math.sin(t*0.4) > 0 ? 1 : 0); });
   addHotspot('koenig', [king.root, vas.root], P.koenig[0], P1 + 3.2, P.koenig[1], 0);
   // Festtafel an der Westwand: Brei, Brot, Eier, ein Wildschwein von der Jagd, Krüge mit Wein und Bier
@@ -4959,7 +4971,7 @@ function buildPalas(){
   { const jugS = new THREE.Group(); mk(lathe([[0.001, 0], [0.08, 0], [0.1, 0.12], [0.06, 0.24], [0.07, 0.28], [0.001, 0.28]], 12), M('#a8804a', { tex:'grain' }), jugS); fist(jugS, serv.arms[0].hand, 0.1); }
   routine(serv, [{ to:[9.8, -15.6] }, { d:2.5, yaw:-Math.PI/2, act:k => { serv.arms[0].el.rotation.x = -1.2 - Math.sin(k*Math.PI)*0.4; } }, { to:[10.2, -10.5] }, { d:4, yaw:-Math.PI/2 }], { speed:0.8 });
   anims.push(() => { serv.g.position.y = fy; });
-  anims.push(t => { guests.forEach((p, i) => { p.head.rotation.y = Math.sin(t*0.5 + i)*0.4; const eat = Math.max(0, Math.sin(t*0.9 + i*1.7)); H.set(tbx + 0.1 + CASTLE.x, fy + TH + 0.15 + eat*0.35, CASTLE.z + p.g.position.z + 0.15); ikWorld(p, 1, H); p.face.talk = Math.max(0, Math.sin(t*7 + i))*0.4*(Math.sin(t*0.3 + i*2) > 0.2 ? 1 : 0); }); });
+  anims.push(t => { guests.forEach((p, i) => { p.head.rotation.y = 0; const eat = Math.max(0, Math.sin(t*0.9 + i*1.7)); H.set(tbx + 0.1 + CASTLE.x, fy + TH + 0.15 + eat*0.35, CASTLE.z + p.g.position.z + 0.15); ikWorld(p, 1, H); p.face.talk = Math.max(0, Math.sin(t*7 + i))*0.4*(Math.sin(t*0.3 + i*2) > 0.2 ? 1 : 0); }); });
   addHotspot('palas', [guests[0].root, guests[1].root, serv.root], P.palas[0], P1 + 2.8, P.palas[1], 0);
 
   /* --- Kemenate: Kamin mit Feuer, Burgherrin am Spinnrocken, Kinder spielen, Himmelbett --- */
@@ -4989,8 +5001,8 @@ function buildPalas(){
     { const wheels = []; for (const [a, b] of [[-0.06, -0.1], [0.06, -0.1], [-0.06, 0.1], [0.06, 0.1]]) wheels.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.012, 10).rotateZ(Math.PI/2), '#5a3e28', a, 0.025, b)); vmesh(wheels, hrs); }
     for (const p of [lady, kid1, kid2]) ccirc(p.g.position.x, p.g.position.z, 0.4, P2 - 0.5, P2 + 3);
     anims.push(t => { hrs.position.x = kcx + 0.75 + Math.sin(t*0.8)*0.25; kid1.hips.position.y = 0.4; for (const l of kid1.legs){ l.hip.rotation.x = -1.4; l.knee.rotation.x = 2.3; } H.set(kcx + 0.75 + Math.sin(t*0.8)*0.25 + CASTLE.x, fy2 + 0.2, fz + 0.9 + CASTLE.z); ikWorld(kid1, 0, H); kid1.spine.rotation.x = 0.35;
-      kid2.arms[0].el.rotation.x = -1.2 - Math.sin(t*3)*0.4; kid2.arms[1].el.rotation.x = -1.2 - Math.sin(t*3 + 1)*0.4; kid2.head.rotation.y = Math.sin(t*0.7)*0.4; kid2.face.talk = Math.max(0, Math.sin(t*6))*0.5;
-      lady.arms[1].el.rotation.x = -1.4 + Math.sin(t*2)*0.2; lady.arms[0].el.rotation.x = -1.1; sp.rotation.y = t*6; lady.head.rotation.y = 0.5 + Math.sin(t*0.4)*0.2; });
+      kid2.arms[0].el.rotation.x = -1.2 - Math.sin(t*3)*0.4; kid2.arms[1].el.rotation.x = -1.2 - Math.sin(t*3 + 1)*0.4; kid2.head.rotation.y = 0; kid2.face.talk = Math.max(0, Math.sin(t*6))*0.5;
+      lady.arms[1].el.rotation.x = -1.4 + Math.sin(t*2)*0.2; lady.arms[0].el.rotation.x = -1.1; sp.rotation.y = t*6; lady.head.rotation.y = 0.5; });
     addHotspot('kemenate', [lady.root, kid1.root, kid2.root], P.kemenate[0], P2 + 2.5, P.kemenate[1], 0);
     // Schlafraum: zwei Betten, eine Truhe, eine Waschschüssel; eine Magd schüttelt die Decke aus
     const sb = [];
@@ -5228,7 +5240,7 @@ function buildCastleView(){
   const bk = makeBasket(0.2, 0.25); wife.spine.add(bk); bk.position.set(0.22, 0.25, 0.25);
   for (let i=0;i<4;i++) mk(new THREE.SphereGeometry(0.03, 8, 6).scale(1, 1.3, 1), M('#f2ead8', { tex:null }), bk, (i - 1.5)*0.06, 0.24, 0);
   const H = new THREE.Vector3();
-  anims.push(t => { far.spine.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.35 : 0.35, 0.95, 1.25); cart.localToWorld(H); ikWorld(far, i, H); } far.spine.rotation.x = 0.15; far.head.rotation.y = Math.sin(t*0.3)*0.3;
+  anims.push(t => { far.spine.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set(i ? -0.35 : 0.35, 0.95, 1.25); cart.localToWorld(H); ikWorld(far, i, H); } far.spine.rotation.x = 0.15; far.head.rotation.y = 0;
     wife.arms[0].el.rotation.x = -1.4; wife.face.talk = Math.max(0, Math.sin(t*6))*0.5*(Math.sin(t*0.5) > 0 ? 1 : 0); });
   colliders.push({ x:P.burg[0] + 0.3, z:P.burg[1], r:1.4 });
   addHotspot('burg', [g], P.burg[0], gy(P.burg[0], P.burg[1]) + 2.8, P.burg[1], 0);
@@ -5460,7 +5472,7 @@ function buildMarket(){
   stalls.forEach(([x, z, ry], i) => { if (i === 4) return; const c = Math.cos(ry), sn = Math.sin(ry), lx = (i % 2 ? 0.5 : -0.5), lz = 1.4, wx = x + lx*c + lz*sn, wz = z - lx*sn + lz*c;
     const b = mPerson(scene, i % 2 ? burgherO(210 + i, true) : peasantO(210 + i, i === 2), wx, wz, ry + Math.PI); buyers.push(b); colliders.push({ x:wx, z:wz, r:0.35 });
     if (i % 2){ const bk = makeBasket(0.16, 0.2); b.spine.add(bk); bk.position.set(-0.24, 0.12, 0.18); } });
-  anims.push(t => { sellers.forEach((s, i) => { s.face.talk = Math.max(0, Math.sin(t*6 + i))*0.5*(Math.sin(t*0.4 + i) > 0 ? 1 : 0); s.arms[0].sh.rotation.x = -0.5 - Math.max(0, Math.sin(t*0.8 + i))*0.7; s.arms[0].el.rotation.x = -0.6; s.head.rotation.y = Math.sin(t*0.5 + i)*0.3; });
+  anims.push(t => { sellers.forEach((s, i) => { s.face.talk = Math.max(0, Math.sin(t*6 + i))*0.5*(Math.sin(t*0.4 + i) > 0 ? 1 : 0); s.arms[0].sh.rotation.x = -0.5 - Math.max(0, Math.sin(t*0.8 + i))*0.7; s.arms[0].el.rotation.x = -0.6; s.head.rotation.y = 0; });
     buyers.forEach((b, i) => { b.face.talk = Math.max(0, Math.sin(t*6 + i + 2))*0.5*(Math.sin(t*0.4 + i) < 0 ? 1 : 0); b.head.rotation.x = 0.25; b.arms[0].sh.rotation.x = -0.3 - Math.max(0, Math.sin(t*0.6 + i*2))*0.6; }); });
   addHotspot('markt', [sellers[0].root], P.markt[0], gy(P.markt[0], P.markt[1]) + 2.6, P.markt[1], 0);
   // Pranger: Holzbrett mit Löchern für Kopf und Hände auf einem Podest; Kinder werfen faules Gemüse
@@ -5522,7 +5534,7 @@ function buildRathaus(){
     const oath = c > 0.35 && c < 0.75; cit.arms[0].sh.rotation.set(oath ? -2.6 : -0.1, 0, oath ? -0.2 : -0.1); cit.arms[0].el.rotation.x = oath ? -0.3 : -0.2;
     cit.arms[1].sh.rotation.set(c < 0.3 ? -0.9 : -0.05, 0, 0.1); cit.arms[1].el.rotation.x = c < 0.3 ? -0.6 : -0.1; coin.visible = c > 0.2;
     cit.face.talk = oath ? Math.max(0, Math.sin(t*7))*0.6 : 0; mayor.face.talk = !oath && c > 0.75 ? Math.max(0, Math.sin(t*6))*0.5 : 0;
-    mayor.arms[0].sh.rotation.x = c > 0.78 ? -1.2 : -0.1; mayor.arms[0].el.rotation.x = -0.3; coun.head.rotation.y = Math.sin(t*0.4)*0.3; });
+    mayor.arms[0].sh.rotation.x = c > 0.78 ? -1.2 : -0.1; mayor.arms[0].el.rotation.x = -0.3; coun.head.rotation.y = 0; });
   keep(g);
   addHotspot('rathaus', [g], P.rathaus[0], gy(P.rathaus[0], P.rathaus[1]) + 3.0, P.rathaus[1], 0);
 }
@@ -5654,7 +5666,7 @@ function buildCraftsman(){
   const H = new THREE.Vector3();
   anims.push(t => { const c = (t*1.8) % 1; g.updateWorldMatrix(true, false); H.set(sx - 0.3, 0.75 + (c < 0.3 ? (0.3 - c)*0.8 : sstep(0.3, 1, c)*0.24), 1.35); g.localToWorld(H); ikWorld(master, 0, H);
     H.set(sx - 0.15, 0.74, 1.3); g.localToWorld(H); ikWorld(master, 1, H); master.spine.rotation.x = 0.35;
-    H.set(sx + 0.6 + Math.sin(t*2)*0.1, 0.76, 1.35); g.localToWorld(H); ikWorld(app, 0, H); app.spine.rotation.x = 0.3; app.head.rotation.y = Math.sin(t*0.3)*0.3; });
+    H.set(sx + 0.6 + Math.sin(t*2)*0.1, 0.76, 1.35); g.localToWorld(H); ikWorld(app, 0, H); app.spine.rotation.x = 0.3; app.head.rotation.y = 0; });
   addHotspot('handwerk', [g], P.handwerk[0], gy(P.handwerk[0], P.handwerk[1]) + 2.8, P.handwerk[1], 0);
 }
 /* ---------- Weberin am Webstuhl und Hutmacherin mit ihren Hüten ---------- */
@@ -5774,7 +5786,7 @@ function buildPlagueDoctor(){
   const wom = mPerson(g, Object.assign(burgherO(290, true), { cloth:'#5a5a4a', apron:'#e8e0cc' }), -0.6, h.d/2 + 0.6, 0);
   const bund = new THREE.Group(); mk(new THREE.CylinderGeometry(0.04, 0.03, 0.3, 8), M('#6a7a3a', { tex:'grain' }), bund, 0, 0.1, 0); fist(bund, wom.arms[0].hand, 0); addSmoke(bund, 3, 0, 0.3, 0, 0.15, '#c8c4b8', 0.8);
   const H = new THREE.Vector3();
-  anims.push(t => { doc.head.rotation.y = Math.sin(t*0.4)*0.4; doc.arms[0].sh.rotation.set(-0.5 + Math.sin(t*0.7)*0.15, 0, -0.1); doc.arms[0].el.rotation.x = -0.4;
+  anims.push(t => { doc.head.rotation.y = 0; doc.arms[0].sh.rotation.set(-0.5 + Math.sin(t*0.7)*0.15, 0, -0.1); doc.arms[0].el.rotation.x = -0.4;
     g.updateWorldMatrix(true, false); H.set(-0.6 + Math.sin(t*1.2)*0.3, 1.7, h.d/2 + 0.15); g.localToWorld(H); ikWorld(wom, 0, H); wom.head.rotation.x = -0.1; });
   { const v = new THREE.Vector3(); doc.g.getWorldPosition(v); colliders.push({ x:v.x, z:v.z, r:0.4 }); }
   addHotspot('pestarzt', [doc.root], P.pestarzt[0], gy(P.pestarzt[0], P.pestarzt[1]) + 2.6, P.pestarzt[1], 0);
@@ -5797,7 +5809,7 @@ function buildTownGate(){
   anims.push((t, dt) => { const c = (t % T)/T, z = z1 + 12 - c*22, inGate = z < z1 + 1.5;
     run.g.position.set(gx - 0.6, groundH(gx - 0.6, z), z); run.g.visible = z > z1 - 8; walkPose(run, (12 - z + z1)*TAU/1.3, 1, 0.35, false);
     run.arms[0].sh.rotation.set(-2.5, 0, -0.4); run.arms[0].el.rotation.x = -0.6; run.head.rotation.y = Math.sin(t*1.5)*0.5*(inGate ? 0 : 1); run.spine.rotation.x = 0.15;
-    guard.head.rotation.y = -0.4 + Math.sin(t*0.3)*0.5; toll.arms[0].el.rotation.x = -1.2 + Math.sin(t*2)*0.15; toll.face.talk = Math.max(0, Math.sin(t*5))*0.5*(Math.sin(t*0.3) > 0 ? 1 : 0);
+    guard.head.rotation.y = -0.4; toll.arms[0].el.rotation.x = -1.2 + Math.sin(t*2)*0.15; toll.face.talk = Math.max(0, Math.sin(t*5))*0.5*(Math.sin(t*0.3) > 0 ? 1 : 0);
     mer.arms[0].sh.rotation.x = -1.0; mer.arms[0].el.rotation.x = -0.4; });
   { const v = new THREE.Vector3(); guard.g.getWorldPosition(v); colliders.push({ x:v.x, z:v.z, r:0.4 }); }
   addHotspot('stadt', [guard.root, run.root], P.stadt[0], gy(P.stadt[0], P.stadt[1]) + 2.8, P.stadt[1], 0);
@@ -5868,7 +5880,7 @@ function buildFarmhouse(){
   const lamp = new THREE.PointLight(0xffb070, 2.5, 7, 2); lamp.position.set(0, 1.4, hz); g.add(lamp);
   const H = new THREE.Vector3();
   anims.push(t => { g.updateWorldMatrix(true, false); H.set(0.12*Math.cos(t*1.5), 0.86, hz + 0.12*Math.sin(t*1.5)); g.localToWorld(H); ikWorld(mo, 0, H); mo.spine.rotation.x = 0.35; mo.head.rotation.x = 0.3;
-    gm.arms[1].el.rotation.x = -1.3 + Math.sin(t*1.8)*0.25; gm.arms[0].el.rotation.x = -1.0; spd.rotation.y = t*6; gm.head.rotation.y = Math.sin(t*0.3)*0.4; gm.face.talk = Math.max(0, Math.sin(t*4))*0.4*(Math.sin(t*0.25) > 0.3 ? 1 : 0);
+    gm.arms[1].el.rotation.x = -1.3 + Math.sin(t*1.8)*0.25; gm.arms[0].el.rotation.x = -1.0; spd.rotation.y = t*6; gm.head.rotation.y = 0; gm.face.talk = Math.max(0, Math.sin(t*4))*0.4*(Math.sin(t*0.25) > 0.3 ? 1 : 0);
     kid.root.position.y = 0.28 + Math.sin(t*1.2)*0.006; });
   { const v = new THREE.Vector3(0, 0, hz); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:0.75 }); }
   addHotspot('bauernhaus', [g], P.bauernhaus[0], gy(P.bauernhaus[0], P.bauernhaus[1]) + 2.0, P.bauernhaus[1], 0);
@@ -5921,7 +5933,7 @@ function buildTaxes(){
   anims.push(t => { const carrying = r.i < 3; sk.visible = carrying; if (carrying){ far.arms[0].sh.rotation.set(-2.6, 0, -0.3); far.arms[0].el.rotation.x = -0.9; far.arms[1].sh.rotation.set(-2.4, 0, 0.4); far.arms[1].el.rotation.x = -1.1; }
     stew.arms[0].el.rotation.x = -1.35 + Math.sin(t*5)*0.08; stew.arms[0].sh.rotation.x = -0.45; stew.spine.rotation.x = 0.3; stew.head.rotation.x = Math.sin(t*0.4) > 0.5 ? -0.1 : 0.35; stew.face.talk = Math.sin(t*0.4) > 0.5 ? Math.max(0, Math.sin(t*6))*0.5 : 0;
     for (const i of [0, 1]){ wo.arms[i].sh.rotation.set(-0.9, 0, i ? 0.3 : -0.3); wo.arms[i].el.rotation.x = -0.6; } hens.forEach((c, i) => { c.hd.rotation.x = Math.sin(t*4 + i)*0.4; });
-    lord.head.rotation.y = Math.sin(t*0.3)*0.4; lord.arms[1].sh.rotation.set(-0.2, 0, 0.5); lord.arms[1].el.rotation.x = -1.6; });
+    lord.head.rotation.y = 0; lord.arms[1].sh.rotation.set(-0.2, 0, 0.5); lord.arms[1].el.rotation.x = -1.6; });
   addHotspot('abgaben', [g], P.abgaben[0], gy(P.abgaben[0], P.abgaben[1]) + 2.6, P.abgaben[1], 0);
 }
 /* ---------- Auf dem Feld: zwei Ochsen ziehen den Pflug, ein Kind treibt sie an; nebenan wird geerntet ---------- */
@@ -6005,7 +6017,7 @@ function buildCorvee(){
     const c = (t*0.7) % 1, up = c < 0.6 ? sstep(0, 0.6, c) : 1 - sstep(0.6, 0.7, c); wg.updateWorldMatrix(true, false);
     for (const i of [0, 1]){ H.set(i ? -0.04 : 0.04, 0.8 + up*1.1, -0.05 - up*0.25 + (1 - up)*0.25); wg.localToWorld(H); ikWorld(chop, i, H); }
     chop.spine.rotation.x = 0.35 - up*0.45; const split = c > 0.7 ? Math.min(1, (c - 0.7)*6) : 0; piece.forEach((p, i) => { p.position.x = (i ? 1 : -1)*split*0.3; p.rotation.z = (i ? -1 : 1)*split*1.2; p.position.y = 0.7 - split*0.5; });
-    ov.head.rotation.y = Math.sin(t*0.4)*0.6; ov.face.talk = Math.max(0, Math.sin(t*6))*0.5*(Math.sin(t*0.3) > 0.4 ? 1 : 0); ov.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.4 : -0.1; });
+    ov.head.rotation.y = 0; ov.face.talk = Math.max(0, Math.sin(t*6))*0.5*(Math.sin(t*0.3) > 0.4 ? 1 : 0); ov.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.4 : -0.1; });
   colliders.push({ x:cx + 2.0, z:cz - 1.0, r:2.2 });
   addHotspot('frondienst', [g], P.frondienst[0], gy(P.frondienst[0], P.frondienst[1]) + 2.6, P.frondienst[1], 0);
 }
@@ -6025,7 +6037,7 @@ function buildVillageLife(){
   const gc = [-60, 66], gpick = rr => [gc[0] + (rr() - 0.5)*7, gc[1] + (rr() - 0.5)*5];
   for (let i=0;i<5;i++){ const gs = makeGoose(i), [x, z] = gpick(mulberry32(i*3 + 9)); gs.g.position.set(x, groundH(x, z), z); scene.add(gs.g); chickenLife(gs, gpick, 520 + i); }
   { const kid = mPerson(scene, Object.assign(peasantO(530, true, true), { barefoot:true }), gc[0] + 2.5, gc[1] + 1.5, -2.2); const st = new THREE.Group(); mk(new THREE.CylinderGeometry(0.012, 0.015, 1.2, 5).translate(0, 0.5, 0), M('#5a3e28', { tex:'wood' }), st); fist(st, kid.arms[0].hand, 0.1);
-    anims.push(t => { kid.arms[0].sh.rotation.x = -0.5 - Math.max(0, Math.sin(t*0.8))*0.6; kid.head.rotation.y = Math.sin(t*0.5)*0.5; }); colliders.push({ x:gc[0] + 2.5, z:gc[1] + 1.5, r:0.3 }); }
+    anims.push(t => { kid.arms[0].sh.rotation.x = -0.5 - Math.max(0, Math.sin(t*0.8))*0.6; kid.head.rotation.y = 0; }); colliders.push({ x:gc[0] + 2.5, z:gc[1] + 1.5, r:0.3 }); }
   // Schweinekoben hinter einem Haus
   { const f = FARMS[2], [px, pz] = [f.x - 6, f.z + 2.5], pts = [[px - 2, pz - 1.6], [px + 2, pz - 1.6], [px + 2, pz + 1.6], [px - 2, pz + 1.6]]; makeFence(pts, true);
     const pp = rr => [px + (rr() - 0.5)*3, pz + (rr() - 0.5)*2.4];
@@ -6115,9 +6127,9 @@ function buildTourney(){
     const p = mPerson(scene, o, x, z, z > 50 ? Math.PI : x < 20 ? Math.PI/2 : -Math.PI/2); crowd.push(p); colliders.push({ x, z, r:0.35 }); });
   const H = new THREE.Vector3();
   anims.push(t => { const cheer = Math.max(0, Math.sin((t % 16)/16*TAU*2 - 1.2));
-    nobles.forEach((p, i) => { p.head.rotation.y = Math.sin(t*0.35 + i)*0.5; p.face.talk = Math.max(0, Math.sin(t*5 + i))*0.4*(Math.sin(t*0.3 + i) > 0.3 ? 1 : 0); p.arms[0].sh.rotation.x = -0.2 - cheer*(i % 3 === 0 ? 2.2 : 0.4); });
+    nobles.forEach((p, i) => { p.head.rotation.y = 0; p.face.talk = Math.max(0, Math.sin(t*5 + i))*0.4*(Math.sin(t*0.3 + i) > 0.3 ? 1 : 0); p.arms[0].sh.rotation.x = -0.2 - cheer*(i % 3 === 0 ? 2.2 : 0.4); });
     crowd.forEach((p, i) => { const c = cheer*(0.6 + 0.4*Math.sin(i)); p.arms[0].sh.rotation.set(-0.2 - c*2.4, 0, -0.2); p.arms[1].sh.rotation.set(-0.2 - c*(i % 2 ? 2.4 : 0.3), 0, 0.2); p.hips.position.y = 0.88 + Math.max(0, Math.sin(t*6 + i))*0.06*c; p.face.talk = c*0.8; });
-    lord.head.rotation.y = Math.sin(t*0.25)*0.5; lady.head.rotation.y = Math.sin(t*0.3 + 1)*0.5;
+    lord.head.rotation.y = 0; lady.head.rotation.y = 0;
     // die Burgherrin winkt mit einem Tuch
     lady.arms[0].sh.rotation.set(-1.8 - Math.sin(t*4)*0.25, 0, -0.4); lady.arms[0].el.rotation.x = -0.5; lady.arms[0].hand.getWorldPosition(H); kerch.position.copy(H); kerch.position.y -= 0.12; kerch.rotation.set(0, Math.sin(t*4)*0.6, Math.sin(t*6)*0.3); });
   // Zelte der Ritter mit Wimpeln
@@ -6327,7 +6339,7 @@ function buildPage(){
     FL.set(-0.25, 0.9, -0.45).normalize().transformDirection(p2.g.matrixWorld);                                                       // ausgeholt: über der rechten Schulter
     LD.lerp(FL, wind).lerp(SD, hit).normalize(); FL.set(1, 0, 0).transformDirection(p2.g.matrixWorld); aimTool(ws, p2.arms[0].hand, LD, FL, 0.02);
     // Der Ritter schaut zu und gibt Anweisungen
-    mast.head.rotation.y = Math.sin(t*0.4)*0.25; mast.face.talk = Math.max(0, Math.sin(t*5))*0.4*(Math.sin(t*0.3) > 0.4 ? 1 : 0); mast.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.2 : -0.2; });
+    mast.head.rotation.y = 0; mast.face.talk = Math.max(0, Math.sin(t*5))*0.4*(Math.sin(t*0.3) > 0.4 ? 1 : 0); mast.arms[0].sh.rotation.x = Math.sin(t*0.3) > 0.4 ? -1.2 : -0.2; });
   addHotspot('page', [page.root, p2.root], P.page[0], gy(P.page[0], P.page[1]) + 2.4, P.page[1], 0);
 }
 /* ---------- Schwertleite: der Herr gürtet dem jungen Mann das Schwert um und gibt ihm den Ritterschlag ---------- */
@@ -6364,7 +6376,7 @@ function buildDubbing(){
     bD.subVectors(AIM, PW).normalize();
     H.set(0, 1, 0).lerp(FW, 1 - down); aimTool(sw, lord.arms[0].hand, bD, H, 0.05);          // flache Seite: erhoben nach vorn, auf der Schulter nach oben
     priest.arms[0].sh.rotation.set(-0.6, 0, -0.2); priest.arms[0].el.rotation.x = -1.0; priest.arms[1].sh.rotation.set(-0.6, 0, 0.2); priest.arms[1].el.rotation.x = -1.0; priest.face.talk = Math.max(0, Math.sin(t*6))*0.4; priest.head.rotation.x = 0.3;
-    lady.head.rotation.y = Math.sin(t*0.4)*0.2; });
+    lady.head.rotation.y = 0; });
   colliders.push({ x:g.position.x, z:g.position.z, r:2.0 });
   addHotspot('schwertleite', [lord.root, youth.root], P.schwertleite[0], gy(P.schwertleite[0], P.schwertleite[1]) + 2.8, P.schwertleite[1], 0);
 }
@@ -6379,7 +6391,7 @@ function buildKnightTent(){
   caparison(horse, '#6a2a6a', '#e8c040');
   const bag = new THREE.Group(); g.add(bag); bag.position.set(-1.2, 0.5, 0.5); mk(new THREE.SphereGeometry(0.12, 10, 8).scale(1, 1.2, 1), M('#8a6a3a', { tex:'leather' }), bag); for (let i=0;i<5;i++) mk(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 10), METAL.gold(), bag, -0.18 + i*0.08, -0.08, 0.1);
   wbox(g, 0.6, 0.45, 0.5, M('#7a5636', { tex:'plank' }), -1.2, 0, 0.5, 0, 0.6); bag.position.y = 0.55;
-  anims.push(t => { animalPose(horse.userData.rig, t, { graze:false, look:Math.sin(t*0.3)*0.3 }); kn.head.rotation.y = Math.sin(t*0.3)*0.3; kn.arms[0].sh.rotation.set(-0.3, 0, -0.15); kn.arms[0].el.rotation.x = -0.3; kn.arms[1].sh.rotation.set(-0.5, 0, 0.3); kn.arms[1].el.rotation.x = -1.2; });
+  anims.push(t => { animalPose(horse.userData.rig, t, { graze:false, look:Math.sin(t*0.3)*0.3 }); kn.head.rotation.y = 0; kn.arms[0].sh.rotation.set(-0.3, 0, -0.15); kn.arms[0].el.rotation.x = -0.3; kn.arms[1].sh.rotation.set(-0.5, 0, 0.3); kn.arms[1].el.rotation.x = -1.2; });
   colliders.push({ x:g.position.x, z:g.position.z, r:0.5 }); { const v = new THREE.Vector3(1.6, 0, 0.2); g.updateWorldMatrix(true, false); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:1.2 }); }
   addHotspot('ritter', [kn.root, horse], P.ritter[0], gy(P.ritter[0], P.ritter[1]) + 2.8, P.ritter[1], 0);
 }
@@ -6440,9 +6452,9 @@ function buildMotte(){
   fwHouse({ x:-77.6, z:-2.6, ry:0, w:4.4, d:3.6, floors:1, fh:2.2, roof:'thatch', door:[0.4, 1.0], seed:92, plaster:'#e6dcc4', beamHex:'#4a3424' });
   // Wächter am Tor, eine Bäuerin mit Ziege im Hof
   const gd = mPerson(scene, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:'#2e6a3a', kettle:true, leggings:'#3a2a1c' }, gx - 1.4, gz + 2.5, Math.PI/2 - 0.5);
-  anims.push(t => { gd.head.rotation.y = Math.sin(t*0.5)*0.5; }); colliders.push({ x:gx - 1.4, z:gz + 2.5, r:0.35 });
+  anims.push(t => { gd.head.rotation.y = 0; }); colliders.push({ x:gx - 1.4, z:gz + 2.5, r:0.35 });
   const goat = makeAnimal('goat', 840); goat.position.set(-73, groundH(-73, 13), 13); scene.add(goat); wander(goat, rr => [-74.5 + rr()*3.5, 11.5 + rr()*3.5], { seed:841, speed:0.3, rest:5 });
-  const fm = mPerson(scene, peasantO(842, true), -75.6, 14.6, 2.2); anims.push(t => { fm.head.rotation.y = Math.sin(t*0.4)*0.5; }); colliders.push({ x:-75.6, z:14.6, r:0.35 });
+  const fm = mPerson(scene, peasantO(842, true), -75.6, 14.6, 2.2); anims.push(t => { fm.head.rotation.y = 0; }); colliders.push({ x:-75.6, z:14.6, r:0.35 });
   addHotspot('motte', [g], P.motte[0], gy(P.motte[0], P.motte[1]) + 2.8, P.motte[1], 0);
 }
 /* ===================== STÄNDEPYRAMIDE, WEGWEISER UND LEUTE ===================== */
@@ -6485,11 +6497,11 @@ function buildPyramid(){
   labelBoard(g, 'ohne Stand: Bettler und Fahrende', 3.2, 0.42, 0, 0.25, sizes[0]/2 + 3.0, 0, '#d8ccb0');
   { const pst = []; pst.push(part(new THREE.BoxGeometry(0.1, 0.7, 0.1), '#5a3e28', -1.2, 0.2, sizes[0]/2 + 2.95), part(new THREE.BoxGeometry(0.1, 0.7, 0.1), '#5a3e28', 1.2, 0.2, sizes[0]/2 + 2.95)); vmesh(pst, g); }
   const H = new THREE.Vector3();
-  anims.push(t => { king.head.rotation.y = Math.sin(t*0.25)*0.3; king.arms[0].sh.rotation.set(-0.5, 0, -0.1); king.arms[0].el.rotation.x = -1.1;
+  anims.push(t => { king.head.rotation.y = 0; king.arms[0].sh.rotation.set(-0.5, 0, -0.1); king.arms[0].el.rotation.x = -1.1;
     bish.arms[0].sh.rotation.set(-1.0 - Math.max(0, Math.sin(t*0.5))*0.6, 0, -0.2); bish.arms[0].el.rotation.x = -0.5; monk.arms[0].sh.rotation.set(-0.6, 0, -0.25); monk.arms[1].sh.rotation.set(-0.6, 0, 0.25); monk.arms[0].el.rotation.x = monk.arms[1].el.rotation.x = -1.4; monk.head.rotation.x = 0.3;
     knight.arms[0].sh.rotation.set(-0.3, 0, -0.15); knight.arms[1].sh.rotation.set(-0.5, 0, 0.3); knight.arms[1].el.rotation.x = -1.2;
-    lady.head.rotation.y = Math.sin(t*0.3 + 1)*0.3; count.face.talk = Math.max(0, Math.sin(t*6))*0.4*(Math.sin(t*0.35) > 0.3 ? 1 : 0);
-    lower.forEach((p, i) => { p.head.rotation.x = -0.25; p.head.rotation.y = Math.sin(t*0.3 + i)*0.2; });
+    lady.head.rotation.y = 0; count.face.talk = Math.max(0, Math.sin(t*6))*0.4*(Math.sin(t*0.35) > 0.3 ? 1 : 0);
+    lower.forEach((p, i) => { p.head.rotation.x = -0.25; p.head.rotation.y = 0; });
     beg.arms[0].sh.rotation.set(-1.2, 0, -0.2); beg.arms[0].el.rotation.x = -0.5; beg.head.rotation.x = 0.2;
     min.arms[0].sh.rotation.set(-1.4 + Math.sin(t*4)*0.2, 0, -0.3); min.arms[1].sh.rotation.set(-1.4 - Math.sin(t*4)*0.2, 0, 0.3); min.hips.position.y = 0.88 + Math.abs(Math.sin(t*4))*0.05; });
   colliders.push({ x:px, z:pz, r:sizes[0]/2*1.25 });
@@ -7304,7 +7316,9 @@ function loop(){
     updatePlayer(dt, t); updateHover(t); updatePrompt();
   }
   WIND.value = t; SKY_UNI.uTime.value = t; updateSun(started ? player.x : 0, started ? player.z : 0);
+  LEB.vor(t, dt);
   for (const f of anims) f(t, dt);
+  LEB.nach(t, dt);
   if (typeof fitSkirts === 'function') fitSkirts();
   for (const h of markers){ h.marker.position.y = h.baseY + Math.sin(t*2 + h.x)*0.12; const s = (h.id === hoverId ? 1.45 : 1.15); h.marker.scale.set(s,s,1);
     if (h.ring) h.ring.material.opacity = (h.id === hoverId || h.id === promptId) ? 0.6 : (visited.has(h.id) ? 0.12 : 0.18 + Math.sin(t*3 + h.x)*0.08); }
