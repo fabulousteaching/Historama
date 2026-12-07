@@ -165,8 +165,11 @@ export function lebendig(W){
       const sr = P.spine.rotation, hr = P.head.rotation, face = P.face || {};
       /* --- Haltung der Szene merken --- */
       const ikJetzt = s.zf[0] === bild || s.zf[1] === bild;
-      const ikFest = s.ikF === bild && sr.x === s.wx && sr.y === s.wy_ && sr.z === s.wz;   // die Zusätze stecken schon im Oberkörper, die Hände sitzen genau
-      if (ikFest){ s.sx = s.vx; s.sy = s.vy; s.sz = s.vz; } else { s.sx = sr.x; s.sy = sr.y; s.sz = sr.z; }
+      /* Je Achse einzeln: Hat die Szene den Wert nach ikWorld nicht mehr angefasst, steckt unser Zusatz noch darin – dann gilt der Wert von vorher.
+         (Setzt eine Szene nach dem Handgriff nur eine Achse neu, dürfen sich die Zusätze der anderen Achsen nie in ihre Haltung aufaddieren.) */
+      const ikBild = s.ikF === bild, fX = ikBild && sr.x === s.wx, fY = ikBild && sr.y === s.wy_, fZ = ikBild && sr.z === s.wz;
+      const ikFest = fX && fY && fZ;   // die Zusätze stecken schon im Oberkörper, die Hände sitzen genau
+      s.sx = fX ? s.vx : sr.x; s.sy = fY ? s.vy : sr.y; s.sz = fZ ? s.vz : sr.z;
       s.kopfT = (hr.x !== s.hx || hr.y !== s.hy) && !s.ersteBild ? 0 : s.kopfT + dt; s.hx = hr.x; s.hy = hr.y; s.hz = hr.z;
       s.kz = P.hips.rotation.z; s.kx = P.hips.position.x; s.l0 = P.legs[0].hip.rotation.z; s.l1 = P.legs[1].hip.rotation.z;
       for (let i=0;i<2;i++){ const a = s.arm[i], A = P.arms[i];
