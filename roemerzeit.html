@@ -343,6 +343,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { lebendig } from './figuren.js?v=1';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1691,6 +1692,8 @@ function fitSkirts(){
       A[v*3] = F.b[v*3]*f; A[v*3 + 2] = F.b[v*3 + 2]*f; }
     pa.needsUpdate = true; F.on = true; }
 }
+/* Lebendigkeit aller Figuren (figuren.js): Atmen, Gewicht verlagern, Blick, Blinzeln, Mund, Mitgehen des Oberkörpers, Reaktion auf den Besucher */
+const LEB = lebendig({ kamera: () => camera, ruhe: () => !started || !!SPIEL.on });
 function makePerson(o){
   o = o || {};
   const seed = 1 + Math.floor(rnd()*900);
@@ -1859,10 +1862,11 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { haut:skinM, kind:kid, seed }); return P;
 }
 const _lk = new THREE.Vector3();
-function lookAtW(p, w, k){ p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
+function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
+  p.spine.updateWorldMatrix(true, false); _lk.copy(w); p.spine.worldToLocal(_lk); _lk.y -= p.head.position.y;
   const yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(_lk.x, _lk.z))), pitch = Math.max(-0.6, Math.min(0.85, Math.atan2(-_lk.y, Math.hypot(_lk.x, _lk.z))));
   k = k || 0.1; p.head.rotation.y += (yaw - p.head.rotation.y)*k; p.head.rotation.x += (pitch - p.head.rotation.x)*k; }
 function poseSit(p, seat){ if (p._tw) standPose(p); p.hips.position.y = seat + 0.08; for (const l of p.legs){ l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.5; } if (p.skirt){ p.skirt.rotation.x = -1.1; p.skirt.scale.set(1, 0.72, 1); } }
@@ -2193,7 +2197,7 @@ function armIK(p, i, tx, ty, tz){
     _ikC.crossVectors(_ikE, _ikP); if (_ikC.dot(_ikA) < 0) ang = -ang; _ikQ2.setFromAxisAngle(_ikA, ang); _ikQ.premultiply(_ikQ2); }
   arm.sh.quaternion.copy(_ikQ);
 }
-function ikWorld(p, i, w){ p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
+function ikWorld(p, i, w){ LEB.ik(p, i, w); p.spine.updateWorldMatrix(true, false); _ikW.copy(w); p.spine.worldToLocal(_ikW); armIK(p, i, _ikW.x, _ikW.y, _ikW.z); }
 /* Natürlicher Gang: Standphase (Fuss steht fest am Boden) und Schwungphase (Knie gebeugt, Fuss wird nach vorne geholt).
    Bewegt sich die Figur wirklich, richtet sich der Schritt nach der zurückgelegten Strecke, damit die Füsse nicht rutschen.
    Auf unebenem Gelände setzt jeder Fuss auf dem Boden auf (Beine werden mit IK angepasst), die Hüfte senkt sich, wenn die Beine gespreizt sind. */
@@ -2225,11 +2229,13 @@ function walkPose(p, t, rate, amp, arms){
   if (arms){ p.arms[0].sh.rotation.set(-_wpL[0].th*0.8, 0, -0.08); p.arms[1].sh.rotation.set(-_wpL[1].th*0.8, 0, 0.08); p.arms[0].el.rotation.x = -0.25 - Math.max(0, -_wpL[0].th)*0.7; p.arms[1].el.rotation.x = -0.25 - Math.max(0, -_wpL[1].th)*0.7; }
   p.hips.position.y = hy;
   // Becken dreht mit dem vorderen Bein mit, die Schultern drehen dagegen, der Oberkörper neigt sich leicht nach vorne
-  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w); p.hips.rotation.y = tw; p._twS = -tw*1.25; p._lean = 0.035*k; p.spine.rotation.y = p._twS; p.spine.rotation.x = p._lean; p._tw = true;
-    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; } }
+  /* Dazu wandert das Becken über das Standbein und kippt leicht (die Hüfte des Standbeins steht höher), die Schultern gleichen es aus */
+  { const k = Math.min(1, A/0.3), tw = 0.1*k*Math.cos(w), sw = Math.cos(w - 0.3*TAU), rz = -0.03*k*sw, hx = -0.013*k*sw;
+    p.hips.rotation.y = tw; p.hips.rotation.z = rz; p.hips.position.x = hx; p._twS = -tw*1.25; p._lean = 0.035*k; p._rol = -rz*0.7; p.spine.rotation.set(p._lean, p._twS, p._rol); p._tw = true;
+    for (const leg of p.legs){ leg.hip.rotation.order = 'YXZ'; leg.hip.rotation.y = -tw; leg.hip.rotation.z = -rz - hx/0.865; } }
 }
 function standPose(p){ for (const l of p.legs){ l.hip.rotation.x = 0; l.knee.rotation.x = 0; } p.hips.position.y = 0.88;
-  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.spine.rotation.y = 0; p.spine.rotation.x = 0; p._twS = p._lean = 0; for (const l of p.legs) l.hip.rotation.y = 0; } }
+  if (p._tw){ p._tw = false; p.hips.rotation.y = 0; p.hips.rotation.z = 0; p.hips.position.x = 0; p.spine.rotation.set(0, 0, 0); p._twS = p._lean = p._rol = 0; for (const l of p.legs){ l.hip.rotation.y = 0; l.hip.rotation.z = 0; } } }
 function poseKneelLow(p, hy){ if (p._tw) standPose(p); p.hips.position.y = hy; for (const l of p.legs){ l.hip.rotation.x = -0.95; l.knee.rotation.x = 2.35; } if (p.skirt){ p.skirt.rotation.x = -0.9; p.skirt.scale.set(1, 0.7, 1); } }
 function angLerp(a, b, k){ let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d*k; }
 /* Flacher Stein mit ebener Oberfläche (Oberkante = Höhe h) */
@@ -3498,12 +3504,12 @@ function routine(p, steps, o){
       walkPose(p, (s.cum + d)*TAU/1.3, 1, Math.max(0, amp), !s.carry); if (!s.carry){ freeHand(p, 0); freeHand(p, 1); } }
     else { ry = angLerp(s.yaw0, s.yaw1, Math.min(1, sec/0.5)); standPose(p); }
     p.g.position.set(px, parent.isScene ? groundH(px, pz) : localGround(parent, px, pz), pz); p.g.rotation.y = ry;
-    p.spine.rotation.set(s.to ? (p._lean || 0) : 0, s.to ? (p._twS || 0) : 0, 0);
+    p.spine.rotation.set(s.to ? (p._lean || 0) : 0, s.to ? (p._twS || 0) : 0, s.to ? (p._rol || 0) : 0);
     if (s.act) s.act(k, t, sec);
   });
   return cur;
 }
-function idle(p, ph, look){ anims.push(t => { p.spine.rotation.z = Math.sin(t*0.7 + ph)*0.02; if (look !== false) p.head.rotation.y += (Math.sin(t*0.37 + ph)*0.45 - p.head.rotation.y)*0.05; }); }
+function idle(p, ph, look){ /* Gewicht verlagern, Blick wandern lassen, kleine Gesten: das übernimmt figuren.js für jede Figur */ }
 function makeBasket(r, h, parent){ const b = new THREE.Group(); if (parent) parent.add(b);
   mk(new THREE.CylinderGeometry(r, r*0.78, h, 18, 3, true).translate(0, h/2, 0), M('#a5824c', { tex:'weave', side:THREE.DoubleSide }), b);
   mk(new THREE.CircleGeometry(r*0.78, 16).rotateX(-Math.PI/2), M('#8a6a3c', { tex:'weave' }), b, 0, 0.01, 0);
@@ -3555,26 +3561,32 @@ function makeWalker(o, seed, follow, spot){
   const rr = mulberry32(seed), p = makePerson(o), g = new THREE.Group(); g.add(p.root); scene.add(g); p.g = g;
   let [x, z] = follow ? [follow.x + 1, follow.z] : spot(rr), tx = x, tz = z, wait = 1 + rr()*3, stuck = 0, gait = rr()*6, mv = 0;
   const col = { x, z, r:0.3 }; colliders.push(col);
-  const me = { g, p, get x(){ return x; }, get z(){ return z; } };
-  const L = new THREE.Vector3();
+  const me = { g, p, seed, get x(){ return x; }, get z(){ return z; } };
+  let halt = 0, pass = 0;
   anims.push((t, dt) => {
     let speed = 1.0, go = false;
     if (follow){ const fy = follow.g.rotation.y; tx = follow.x + Math.cos(fy)*0.95; tz = follow.z - Math.sin(fy)*0.95; speed = 1.25; go = Math.hypot(tx - x, tz - z) > 0.3; }
     else if (wait > 0) wait -= dt;
     else { go = true; if (Math.hypot(tx - x, tz - z) < 0.3){ go = false; wait = 2 + rr()*6; [tx, tz] = spot(rr); } }
+    /* Steht der Besucher nah davor, bleibt die Figur stehen, wendet sich ihm zu und grüsst (figuren.js); danach geht sie weiter */
+    const gruss = pass <= 0 && (LEB.haelt(p) || !!(follow && LEB.haelt(follow.p)) || !!(me.partner && LEB.haelt(me.partner.p)));
+    if (gruss){ go = false; halt += dt; if (LEB.haelt(p)) g.rotation.y = angLerp(g.rotation.y, Math.atan2(camera.position.x - x, camera.position.z - z), Math.min(1, dt*2.2));
+      if (halt > 7){ halt = 0; pass = 8; if (!follow) [tx, tz] = spot(rr); } }
+    else { halt = Math.max(0, halt - dt*0.5); pass -= dt; }
     if (go){ const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz);
       g.rotation.y = angLerp(g.rotation.y, want, Math.min(1, dt*4));
       const st = Math.min(d, speed*dt*Math.max(0.2, Math.cos(want - g.rotation.y))*(follow ? Math.min(1.3, d + 0.3) : 1));
-      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col), moved = Math.hypot(r[0] - x, r[1] - z);
+      const r = pushOut(x + Math.sin(g.rotation.y)*st, z + Math.cos(g.rotation.y)*st, 0.35, col);
+      { const ax = r[0] - camera.position.x, az = r[1] - camera.position.z, ad = Math.hypot(ax, az); if (ad < 0.8 && ad > 1e-3){ r[0] = camera.position.x + ax/ad*0.8; r[1] = camera.position.z + az/ad*0.8; } }   /* um den Besucher herumgehen, nicht durch ihn hindurch */
+      const moved = Math.hypot(r[0] - x, r[1] - z);
       x = r[0]; z = r[1];
       if (!follow){ stuck = moved < st*0.35 ? stuck + dt : Math.max(0, stuck - dt); if (stuck > 1.2){ stuck = 0; [tx, tz] = spot(rr); } } }
-    else if (follow) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
+    else if (follow && !gruss) g.rotation.y = angLerp(g.rotation.y, follow.g.rotation.y, Math.min(1, dt*2));
     mv += ((go ? 1 : 0) - mv)*Math.min(1, dt*5); gait += dt*6.5*mv;
     walkPose(p, gait, 1, 0.42*mv, true);
     g.position.set(x, groundH(x, z), z); col.x = x; col.z = z;
-    // Die beiden schauen sich ab und zu beim Reden an
-    const other = follow || me.partner; if (other && Math.sin(t*0.4 + seed) > 0.3){ L.set(other.x, groundH(other.x, other.z) + 1.1, other.z); lookAtW(p, L, 0.05); }
-    else p.head.rotation.y += (Math.sin(t*0.5 + seed)*0.3 - p.head.rotation.y)*0.05;
+    // Die beiden unterhalten sich: abwechselnd redet eine Figur, die andere hört zu (Blick, Nicken und Mund kommen aus figuren.js)
+    if (follow || me.partner){ const w = Math.sin(t*0.23 + (follow ? follow.seed : seed)*1.7); p.face.talk = (follow ? w < -0.25 : w > 0.25) ? 1 : 0; }
   });
   return me;
 }
@@ -3686,7 +3698,7 @@ function rectWall(w, h, depth, holes){ const s = new THREE.Shape(); s.moveTo(-w/
 /* Figur zur Statue machen (Marmor oder Bronze) */
 /* Figur zur Statue machen: alles in Stein oder Gold. Beidseitig, sonst verschwindet die Vorderseite der Gewänder (sie sind innen offen) */
 function toStatue(p, mat){ if (mat.side !== THREE.DoubleSide){ if (!mat.userData.ds){ mat.userData.ds = mat.clone(); mat.userData.ds.side = THREE.DoubleSide; } mat = mat.userData.ds; }
-  p.root.traverse(o => { if (o.isMesh && o.material && !(o.material.metalness > 0.5 && mat.metalness < 0.5)) o.material = mat; }); return p; }
+  p.root.traverse(o => { if (o.isMesh && o.material && !(o.material.metalness > 0.5 && mat.metalness < 0.5)) o.material = mat; }); LEB.starr(p); return p; }
 /* Inschrift in römischen Grossbuchstaben (CanvasTexture auf Stein) */
 function inscriptionTex(lines, w, h, bg){ return canvasTex(w, h, (x, W, H) => { x.fillStyle = bg || '#d8d0c0'; x.fillRect(0, 0, W, H); const r = mulberry32(509);
   for (let i=0;i<W*H/40;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)'; x.fillRect(r()*W, r()*H, 2, 2); }
@@ -3871,7 +3883,7 @@ function buildFounding(){
     for (const i of [0, 1]){ H.set(i ? 0.15 : -0.15, 1.02, -0.52); team.localToWorld(H); ikWorld(ro, i, H); freeHand(ro, i); } ro.spine.rotation.x = 0.2; ro.head.rotation.x = 0.1;
     v.set(0, 0, 2.9); team.localToWorld(v); cols[0].x = v.x; cols[0].z = v.z; v.set(0, 0, -0.6); team.localToWorld(v); cols[1].x = v.x; cols[1].z = v.z;
     // Der Augur zeigt mit dem Stab zum Himmel
-    const up = 0.5 + 0.5*Math.sin(t*0.4); au.arms[1].sh.rotation.set(-1.6 - up*1.0, 0, 0.25); au.arms[1].el.rotation.x = -0.15; au.head.rotation.x = -0.35 - up*0.2; au.head.rotation.y = Math.sin(t*0.3)*0.4;
+    const up = 0.5 + 0.5*Math.sin(t*0.4); au.arms[1].sh.rotation.set(-1.6 - up*1.0, 0, 0.25); au.arms[1].el.rotation.x = -0.15; au.head.rotation.x = -0.35 - up*0.2; au.head.rotation.y = 0;
   });
   addHotspot('gruendung', [team], P.gruendung[0], gy(P.gruendung[0], P.gruendung[1]) + 2.6, P.gruendung[1], 0);
   hotspots.gruendung.snapZoom = 1.0;
@@ -4014,7 +4026,7 @@ function buildCuria(){
     // Ein Senator ruft dazwischen, ab und zu klatschen alle Beifall
     const sh = Math.sin(t*0.45) > 0.7 ? 1 : 0; if (sens[1]){ sens[1].arms[1].sh.rotation.set(-0.5 - sh*1.6, 0, 0.2); sens[1].arms[1].el.rotation.x = -0.9 + sh*0.6; }
     applause += ((Math.sin(t*0.21) > 0.85 ? 0.55 : 0) - applause)*Math.min(1, dt*2); if ((fr = (fr + 1) % 2) === 0) crowd.pose(applause, t);
-    li.g.updateWorldMatrix(true, false); Hh.set(-0.3, 1.05, 0.18); li.g.localToWorld(Hh); ikWorld(li, 0, Hh); freeHand(li, 0); li.head.rotation.y = Math.sin(t*0.3)*0.5;
+    li.g.updateWorldMatrix(true, false); Hh.set(-0.3, 1.05, 0.18); li.g.localToWorld(Hh); ikWorld(li, 0, Hh); freeHand(li, 0); li.head.rotation.y = 0;
   });
   { wallSeg(g, -W/2, -D/2, W/2, -D/2, 0.25); for (const sx of [-1, 1]) wallSeg(g, sx*W/2, -D/2, sx*W/2, D/2, 0.25);
     wallSeg(g, -W/2, D/2, -1.35, D/2, 0.25); wallSeg(g, 1.35, D/2, W/2, D/2, 0.25);
@@ -4158,14 +4170,14 @@ function buildLimes(){
   const pz = Z + 2.2, pa = person(scene, { skin:'#c48f6c', hair:'#2b1d12', cloth:'#a8302a', armor:true, galea:true, crest:false, sandals:true }, 8, pz, -Math.PI/2);
   fist(makeSpear('iron', 1.9), pa.arms[1].hand, 0.9);
   const spearPose = p => { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.35, 0, 0.12); p.arms[1].el.rotation.x = -1.1; p.arms[1].hand.rotation.set(0, 0, 0); };
-  routine(pa, [{ to:[30, pz], carry:true, act:() => spearPose(pa) }, { d:2.5, yaw:Math.PI, act:(k, t) => { spearPose(pa); pa.head.rotation.y = Math.sin(t*0.8)*0.6; } }, { to:[8, pz], carry:true, act:() => spearPose(pa) }, { d:2.5, yaw:Math.PI, act:(k, t) => { spearPose(pa); pa.head.rotation.y = Math.sin(t*0.8)*0.6; } }], { speed:0.9 });
+  routine(pa, [{ to:[30, pz], carry:true, act:() => spearPose(pa) }, { d:2.5, yaw:Math.PI, act:(k, t) => { spearPose(pa); pa.head.rotation.y = 0; } }, { to:[8, pz], carry:true, act:() => spearPose(pa) }, { d:2.5, yaw:Math.PI, act:(k, t) => { spearPose(pa); pa.head.rotation.y = 0; } }], { speed:0.9 });
   const W = new THREE.Vector3();
   anims.push(t => {
     // Die Wachen auf den Türmen schauen nach Norden, ab und zu bläst einer ins Horn
-    for (const tw of towers) if (tw.gd){ tw.gd.g.rotation.y = Math.PI + Math.sin(t*0.25 + tw.g.position.x)*0.7; tw.gd.arms[0].sh.rotation.set(-1.0, 0, -0.5); tw.gd.arms[0].el.rotation.x = -0.9; tw.gd.head.rotation.y = Math.sin(t*0.6)*0.5; }
+    for (const tw of towers) if (tw.gd){ tw.gd.g.rotation.y = Math.PI + Math.sin(t*0.25 + tw.g.position.x)*0.7; tw.gd.arms[0].sh.rotation.set(-1.0, 0, -0.5); tw.gd.arms[0].el.rotation.x = -0.9; tw.gd.head.rotation.y = 0; }
     // Torwachen: eine prüft die Ladung, der Händler zeigt seine Amphoren
     const c = (t/8) % 1; for (const p of gw) spearPose(p);
-    gw[0].g.rotation.y = Math.PI + (c < 0.5 ? 0.4 : 0); gw[0].head.rotation.x = c < 0.5 ? 0.25 : 0; gw[1].head.rotation.y = Math.sin(t*0.4)*0.5;
+    gw[0].g.rotation.y = Math.PI + (c < 0.5 ? 0.4 : 0); gw[0].head.rotation.x = c < 0.5 ? 0.25 : 0; gw[1].head.rotation.y = 0;
     tr.arms[0].sh.rotation.set(c < 0.5 ? -1.2 : -0.2, 0, -0.3); tr.arms[0].el.rotation.x = -0.4; tr.arms[1].sh.rotation.set(-0.3, 0, 0.2); tr.arms[1].el.rotation.x = -0.8; tr.head.rotation.y = c < 0.5 ? 0.5 : 0;
     animalPose(mule.userData.rig, t, { look:Math.sin(t*0.3)*0.4, graze:c > 0.7 });
   });
@@ -4545,7 +4557,7 @@ function buildTogaScene(){
   const W = new THREE.Vector3(), D = new THREE.Vector3();
   anims.push(t => { g.updateWorldMatrix(true, false);
     // Der Hausherr hält den linken Arm angewinkelt, damit die Toga darüber fallen kann
-    pa.arms[1].sh.rotation.set(-0.5, 0, 0.35); pa.arms[1].el.rotation.x = -1.4; pa.arms[0].sh.rotation.set(-0.2 - Math.max(0, Math.sin(t*0.5))*0.6, 0, -0.5); pa.arms[0].el.rotation.x = -0.3; pa.head.rotation.y = Math.sin(t*0.4)*0.4;
+    pa.arms[1].sh.rotation.set(-0.5, 0, 0.35); pa.arms[1].el.rotation.x = -1.4; pa.arms[0].sh.rotation.set(-0.2 - Math.max(0, Math.sin(t*0.5))*0.6, 0, -0.5); pa.arms[0].el.rotation.x = -0.3; pa.head.rotation.y = 0;
     // Der Sklave legt das Tuch von hinten über die Schulter und zupft die Falten zurecht
     const c = (t/5) % 1, over = c < 0.5 ? sstep(0, 0.4, c) : 1 - sstep(0.6, 0.95, c);
     W.set(0.18, 1.5 + over*0.05, 0.25 - over*0.25); g.localToWorld(W); ikWorld(sl, 1, W); freeHand(sl, 1);
@@ -4582,7 +4594,7 @@ function buildGarden(){
   const mir = fist(new THREE.Group(), dt.arms[0].hand, 0.12); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6), R.bronze, mir); mk(new THREE.CylinderGeometry(0.08, 0.08, 0.008, 20).rotateX(Math.PI/2), M('#e0d8c8', { tex:null, metalness:1, roughness:0.12 }), mir, 0, 0.14, 0);
   // Eine Frau zieht ihre Palla über den Kopf und geht in die Stadt
   const wo = person(g, { skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true, cloth:'#6a3a5a', long:true, palla:'#c8a060', sandals:true }, 1.2, -2.6, 0);
-  routine(wo, [{ to:[1.2, 2.0], act:() => {} }, { d:3, yaw:-Math.PI/2, act:(k, t) => { wo.head.rotation.y = Math.sin(t*0.6)*0.4; } }, { to:[1.2, -2.6], act:() => {} }, { d:3, yaw:Math.PI/2, act:(k, t) => { wo.head.rotation.y = 0.5; } }], { speed:0.75 });
+  routine(wo, [{ to:[1.2, 2.0], act:() => {} }, { d:3, yaw:-Math.PI/2, act:(k, t) => { wo.head.rotation.y = 0; } }, { to:[1.2, -2.6], act:() => {} }, { d:3, yaw:Math.PI/2, act:(k, t) => { wo.head.rotation.y = 0.5; } }], { speed:0.75 });
   const W = new THREE.Vector3(), D = new THREE.Vector3();
   anims.push(t => { g.updateWorldMatrix(true, false);
     // Haare stecken: Hände am Hinterkopf der Dame
@@ -5150,8 +5162,8 @@ function buildAmphitheater(){
     ref.root.rotation.y = Math.atan2(-ref.root.position.x, -ref.root.position.z); ref.arms[1].sh.rotation.set(-0.9, 0, 0.2); ref.arms[1].el.rotation.x = -0.6;
     crowdCheer += ((lunge > 0.5 ? 1 : 0.12) - crowdCheer)*Math.min(1, dt*3); if ((frameN = (frameN + 1) % 2) === 0) crowd.pose(crowdCheer, t);
     // Der Kaiser hebt die Hand, wenn ein Angriff gelingt; die Kaiserin schaut zu, die Wachen stehen still
-    const em = kaiser.em, wave = lunge > 0.6 ? 1 : 0; em.arms[1].sh.rotation.set(-0.6 - wave*1.6, 0, 0.25); em.arms[1].el.rotation.x = -0.9 + wave*0.6; em.arms[0].sh.rotation.set(-0.5, 0, -0.2); em.arms[0].el.rotation.x = -1.0; em.head.rotation.y = Math.sin(t*0.3)*0.25;
-    kaiser.ia.arms[0].sh.rotation.set(-0.4, 0, -0.1); kaiser.ia.arms[1].sh.rotation.set(-0.4, 0, 0.1); kaiser.ia.arms[0].el.rotation.x = kaiser.ia.arms[1].el.rotation.x = -1.2; kaiser.ia.head.rotation.y = -0.2 + Math.sin(t*0.4)*0.2;
+    const em = kaiser.em, wave = lunge > 0.6 ? 1 : 0; em.arms[1].sh.rotation.set(-0.6 - wave*1.6, 0, 0.25); em.arms[1].el.rotation.x = -0.9 + wave*0.6; em.arms[0].sh.rotation.set(-0.5, 0, -0.2); em.arms[0].el.rotation.x = -1.0; em.head.rotation.y = 0;
+    kaiser.ia.arms[0].sh.rotation.set(-0.4, 0, -0.1); kaiser.ia.arms[1].sh.rotation.set(-0.4, 0, 0.1); kaiser.ia.arms[0].el.rotation.x = kaiser.ia.arms[1].el.rotation.x = -1.2; kaiser.ia.head.rotation.y = -0.2;
     for (const gd of kaiser.guards){ gd.arms[1].sh.rotation.set(-0.15, 0, 0.12); gd.arms[1].el.rotation.x = -0.6; }
   });
   // Vor dem Tor wird Brot verteilt
@@ -5349,12 +5361,12 @@ function buildThermen(){
       for (const j of [0, 1]){ const sd = j ? 1 : -1, a = p.arms[j]; a.sh.quaternion.identity(); a.sh.rotation.set(-1.7 - reach*1.2, 0, sd*(0.25 + spread*1.0)); a.el.rotation.x = -1.4*(1 - reach) - 0.1; }
       const kick = ph > 0.55 ? Math.sin((ph - 0.55)/0.45*Math.PI) : 0;
       for (const j of [0, 1]){ const sd = j ? 1 : -1, l = p.legs[j]; l.hip.rotation.x = -0.15 - kick*0.25; l.hip.rotation.z = sd*(0.08 + kick*0.35); l.knee.rotation.x = 0.25 + (1 - kick)*0.55*(ph > 0.4 ? 1 : ph/0.4); }
-      p.head.rotation.x = -0.45; p.head.rotation.y = Math.sin(t*0.4 + i)*0.2; });
+      p.head.rotation.x = -0.45; p.head.rotation.y = 0; });
     // Am Beckenrand sitzen, die Füsse im Wasser
-    for (const l of sitP.legs) l.knee.rotation.x = 1.3 + Math.sin(t*1.5 + l.hip.position.x*20)*0.2; sitP.arms[0].sh.rotation.set(0.3, 0, -0.35); sitP.arms[1].sh.rotation.set(0.3, 0, 0.35); sitP.head.rotation.y = Math.sin(t*0.4)*0.4;
+    for (const l of sitP.legs) l.knee.rotation.x = 1.3 + Math.sin(t*1.5 + l.hip.position.x*20)*0.2; sitP.arms[0].sh.rotation.set(0.3, 0, -0.35); sitP.arms[1].sh.rotation.set(0.3, 0, 0.35); sitP.head.rotation.y = 0;
     // Im heissen Becken: entspannt, Arme auf dem Rand
     hb.arms[0].sh.rotation.set(-0.3, 0, -1.1); hb.arms[1].sh.rotation.set(-0.3, 0, 1.1); hb.arms[0].el.rotation.x = hb.arms[1].el.rotation.x = -0.5; hb.head.rotation.x = -0.25;
-    hb2.arms[0].sh.rotation.set(0.25, 0, -0.2); hb2.arms[1].sh.rotation.set(0.25, 0, 0.2); hb2.arms[0].el.rotation.x = hb2.arms[1].el.rotation.x = -0.4; hb2.head.rotation.y = Math.sin(t*0.3 + 1)*0.35;
+    hb2.arms[0].sh.rotation.set(0.25, 0, -0.2); hb2.arms[1].sh.rotation.set(0.25, 0, 0.2); hb2.arms[0].el.rotation.x = hb2.arms[1].el.rotation.x = -0.4; hb2.head.rotation.y = 0;
     // Mit dem Schaber das Öl vom Arm schaben, daneben der Sklave mit dem Ölfläschchen
     const sc = (t*0.9) % 1; st.arms[0].sh.rotation.set(-1.2, 0.2, 0.35); st.arms[0].el.rotation.x = -0.15; freeHand(st, 0);
     st.arms[0].el.updateWorldMatrix(true, false); H.set(0, -0.05 - sc*0.2, 0.06); st.arms[0].el.localToWorld(H); st.arms[0].el.getWorldQuaternion(GQ); Dv.set(0, -1, 0).applyQuaternion(GQ); gripAt(st, 1, H, Dv);
@@ -5714,7 +5726,7 @@ function buildLatrine(){
       if (v.st === 'sit'){ sitBlend(p, 1);
         // mit dem nächsten Nachbarn auf der Bank plaudern
         let nb = null, bd = 2.6; for (const o of vis) if (o !== v && o.st === 'sit'){ const d = Math.hypot(o.x - v.x, o.z - v.z); if (d < bd){ bd = d; nb = o; } }
-        const talk = nb && Math.sin(t*0.8 + v.i*1.7) > 0.2; if (nb){ nb.p.head.getWorldPosition(H); lookAtW(p, H, 0.06); } else p.head.rotation.y = Math.sin(t*0.3 + v.i)*0.4;
+        const talk = nb && Math.sin(t*0.8 + v.i*1.7) > 0.2; if (nb){ nb.p.head.getWorldPosition(H); lookAtW(p, H, 0.06); } else p.head.rotation.y = 0;
         const gst = talk ? Math.sin(t*3 + v.i)*0.3 : 0; p.arms[0].sh.quaternion.identity(); p.arms[0].sh.rotation.set(-0.45, 0, -0.15); p.arms[0].el.rotation.x = -0.7; p.spine.rotation.x = 0.1;
         if (v.i === 0){ // den Schwamm im fliessenden Wasser ausspülen
           const q = v.seat, dip = 0.5 + 0.5*Math.sin(t*1.6), c = Math.cos(q.yaw), sn = Math.sin(q.yaw); H.set(q.x + sn*0.62 + c*0.3, 0.35 + dip*0.15, q.z + c*0.62 - sn*0.3); g.localToWorld(H); Dv.set(sn*0.5, 1.2, c*0.5).normalize(); gripAt(p, 1, H, Dv); p.spine.rotation.x = 0.25; p.head.rotation.x = 0.3; }
@@ -7651,7 +7663,9 @@ function loop(){
     updatePlayer(dt, t); updateHover(t); updatePrompt();
   }
   WIND.value = t; SKY_UNI.uTime.value = t; updateSun(started ? player.x : 0, started ? player.z : 0);
+  LEB.vor(t, dt);
   for (const f of anims) f(t, dt);
+  LEB.nach(t, dt);
   if (typeof fitSkirts === 'function') fitSkirts();
   for (const h of markers){ h.marker.position.y = h.baseY + Math.sin(t*2 + h.x)*0.12; const s = (h.id === hoverId ? 1.45 : 1.15); h.marker.scale.set(s,s,1);
     if (h.ring) h.ring.material.opacity = (h.id === hoverId || h.id === promptId) ? 0.6 : (visited.has(h.id) ? 0.12 : 0.18 + Math.sin(t*3 + h.x)*0.08); }
