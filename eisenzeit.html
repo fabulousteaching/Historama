@@ -4222,19 +4222,20 @@ function buildMarket(){
   stall(3.5, -0.4, -0.5, ['#5a6a3a', '#38442a', '#d8c080'], s => { const ax = makeMetalAxe(s, 'iron'); ax.position.set(-0.5, 0.79, 0); ax.rotation.set(-Math.PI/2, 0, 0.4);
     const sk = makeMetalSickle(s, 'iron'); sk.position.set(0.0, 0.79, 0); sk.rotation.set(-Math.PI/2, 0, 1.4);
     for (let i=0;i<9;i++){ const cn = makeCoin(i % 3 ? 'gold' : 'silver'); cn.position.set(0.35 + (i%3)*0.04, 0.785 + Math.floor(i/3)*0.004, -0.05 + Math.floor(i/3)*0.04); s.add(cn); } });
-  // Händler und Kunden: eine Frau bezahlt mit Münzen
-  const tr = person(g, { skin:'#a87050', hair:'#2b1d12', beard:true, cloth:['#5a4a6a', '#3a3048', '#c8b080'], trousers:'#4a4038', cloak:'#6a3a2a', torque:'bronze' }, 3.1, -1.4, -0.5 + Math.PI);
-  const cu = person(g, { skin:'#c48f6c', hair:'#c86a2a', female:true, braid:true, cloth:['#4a6a5a', '#2e4a3a', '#c8b070'], cloak:'#7a5a3a', fibula:'bronze', bracelet:'bronze' }, 2.6, 0.55, -0.5);
+  // Händler und Kunden: eine Frau bezahlt mit Münzen. Die beiden stehen sich am Tisch des Schmieds gegenüber (Tisch bei 3.5/-0.4, um -0.5 gedreht),
+  // nah genug, dass sich die Hände über dem Tisch wirklich treffen.
+  const tr = person(g, { skin:'#a87050', hair:'#2b1d12', beard:true, cloth:['#5a4a6a', '#3a3048', '#c8b080'], trousers:'#4a4038', cloak:'#6a3a2a', torque:'bronze' }, 3.505, -1.035, -0.5);
+  const cu = person(g, { skin:'#c48f6c', hair:'#c86a2a', female:true, braid:true, cloth:['#4a6a5a', '#2e4a3a', '#c8b070'], cloak:'#7a5a3a', fibula:'bronze', bracelet:'bronze' }, 2.959, -0.035, -0.5 + Math.PI);
   const coin = makeCoin('gold'); scene.add(coin);
   const kid = person(g, { scale:0.68, skin:'#d0996e', hair:'#e0c070', cloth:'#8a6a48', trousers:'#6a5a44', barefoot:true }, 1.7, 0.9, -0.3); idle(kid, 1.2);
   const buyer2 = person(g, { skin:'#b07a58', hair:'#8a4a22', mustache:true, cloth:['#6a5a3a', '#4a3e28', '#a08a50'], trousers:'#5a4a36' }, -2.5, 0.6, 0.5 + Math.PI); idle(buyer2, 2.3);
-  const W = new THREE.Vector3(), Hc = new THREE.Vector3(), mid = new THREE.Vector3(2.85, 1.15, -0.4);
+  const W = new THREE.Vector3(), Hc = new THREE.Vector3(), mid = new THREE.Vector3(3.237, 1.12, -0.544), zuKundin = new THREE.Vector3(-0.479, 0, 0.878);
   /* Bezahlen ohne festen Takt: die Hände kommen weich zusammen (nicht mit einem Ruck), dazwischen feilschen die beiden abwechselnd.
      Der Takt meldet hier keine Arbeitspause: die beiden bleiben einander zugewandt. */
   const tkG = LEB.takt({ d:6.7, zahl:[1, 1], pause:[2.5, 6], seed:43 });
   anims.push(t => { tkG.bei(t); const c = tkG.phase, give = sstep(0.26, 0.36, c)*(1 - sstep(0.64, 0.74, c));
-    for (const p of [cu, tr]){ p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.2, 0, 0.1); p.arms[1].el.rotation.x = -0.5;
-      if (give > 0.001){ p.arms[1].hand.updateWorldMatrix(true, false); p.arms[1].hand.getWorldPosition(Hc); W.copy(mid); g.localToWorld(W); Hc.lerp(W, give); ikWorld(p, 1, Hc); } }
+    for (const p of [cu, tr]){ p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.2, 0, 0.1); p.arms[1].el.rotation.x = -0.5; p.spine.rotation.x = 0.25*give;   /* beim Geben beugen sich beide leicht über den Tisch */
+      if (give > 0.001){ p.arms[1].hand.updateWorldMatrix(true, false); p.arms[1].hand.getWorldPosition(Hc); W.copy(mid).addScaledVector(zuKundin, p === cu ? 0.06 : -0.06); g.localToWorld(W); Hc.lerp(W, give); ikWorld(p, 1, Hc); } }
     cu.arms[1].hand.updateWorldMatrix(true, false); cu.arms[1].hand.getWorldPosition(Hc); coin.position.copy(Hc); coin.visible = c > 0.2 && c < 0.55; coin.rotation.set(t, 0, 0.5);
     Hc.set(0, 1.5, 0); tr.g.localToWorld(Hc); lookAtW(cu, Hc, 0.05); Hc.set(0, 1.5, 0); cu.g.localToWorld(Hc); lookAtW(tr, Hc, 0.05);
     const w = Math.sin(t*0.27 + 0.4), still = give > 0.3; tr.face.talk = w > 0.3 && !still ? 1 : 0; cu.face.talk = w < -0.3 && !still ? 1 : 0; });
