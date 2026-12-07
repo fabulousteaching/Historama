@@ -3671,6 +3671,10 @@ function routine(p, steps, o){
   return cur;
 }
 function idle(p, ph, look){ /* Gewicht verlagern, Blick wandern lassen, kleine Gesten: das übernimmt figuren.js für jede Figur */ }
+/* Zwei Helfer zum Arbeitstakt (LEB.takt, Form 'zug'): Nicht jeder Zug läuft an derselben Stelle – taktBahn gibt -1, 0, 1, -1 … und wandert beim Rückweg weich zur Bahn des nächsten Zugs.
+   taktHeb ist nur beim Rückweg grösser als 0 (0 … 1 … 0): das Werkzeug wird beim Zurückholen etwas angehoben. */
+function taktBahn(tk){ const a = (tk.nr % 3) - 1, b = ((tk.nr + 1) % 3) - 1; return a + (b - a)*sstep(tk.hin, 1, tk.phase); }
+function taktHeb(tk){ return tk.phase > tk.hin ? Math.sin(Math.PI*(tk.phase - tk.hin)/(1 - tk.hin)) : 0; }
 function makeBasket(r, h, parent){ const b = new THREE.Group(); if (parent) parent.add(b);
   mk(new THREE.CylinderGeometry(r, r*0.78, h, 18, 3, true).translate(0, h/2, 0), M('#a5824c', { tex:'weave', side:THREE.DoubleSide }), b);
   mk(new THREE.CircleGeometry(r*0.78, 16).rotateX(-Math.PI/2), M('#8a6a3c', { tex:'weave' }), b, 0, 0.01, 0);
@@ -4408,7 +4412,9 @@ function buildGateTower(){
     const wd = mPerson(g, { skin:'#d8b090', hair:'#6a4a2a', cloth:'#7a7a80', sleeves:true, mail:true, surcoat:['#a8242a', '#e8c040'], leggings:'#4a3a2a' }, cx - 1.05, WZ - 1.05, 0);
     wd.g.position.y = GR; const Hw = new THREE.Vector3();
     for (const p of [gd, wd]) ccirc(p.g.position.x, p.g.position.z, 0.35, GR - 0.5, GR + 3);
-    anims.push(t => { gd.arms[0].sh.rotation.set(-0.9 + Math.sin(t*0.8)*0.3, 0, -0.3); gd.arms[0].el.rotation.x = -0.6; gd.head.rotation.x = 0.35; gd.face.talk = Math.max(0, Math.sin(t*5))*0.3*(Math.sin(t*0.3) > 0.4 ? 1 : 0);
+    const tkP = LEB.takt({ d:3.6, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.8, 3.6], seed:11 }), Kw = new THREE.Vector3(kx + CASTLE.x, GR + 0.6, kz + CASTLE.z);
+    anims.push(t => { tkP.bei(t, gd); gd.arms[0].sh.rotation.set(-0.6 - tkP.k*0.6, 0, -0.3); gd.arms[0].el.rotation.x = -0.6; gd.face.talk = Math.sin(t*0.3) > 0.4 ? 1 : 0;   /* die Kelle heben und senken, dazwischen ruht sie */
+      if (!gd.face.talk && LEB.rausch(t*0.11 + 2) > 0) LEB.schau(gd, Kw);   /* er schaut immer wieder zum Pechkessel hinüber */
       const a = CASTLE.winch.rotation.x; for (const i of [0, 1]){ const b = a + i*Math.PI/2 + (Math.abs(Math.sin(a + i*Math.PI/2)) < 0.3 ? 0 : 0); Hw.set(cx - 1.05 + CASTLE.x, WYc + Math.sin(b)*0.62, WZ - Math.abs(Math.cos(b))*0.62 + CASTLE.z); ikWorld(wd, i, Hw); }
       wd.spine.rotation.x = 0.15; });
     addHotspot('torturm', [gd.root, wd.root], P.torturm[0], GR + 2.2, P.torturm[1], 0); }
@@ -4507,7 +4513,9 @@ function buildWatchTower(){
     const jug = makePot('krug', 'fired', 12); jug.position.set(-3.6, fy, 21.2); g.add(jug);
     const ch = []; ch.push(rodPart(-4.6, fy + 0.15, 22.3, -4.6, fy + 0.9, iz1 - 0.05, 0.02, '#3a3a3e')); vmesh(ch, g);
     const lamp = new THREE.PointLight(0xc8d4e8, 1.4, 5, 2); lamp.position.set(-4, fy + 2.4, 20.2); g.add(lamp);
-    anims.push(t => { pr.head.rotation.x = 0.4; pr.head.rotation.y = 0; pr.arms[0].sh.rotation.set(-0.6, 0, -0.2); pr.arms[1].sh.rotation.set(-0.6, 0, 0.2); pr.arms[0].el.rotation.x = pr.arms[1].el.rotation.x = -1.2; }); }
+    const Lw = new THREE.Vector3(-4 + CASTLE.x, fy + 2.4, 20.2 + CASTLE.z);
+    anims.push(t => { pr.head.rotation.x = 0.4; pr.head.rotation.y = 0; pr.arms[0].sh.rotation.set(-0.6, 0, -0.2); pr.arms[1].sh.rotation.set(-0.6, 0, 0.2); pr.arms[0].el.rotation.x = pr.arms[1].el.rotation.x = -1.2;
+      if (LEB.rausch(t*0.08 + 4) > 0.4) LEB.schau(pr, Lw); }); }   /* meist hängt der Kopf; ab und zu schaut er zum Licht hinauf, das durch das Gitter fällt */
   // Mannschaftsraum: Etagenbett, Tisch mit Bänken, drei Soldaten würfeln
   { const fy = U1, bd = [];
     const bx = -4.85, bz = 21.05, tx = -4.9;   /* Bett und Tisch stehen am Geländer der unteren Treppe: daneben bleibt ein Gang von Treppe zu Treppe frei */
@@ -4521,15 +4529,20 @@ function buildWatchTower(){
     cblock(bx - 1.0, bx + 1.0, bz - 0.75, bz + 0.75, U1 - 0.5, U1 + 3, 0.1); cblock(tx - 0.95, tx + 0.95, 18.05, 19.75, U1 - 0.5, U1 + 3, 0.1);
     const sol = [[tx - 0.6, 18.15, 0], [tx + 0.6, 18.15, 0], [tx, 19.65, Math.PI]].map(([x, z, ry], i) => { const p = mPerson(g, { skin:['#c89a78', '#d8b090', '#b88a68'][i], hair:['#4a3020', '#7a5a3a', '#2a1a10'][i], beard:i !== 1, cloth:'#6a6a70', sleeves:true, mail:i !== 2, surcoat:['#a8242a', '#e8c040'], leggings:'#4a3a2a' }, x, z, ry); poseSit(p, 0.45); p.g.position.y = fy; return p; });
     const sleeper = mPerson(g, { skin:'#c89a78', hair:'#5a3a22', cloth:'#8a7a5a', sleeves:true, leggings:'#4a3a2a' }, bx - 0.85, bz, -Math.PI/2); sleeper.g.position.y = fy + 0.62; sleeper.g.rotation.z = 0; sleeper.root.rotation.x = -Math.PI/2; sleeper.root.position.y = 0.12;
-    const H = new THREE.Vector3();
-    anims.push(t => { sol.forEach((p, i) => { const thr = Math.max(0, Math.sin(t*1.3 + i*2.1)); p.spine.updateWorldMatrix(true, false); H.set(0.12, 0.35 + thr*0.15, 0.35 + thr*0.1); p.spine.localToWorld(H); ikWorld(p, 0, H);
-        p.head.rotation.x = 0.35; p.face.talk = Math.max(0, Math.sin(t*6 + i))*0.5*(Math.sin(t*0.5 + i*2) > 0.3 ? 1 : 0); });
+    const H = new THREE.Vector3(), Wf = new THREE.Vector3(tx + CASTLE.x, fy + 0.83, 19.0 + CASTLE.z);
+    /* Reihum würfeln: einer schüttelt die Würfel und wirft, die anderen schauen zu; nach ein paar Würfen wird geredet */
+    const tkW = LEB.takt({ d:2.8, zahl:[3, 6], pause:[2.4, 4.6], seed:13 });
+    anims.push(t => { tkW.bei(t); const wer = tkW.nr % 3, c = tkW.phase, spiel = tkW.arbeitet;
+      sol.forEach((p, i) => { tkW.auch(p); const dran = spiel && i === wer, heb = dran ? sstep(0, 0.3, c)*(1 - sstep(0.42, 0.55, c)) : 0, wurf = dran ? sstep(0.42, 0.55, c)*(1 - sstep(0.7, 1, c)) : 0, sch = heb*Math.sin(t*17)*0.016;
+        p.spine.updateWorldMatrix(true, false); H.set(0.12 - wurf*0.08 + sch, 0.35 + heb*0.16 + sch, 0.35 + heb*0.02 + wurf*0.12); p.spine.localToWorld(H); ikWorld(p, 0, H);
+        if (spiel && c < 0.8) LEB.schau(p, Wf);   /* alle Augen auf den Würfeln */
+        p.face.talk = spiel ? (c > 0.62 && c < 0.95 && tkW.nr % 2 === 0 && i === (wer + 1) % 3 ? 1 : 0) : (i === wer ? 1 : 0); });
       sleeper.spine.scale.y = 1 + Math.sin(t*1.1)*0.02; });
     wallTorch(g, ix1 - 0.15, U1 + 2.2, 20.4, -Math.PI/2, 0); }
   // Oben: ein Wächter mit der Armbrust schaut über den Graben, eine Fahne weht
   { const gd = mPerson(g, { skin:'#c49a78', hair:'#4a3020', beard:true, cloth:'#6a6a70', sleeves:true, mail:true, surcoat:['#a8242a', '#e8c040'], kettle:true, leggings:'#4a3a28' }, -5.5, 23.9, 0);
     gd.g.position.y = TOP; const xb = new THREE.Group(); mk(new THREE.BoxGeometry(0.05, 0.06, 0.75), M('#6a4a2e', { tex:'wood' }), xb, 0, 0, 0.2); mk(new THREE.BoxGeometry(0.6, 0.03, 0.04), METAL.iron(), xb, 0, 0.02, 0.5); gd.spine.add(xb); xb.position.set(0, 0.42, 0.2);
-    anims.push(t => { gd.arms[0].sh.rotation.set(-1.35, 0, -0.25); gd.arms[1].sh.rotation.set(-1.4, 0, 0.35); gd.arms[0].el.rotation.x = -0.35; gd.arms[1].el.rotation.x = -0.5; gd.head.rotation.y = 0; gd.g.rotation.y = Math.sin(t*0.12)*0.5; });
+    anims.push(t => { gd.arms[0].sh.rotation.set(-1.35, 0, -0.25); gd.arms[1].sh.rotation.set(-1.4, 0, 0.35); gd.arms[0].el.rotation.x = -0.35; gd.arms[1].el.rotation.x = -0.5; gd.g.rotation.y = LEB.rausch(t*0.045 + 7)*0.55; });   /* er sucht den Graben ab: mal hierhin, mal dorthin, nicht im Gleichmass */
     ccirc(-5.5, 23.9, 0.4, TOP - 0.5, TOP + 3);
     const pole = []; pole.push(part(new THREE.CylinderGeometry(0.05, 0.06, 4.0, 8), '#5a3e28', x1 - 0.9, TOP + 2.0, z0 + 0.9)); vmesh(pole, g);
     const fl = mk(new THREE.PlaneGeometry(1.4, 0.9, 6, 1), M('#a8242a', { tex:'wool', side:THREE.DoubleSide }), g, x1 - 0.9 - 0.72, TOP + 3.5, z0 + 0.9); const fp = fl.geometry.attributes.position, fx0 = Float32Array.from(fp.array);
@@ -4908,7 +4921,10 @@ function buildPalas(){
     for (let i=0;i<3;i++){ const b = makeBasket(0.22, 0.25, g); b.position.set(ix1 - 0.4, fy + 1.75, -11.5 + i*0.7); for (let k=0;k<5;k++) mk(new THREE.SphereGeometry(0.045, 8, 6), M('#b8302a', { tex:null, roughness:0.5 }), b, (k % 3 - 1)*0.07, 0.22, (Math.floor(k/3) - 0.5)*0.07); }
     const stw = mPerson(g, { skin:'#d8b090', hair:'#8a8278', beard:true, cloth:'#3a4a6a', sleeves:true, long:true, beret:'#2a2a2a', leggings:'#2a2a2a' }, 15.4, -11.0, Math.PI/2);
     const tab = new THREE.Group(); mk(new THREE.BoxGeometry(0.25, 0.32, 0.02), M('#8a6a44', { tex:'wood' }), tab); mk(new THREE.BoxGeometry(0.21, 0.28, 0.005), M('#3a3a30', { tex:null }), tab, 0, 0, 0.012); fist(tab, stw.arms[1].hand, 0);
-    anims.push(t => { stw.arms[1].sh.rotation.set(-0.9, 0, 0.2); stw.arms[1].el.rotation.x = -1.0; stw.arms[0].sh.rotation.set(-0.7 + Math.sin(t*3)*0.1, 0, -0.1); stw.arms[0].el.rotation.x = -1.2; stw.head.rotation.x = 0.35; stw.head.rotation.y = 0; stw.face.talk = Math.max(0, Math.sin(t*4))*0.3; });
+    /* Der Kellermeister ritzt ein paar Striche in die Wachstafel, schaut dann zum Regal hoch und zählt halblaut weiter */
+    const tkS = LEB.takt({ d:1.5, form:'zug', hin:0.5, zahl:[3, 7], pause:[1.8, 3.6], seed:17 }), Tw = new THREE.Vector3();
+    anims.push(t => { tkS.bei(t, stw); stw.arms[1].sh.rotation.set(-0.9, 0, 0.2); stw.arms[1].el.rotation.x = -1.0; stw.arms[0].sh.rotation.set(-0.62 - tkS.k*0.16, 0, -0.1); stw.arms[0].el.rotation.x = -1.2;
+      tab.getWorldPosition(Tw); LEB.schau(stw, Tw); stw.face.talk = tkS.ruhe > 0.5 ? 0.7 : 0; });
     cseg(12.6, -18.0, 13.7, -18.0, 0.1, -50, CY + 2.6); cbox4(12.5, 13.6, -18.0, -13.6, 0.05, -50, CY + 2.6); cseg(ix1 - 0.6, -12.2, ix1 - 0.6, -9.0, 0.1, -50, CY + 2.6); cbox4(14.7, 16.4, -18.0, -17.2, 0.05, -50, CY + 2.6);
     ccirc(15.4, -11.0, 0.35, -50, CY + 2.6);
     wallTorch(g, 12.65, fy + 2.2, -9.5, Math.PI/2, 2.0); }
@@ -4942,8 +4958,11 @@ function buildPalas(){
   anims.push(t => {
     vas.spine.updateWorldMatrix(true, false); H.set(0, 0.45, 0.38); vas.spine.localToWorld(H);
     for (const i of [0, 1]){ Hk.copy(H); Hk.x += (i ? 0.05 : -0.05); ikWorld(vas, i, Hk); ikWorld(king, i, Hk.set(H.x + (i ? 0.09 : -0.09), H.y + 0.03, H.z)); }
-    vas.spine.rotation.x = 0.18; vas.head.rotation.x = 0.25; king.head.rotation.x = 0.18; king.head.rotation.y = 0;
-    herald.arms[1].el.rotation.x = -1.3; herald.arms[0].el.rotation.x = -0.4; herald.head.rotation.x = 0.3; herald.face.talk = Math.max(0, Math.sin(t*9))*0.6*(Math.sin(t*0.4) > 0 ? 1 : 0); });
+    /* Der Herold liest die Eidformel vor (Blick auf die Rolle), dann spricht der Vasall sie nach und schaut dabei zum König auf; der König sieht ihn an */
+    const w = Math.sin(t*0.4), lies = sstep(-0.1, 0.1, w), nach = w < -0.3;
+    vas.spine.rotation.x = 0.18; vas.head.rotation.x = 0.25; vas.face.talk = nach ? 1 : 0;
+    vas.head.getWorldPosition(Hk); LEB.schau(king, Hk); if (nach){ king.head.getWorldPosition(Hk); LEB.schau(vas, Hk); }
+    herald.arms[1].el.rotation.x = -1.3 - 0.25*lies; herald.arms[0].el.rotation.x = -0.4; herald.head.rotation.x = 0.3*lies; herald.face.talk = lies > 0.5 ? 1 : 0; });
   addHotspot('koenig', [king.root, vas.root], P.koenig[0], P1 + 3.2, P.koenig[1], 0);
   // Festtafel an der Westwand: Brei, Brot, Eier, ein Wildschwein von der Jagd, Krüge mit Wein und Bier
   const tz0 = -16.6, tz1 = -10.0, tbx = 8.6, TH = 0.78, tl = tz1 - tz0;
@@ -4971,7 +4990,12 @@ function buildPalas(){
   { const jugS = new THREE.Group(); mk(lathe([[0.001, 0], [0.08, 0], [0.1, 0.12], [0.06, 0.24], [0.07, 0.28], [0.001, 0.28]], 12), M('#a8804a', { tex:'grain' }), jugS); fist(jugS, serv.arms[0].hand, 0.1); }
   routine(serv, [{ to:[9.8, -15.6] }, { d:2.5, yaw:-Math.PI/2, act:k => { serv.arms[0].el.rotation.x = -1.2 - Math.sin(k*Math.PI)*0.4; } }, { to:[10.2, -10.5] }, { d:4, yaw:-Math.PI/2 }], { speed:0.8 });
   anims.push(() => { serv.g.position.y = fy; });
-  anims.push(t => { guests.forEach((p, i) => { p.head.rotation.y = 0; const eat = Math.max(0, Math.sin(t*0.9 + i*1.7)); H.set(tbx + 0.1 + CASTLE.x, fy + TH + 0.15 + eat*0.35, CASTLE.z + p.g.position.z + 0.15); ikWorld(p, 1, H); p.face.talk = Math.max(0, Math.sin(t*7 + i))*0.4*(Math.sin(t*0.3 + i*2) > 0.2 ? 1 : 0); }); });
+  /* Jeder Gast isst in seinem eigenen Takt: die Hand geht vom Teller zum Mund und zurück, dann ruht sie auf dem Tisch; die Nachbarn reden abwechselnd miteinander (nicht mit vollem Mund) */
+  const tkG = guests.map((p, i) => LEB.takt({ d:3.2, form:'zug', hin:0.45, zahl:[1, 3], pause:[2.6, 6.5], seed:21 + i }));
+  anims.push(t => { guests.forEach((p, i) => { const tk = tkG[i]; tk.bei(t, p); const eat = Math.min(1, tk.k), w = Math.sin(t*0.23 + (i >> 1)*1.7);
+      p.spine.updateWorldMatrix(true, false); Hk.set(0.02, 0.7, 0.15); p.spine.localToWorld(Hk);
+      H.set(tbx - 0.42 + CASTLE.x, fy + TH + 0.1, CASTLE.z + p.g.position.z - 0.12).lerp(Hk, eat); H.y += Math.sin(eat*Math.PI)*0.04; ikWorld(p, 1, H);
+      p.face.open = eat > 0.88 ? 0.7 : 0; p.face.talk = (i % 2 ? w < -0.25 : w > 0.25) && eat < 0.25 ? 1 : 0; }); });
   addHotspot('palas', [guests[0].root, guests[1].root, serv.root], P.palas[0], P1 + 2.8, P.palas[1], 0);
 
   /* --- Kemenate: Kamin mit Feuer, Burgherrin am Spinnrocken, Kinder spielen, Himmelbett --- */
@@ -5000,9 +5024,15 @@ function buildPalas(){
     const hrs = makeAnimal('horse', 88, { scale:0.16, col:{ back:'#a07848', flank:'#a07848', belly:'#a07848', leg:'#8a6a42', face:'#a07848', muzzle:'#8a6a42', mane:'#6a4a2a' } }); hrs.position.set(kcx + 0.75, fy2, fz + 0.9); hrs.rotation.y = 1; g.add(hrs);
     { const wheels = []; for (const [a, b] of [[-0.06, -0.1], [0.06, -0.1], [-0.06, 0.1], [0.06, 0.1]]) wheels.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.012, 10).rotateZ(Math.PI/2), '#5a3e28', a, 0.025, b)); vmesh(wheels, hrs); }
     for (const p of [lady, kid1, kid2]) ccirc(p.g.position.x, p.g.position.z, 0.4, P2 - 0.5, P2 + 3);
-    anims.push(t => { hrs.position.x = kcx + 0.75 + Math.sin(t*0.8)*0.25; kid1.hips.position.y = 0.4; for (const l of kid1.legs){ l.hip.rotation.x = -1.4; l.knee.rotation.x = 2.3; } H.set(kcx + 0.75 + Math.sin(t*0.8)*0.25 + CASTLE.x, fy2 + 0.2, fz + 0.9 + CASTLE.z); ikWorld(kid1, 0, H); kid1.spine.rotation.x = 0.35;
-      kid2.arms[0].el.rotation.x = -1.2 - Math.sin(t*3)*0.4; kid2.arms[1].el.rotation.x = -1.2 - Math.sin(t*3 + 1)*0.4; kid2.head.rotation.y = 0; kid2.face.talk = Math.max(0, Math.sin(t*6))*0.5;
-      lady.arms[1].el.rotation.x = -1.4 + Math.sin(t*2)*0.2; lady.arms[0].el.rotation.x = -1.1; sp.rotation.y = t*6; lady.head.rotation.y = 0.5; });
+    const tkK = LEB.takt({ d:4.2, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.6, 3.2], seed:23 }), tkL = LEB.takt({ d:3.1, form:'zug', hin:0.6, zahl:[3, 6], pause:[1.4, 2.8], seed:24 }), Hl = new THREE.Vector3(); let gw = 0, dreh = 0;
+    anims.push((t, dt) => { dt = dt || 0.016;
+      /* Der Junge schiebt das Holzpferd ein paarmal weg und holt es zurück, dann hält er inne */
+      tkK.bei(t, kid1); const hx = kcx + 1.0 - tkK.k*0.45; hrs.position.x = hx; kid1.hips.position.y = 0.4; for (const l of kid1.legs){ l.hip.rotation.x = -1.4; l.knee.rotation.x = 2.3; } H.set(hx + CASTLE.x, fy2 + 0.2, fz + 0.9 + CASTLE.z); ikWorld(kid1, 0, H); kid1.spine.rotation.x = 0.35;
+      /* Das Mädchen schaut dem Pferdchen zu; ruft es etwas, reden die Hände mit, sonst hängen die Arme */
+      const ruft = Math.sin(t*0.31 + 1) > 0.15; gw += ((ruft ? 1 : 0) - gw)*Math.min(1, dt*4); kid2.face.talk = ruft ? 1 : 0; if (!ruft) LEB.schau(kid2, H);
+      kid2.arms[0].el.rotation.x = -0.25 - gw*(0.95 + LEB.rausch(t*1.9 + 2)*0.4); kid2.arms[1].el.rotation.x = -0.25 - gw*(0.95 + LEB.rausch(t*1.6 + 9)*0.4);
+      /* Die Burgherrin zieht den Faden aus und schaut ihrer Hand nach; in der Pause läuft die Spindel aus */
+      tkL.bei(t, lady); dreh += dt*6*(1 - 0.8*tkL.ruhe); lady.arms[1].el.rotation.x = -1.2 - tkL.k*0.4; lady.arms[0].el.rotation.x = -1.1; sp.rotation.y = dreh; lady.head.rotation.y = 0.5; lady.arms[1].hand.getWorldPosition(Hl); LEB.schau(lady, Hl); });
     addHotspot('kemenate', [lady.root, kid1.root, kid2.root], P.kemenate[0], P2 + 2.5, P.kemenate[1], 0);
     // Schlafraum: zwei Betten, eine Truhe, eine Waschschüssel; eine Magd schüttelt die Decke aus
     const sb = [];
@@ -5012,7 +5042,9 @@ function buildPalas(){
     cbox4(12.8, 16.3, iz0, iz0 + 2.1, 0.1, P2 - 0.5, P2 + 3); cbox4(12.85, 13.55, -12.75, -12.05, 0.05, P2 - 0.5, P2 + 2); cbox4(14.7, 15.7, iz1 - 0.65, iz1, 0.05, P2 - 0.5, P2 + 2);
     const mg = mPerson(g, Object.assign(peasantO(143, true), { apron:'#e8e0cc', cloth:'#7a6a5a' }), 14.5, iz0 + 2.6, Math.PI); mg.g.position.y = fy2;
     const blk = mk(new THREE.PlaneGeometry(1.2, 0.8, 6, 1), M('#2e4a8a', { tex:'wool', side:THREE.DoubleSide }), g, 14.5, fy2 + 1.2, iz0 + 2.15); const bp = blk.geometry.attributes.position, b0 = Float32Array.from(bp.array);
-    anims.push(t => { const k = Math.sin(t*3); for (let i=0;i<bp.count;i++){ const x = b0[i*3]; bp.setZ(i, k*0.15*Math.sin(x*3 + t*6)); } bp.needsUpdate = true; blk.position.y = fy2 + 1.15 + k*0.1;
+    /* Die Decke ausschütteln: langsam anheben, mit einem Ruck nach unten schlagen; nach ein paar Schlägen hängt sie einen Augenblick still */
+    const tkB = LEB.takt({ d:1.5, form:'schlag', zahl:[3, 6], pause:[1.6, 3.2], seed:25 });
+    anims.push(t => { tkB.bei(t, mg); const k = tkB.k*2 - 1, wel = k*(1 - tkB.ruhe); for (let i=0;i<bp.count;i++){ const x = b0[i*3]; bp.setZ(i, wel*0.15*Math.sin(x*3 + t*6)); } bp.needsUpdate = true; blk.position.y = fy2 + 1.15 + k*0.1;
       mg.spine.updateWorldMatrix(true, false); for (const i of [0, 1]){ H.set((i ? -1 : 1)*0.55 + 14.5 + CASTLE.x, fy2 + 1.5 + k*0.1, iz0 + 2.2 + CASTLE.z); ikWorld(mg, i, H); } });
     ccirc(14.5, iz0 + 2.6, 0.35, P2 - 0.5, P2 + 3);
     const lamp2 = new THREE.PointLight(0xffc890, 3, 9, 2); lamp2.position.set(9.5, fy2 + 2.6, -12.5); g.add(lamp2); }
@@ -5049,8 +5081,8 @@ function buildChapel(){
   const kneelP = p => { p.hips.position.y = 0.38; for (const l of p.legs){ l.hip.rotation.x = -0.1; l.knee.rotation.x = 1.6; } if (p.skirt) p.skirt.rotation.x = -0.1; };
   fam.forEach(kneelP);
   const H2 = new THREE.Vector3();
-  anims.push(t => { for (const p of fam){ p.spine.updateWorldMatrix(true, false); H2.set(0, 0.45, 0.3); p.spine.localToWorld(H2); for (const i of [0, 1]) ikWorld(p, i, H2); p.head.rotation.x = 0.35; p.spine.rotation.x = 0.1; p.face.talk = Math.max(0, Math.sin(t*4))*0.25; }
-    const raise = Math.max(0, Math.sin(t*0.25)); chap.arms[0].sh.rotation.set(-0.4 - raise*1.6, 0, -0.3); chap.arms[1].sh.rotation.set(-0.4 - raise*1.6, 0, 0.3); chap.arms[0].el.rotation.x = -0.6; chap.arms[1].el.rotation.x = -0.6; chap.face.talk = Math.max(0, Math.sin(t*6))*0.4; });
+  anims.push(t => { for (const p of fam){ p.spine.updateWorldMatrix(true, false); H2.set(0, 0.45, 0.3); p.spine.localToWorld(H2); for (const i of [0, 1]) ikWorld(p, i, H2); p.head.rotation.x = 0.35; p.spine.rotation.x = 0.1; p.face.talk = Math.sin(t*0.25) < -0.4 ? 0.6 : 0; }   /* die Familie betet erst, wenn der Kaplan geendet hat: Vorbeter und Antwort wechseln sich ab */
+    const raise = Math.max(0, Math.sin(t*0.25)); chap.arms[0].sh.rotation.set(-0.4 - raise*1.6, 0, -0.3); chap.arms[1].sh.rotation.set(-0.4 - raise*1.6, 0, 0.3); chap.arms[0].el.rotation.x = -0.6; chap.arms[1].el.rotation.x = -0.6; chap.face.talk = raise > 0.12 ? 1 : 0; });
   const ws = (ax, az, bx, bz) => wallSeg(g, ax, az, bx, bz, 0.15);
   wallSeg(g, Ch.x1 - T + 0.15, cz - 0.9, Ch.x1 - T + 0.15, cz + 0.9, 0.55);
   for (let i=0;i<2;i++) for (const sd of [-1, 1]) wallSeg(g, Ch.x0 + 1.6 + i*1.4, cz + sd*0.35, Ch.x0 + 1.6 + i*1.4, cz + sd*1.55, 0.2);
@@ -5091,8 +5123,10 @@ function buildStable(){
   const sm = mPerson(g, Object.assign(peasantO(51, false), { cloth:'#6a5a3a', leggings:'#4a3a28', hood:null, strawhat:false }), S.x0 + 0.4 + 0.5*bw + 0.75, S.z0 + 2.2, -Math.PI/2 - 0.3);
   const brush = new THREE.Group(); mk(new THREE.BoxGeometry(0.16, 0.05, 0.08), M('#6a4a2e', { tex:'wood' }), brush); fist(brush, sm.arms[0].hand, 0);
   const Hb = new THREE.Vector3();
+  const tkH = LEB.takt({ d:2.3, form:'zug', hin:0.6, zahl:[3, 6], pause:[1.3, 2.8], seed:27 });
   anims.push(t => { hs.forEach((h, i) => animalPose(h.userData.rig, t + i*3, { graze:i === 2, look:Math.sin(t*0.2 + i)*0.3 }));
-    hs[0].updateWorldMatrix(true, false); Hb.set(0.25, 1.05 + Math.sin(t*2.2)*0.12, Math.sin(t*1.1)*0.35); hs[0].localToWorld(Hb); ikWorld(sm, 0, Hb); sm.spine.rotation.x = 0.1; });
+    /* Striegeln: lange Züge mit dem Strich des Fells, beim Zurückholen hebt die Hand ab; jeder Zug etwas höher oder tiefer, dann eine kurze Pause */
+    tkH.bei(t, sm); hs[0].updateWorldMatrix(true, false); Hb.set(0.25 + taktHeb(tkH)*0.05, 1.07 + taktBahn(tkH)*0.09 - tkH.k*0.05, 0.32 - tkH.k*0.6); hs[0].localToWorld(Hb); ikWorld(sm, 0, Hb); sm.spine.rotation.x = 0.1; });
   ccirc(sm.g.position.x, sm.g.position.z, 0.35, -50, CY + 3);
   for (let i=1;i<n;i++){ const x = S.x0 + 0.4 + i*bw; cseg(x, S.z0, x, S.z0 + 2.8, 0.1, -50, CY + 3); }
   for (const x of [S.x0 + 0.2, S.x1 - 0.2]) cseg(x, S.z0, x, S.z1, 0.25, -50, CY + 4);
@@ -5106,7 +5140,12 @@ function buildStable(){
         if ((i + j) % 3 === 1) bd.push(part(new THREE.SphereGeometry(0.15, 8, 6).scale(1, 0.75, 1), '#6a9a5a', hx, CY + 0.35, hz)); else for (let q=0;q<4;q++) bd.push(part(new THREE.ConeGeometry(0.035, 0.32, 4), col, hx + (q % 2 - 0.5)*0.08, CY + 0.42, hz + (q < 2 ? -0.05 : 0.05), (q - 1.5)*0.2, 0, (q % 2 - 0.5)*0.4)); } }
     vmesh(bd, g);
     const hm = mPerson(g, Object.assign(peasantO(144, true), { apron:'#e8e0cc', cloth:'#6a7a5a' }), Gd.x0 + 2.65, Gd.z0 + 2.4, 0); const bk = makeBasket(0.16, 0.18); hm.spine.add(bk); bk.position.set(-0.24, 0.12, 0.16);
-    anims.push(t => { hm.spine.rotation.x = 0.5 + Math.sin(t*0.6)*0.15; hm.arms[0].sh.rotation.set(-0.8 - Math.max(0, Math.sin(t*1.5))*0.4, 0, -0.1); hm.arms[0].el.rotation.x = -0.4; hm.head.rotation.x = 0.4; });
+    /* Kräuter pflücken: hinunterlangen (jedes Mal zu einer anderen Staude), zupfen, das Kraut in den Korb an der Hüfte legen; nach ein paar Griffen richtet sie sich kurz auf */
+    const tkM = LEB.takt({ d:3.6, zahl:[2, 5], pause:[1.5, 3.2], seed:29 }), Kr = new THREE.Vector3(), Kh = new THREE.Vector3();
+    anims.push(t => { tkM.bei(t, hm); const c = tkM.phase, k = c < 0.34 ? sstep(0, 0.34, c) : c < 0.5 ? 1 : 1 - sstep(0.5, 0.86, c), zupf = c > 0.36 && c < 0.5 ? Math.sin((c - 0.36)/0.14*Math.PI) : 0;
+      hm.spine.rotation.x = 0.5 + k*0.4; hm.spine.updateWorldMatrix(true, false);
+      Kr.set(Gd.x0 + 2.35 + (tkM.nr % 4)*0.2 + CASTLE.x, CY + 0.56 + zupf*0.05, Gd.z0 + 3.05 + CASTLE.z);
+      Kh.set(-0.24, 0.36, 0.2); hm.spine.localToWorld(Kh); Kh.lerp(Kr, k); ikWorld(hm, 0, Kh); LEB.schau(hm, Kh); });
     ccirc(Gd.x0 + 2.65, Gd.z0 + 2.4, 0.35, -50, CY + 3);
     addHotspot('garten', [hm.root], P.garten[0], CY + 2.4, P.garten[1], 0); }
   // Schweinekoben: Holzschuppen mit Ziegeldach an der Westmauer, davor ein Gehege mit Flechtzaun
@@ -5165,16 +5204,21 @@ function buildCourtyard(){
   const sparks = []; for (let i=0;i<8;i++){ const s = mk(new THREE.SphereGeometry(0.012, 4, 4), new THREE.MeshBasicMaterial({ color:C('#ffd27a') }), g); s.castShadow = false; sparks.push({ s, vx:R(-1, 1), vz:R(-1, 1) }); }
   for (let i=0;i<4;i++){ const hs2 = mk(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI*1.4), METAL.iron(), g, 17.7, CY + 1.4 + i*0.0, -1.2 + i*0.25, 0, Math.PI/2, 0); hs2.castShadow = false; }
   const Hh = new THREE.Vector3();
-  anims.push(t => { const c = (t*1.6) % 1; anv.updateWorldMatrix(true, false);
-    Hh.set(0.06, 0.95 + sstep(0.18, 0.7, c)*0.45 - (c > 0.7 ? sstep(0.7, 1, c)*0.45 : 0), 0); anv.localToWorld(Hh); ikWorld(smith, 0, Hh);
-    Hh.set(-0.2, 0.9, 0); anv.localToWorld(Hh); ikWorld(smith, 1, Hh); smith.spine.rotation.x = 0.2;
-    sparks.forEach(sp => { const k = c*1.8; sp.s.visible = c < 0.5; sp.s.position.set(15.0 + sp.vx*k*0.6, CY + 0.9 + k*0.5 - k*k*0.9, fz + 1.4 + sp.vz*k*0.4); }); });
+  /* Der Schmied schlägt ein paarmal zu (ausholen, zuschlagen – jeder Schlag etwas anders), dann ruht der Hammer auf dem Amboss und er besieht das Eisen. Die Funken sprühen genau beim Treffer. */
+  const tkA = LEB.takt({ d:0.85, form:'schlag', zahl:[4, 8], pause:[1.3, 2.8], seed:31 }); let tHit = -9;
+  anims.push(t => { tkA.bei(t, smith); if (tkA.treff) tHit = t; const c = (t - tHit)/0.625; anv.updateWorldMatrix(true, false);
+    smith.spine.rotation.x = 0.2 - tkA.k*0.06;
+    Hh.set(0.06, 0.95 + tkA.k*0.45, 0); anv.localToWorld(Hh); ikWorld(smith, 0, Hh);
+    Hh.set(-0.2, 0.9, 0); anv.localToWorld(Hh); ikWorld(smith, 1, Hh); LEB.schau(smith, Hh);
+    sparks.forEach(sp => { const k = c*1.8; sp.s.visible = c >= 0 && c < 0.5; sp.s.position.set(15.0 + sp.vx*k*0.6, CY + 0.9 + k*0.5 - k*k*0.9, fz + 1.4 + sp.vz*k*0.4); }); });
   cbox4(fx - 0.6, 17.8, fz - 0.75, fz + 0.75, 0.1, -50, CY + 3); ccirc(15.0, fz + 1.4, 0.45, -50, CY + 3); ccirc(15.0, fz + 2.2, 0.35, -50, CY + 3);
   // Zimmermann sägt einen Balken auf Böcken
   const tw = []; for (const z of [7.4, 9.4]) tw.push(part(new THREE.BoxGeometry(0.7, 0.7, 0.1), '#6a4a2e', 16.2, CY + 0.35, z)); tw.push(part(new THREE.BoxGeometry(0.22, 0.22, 3.0), '#b08a5a', 16.2, CY + 0.82, 8.4)); vmesh(tw, g);
   const carp = mPerson(g, Object.assign(peasantO(53, false), { cloth:'#7a6a4a', hood:'#8a6a3a', strawhat:false }), 15.4, 9.7, Math.PI*0.85);
   const saw = new THREE.Group(); mk(new THREE.BoxGeometry(0.6, 0.12, 0.01), METAL.iron(), saw, 0, 0.32, 0); mk(new THREE.BoxGeometry(0.06, 0.14, 0.04), M('#6a4a2e', { tex:'wood' }), saw); fist(saw, carp.arms[0].hand, 0);
-  anims.push(t => { const k = Math.sin(t*4); Hh.set(16.2 + CASTLE.x, CY + 0.95, 9.9 + k*0.18 + CASTLE.z); ikWorld(carp, 0, Hh); carp.spine.rotation.x = 0.35; });
+  /* Sägen: der Stoss schneidet (langsamer, mit dem Oberkörper dahinter), zurück geht es leichter; nach einigen Zügen setzt er kurz ab und schaut auf den Schnitt */
+  const tkC = LEB.takt({ d:1.5, form:'zug', hin:0.56, zahl:[5, 9], pause:[1.3, 2.6], seed:33 }), Kc = new THREE.Vector3(16.2 + CASTLE.x, CY + 0.93, 9.9 + CASTLE.z);
+  anims.push(t => { tkC.bei(t, carp); carp.spine.rotation.x = 0.35 + tkC.k*0.05; Hh.set(16.2 + CASTLE.x, CY + 0.95, 10.08 - tkC.k*0.34 + CASTLE.z); ikWorld(carp, 0, Hh); LEB.schau(carp, Kc); });
   cbox4(15.8, 16.6, 7.0, 9.9, 0.1, -50, CY + 3); ccirc(15.4, 9.7, 0.35, -50, CY + 3);
   addHotspot('burghof', [smith.root, carp.root], P.burghof[0], CY + 2.6, P.burghof[1], 0);
   // Mägde und Knechte gehen über den Hof
