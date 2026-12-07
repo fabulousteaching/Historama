@@ -330,6 +330,8 @@ export function lebendig(W){
         const q = 1 - p, f = erster && rest <= 1 ? sstep(0, 1, p) : erster ? 2*p*p - p*p*p : rest <= 1 ? 1 - (2*q*q - q*q*q) : p; T.k = u0 + f; T.u = u0 + f; }
       else { const k = p < hin ? sstep(0, 1, p/hin) : 1 - sstep(0, 1, (p - hin)/(1 - hin)); if (p >= hin && T.pz < hin) T.treff = true; T.pz = p; T.k = k*T.kraft; T.u = u0 + p; }
       return T; };
+    /* auch(P): eine weitere Figur am selben Takt (zu zweit sägen, tragen …) – auch sie richtet sich in der Pause auf */
+    T.auch = P => { const L = P && P.leb; if (L && inPause){ L.ruheW = T.ruhe; L.ruheB = bild; } return T; };
     T.pz = 1; return T; }
 
   /* Für die Stationen: eine Figur gezielt etwas tun lassen */
