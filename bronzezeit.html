@@ -567,8 +567,23 @@ const LOW = isTouch || (navigator.hardwareConcurrency && navigator.hardwareConcu
 if (isTouch) document.body.classList.add('touch');
 const GKEY = 'altsteinzeit-grafik';
 let QUALITY = LOW ? 'schnell' : 'hoch';
-try { const v = localStorage.getItem(GKEY); if (v === 'hoch' || v === 'schnell') QUALITY = v; } catch(e){}
+try { const v = localStorage.getItem(GKEY); if (v === 'hoch' || v === 'schnell' || v === 'spar') QUALITY = v; } catch(e){}
+/* Sicherheitsnetz: Solange eine Welt sichtbar läuft, steht ein Merker im Speicher des Browsers; beim ordentlichen Verlassen wird er gelöscht.
+   Steht er beim Laden noch da, wurde die Seite beim letzten Mal abgeschossen (meist reicht der Speicher des Geräts nicht).
+   Dann startet die Welt eine Stufe tiefer: Hoch → Schnell → Sparsam. Ein Absturz zählt nur einmal, auch wenn mehrere Welten offen waren. */
+const RUNKEY = 'altsteinzeit-laeuft-'; let ABSTURZ = false;
+try { const RANG = { spar:0, schnell:1, hoch:2 }; let war = null;
+  for (const e of ['altsteinzeit', 'jungsteinzeit', 'bronzezeit', 'eisenzeit', 'roemerzeit', 'mittelalter']){ const v = localStorage.getItem(RUNKEY + e); if (!v) continue; localStorage.removeItem(RUNKEY + e); const st = v.split('|')[0]; if (st in RANG && (war === null || RANG[st] > RANG[war])) war = st; }
+  if (war){ const neu = war === 'hoch' ? 'schnell' : 'spar'; if (RANG[neu] < RANG[QUALITY]){ QUALITY = neu; ABSTURZ = true; localStorage.setItem(GKEY, neu); } }
+} catch(e){}
+const laeuftAn = () => { try { if (document.visibilityState === 'visible') localStorage.setItem(RUNKEY + ERA, QUALITY + '|' + Date.now()); } catch(e){} }, laeuftAus = () => { try { localStorage.removeItem(RUNKEY + ERA); } catch(e){} };
+laeuftAn(); addEventListener('pagehide', laeuftAus); addEventListener('pageshow', laeuftAn); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') laeuftAn(); else laeuftAus(); });
 const HQ = QUALITY === 'hoch';
+/* «Hoch (Tablet)»: dieselbe Welt wie «Hoch», aber mit kleinerer Schattenkarte, etwas weniger Bildpunkten und weniger Kantenglättung – das spart auf Tablets viel Grafikspeicher.
+   «Sparsam» ist die Notstufe nach einem Absturz: die Welt von «Schnell», dazu ohne Kantenglättung, in einfacher Auflösung und mit kleiner Schattenkarte. */
+const TAB = HQ && isTouch, SPAR = QUALITY === 'spar', QNAME = HQ ? (TAB ? 'Hoch (Tablet)' : 'Hoch') : SPAR ? 'Sparsam' : 'Schnell';
+/* Was jede Stufe beim Zeichnen kostet: grösstes Pixelverhältnis, Kantenglättung (Abtastungen) und Kantenlänge der Schattenkarte */
+const GFX = SPAR ? { pr:1, msaa:0, schatten:1024 } : TAB ? { pr:1.5, msaa:2, schatten:2048 } : HQ ? { pr:2, msaa:4, schatten:4096 } : { pr:1.25, msaa:2, schatten:2048 };
 
 /* ===================== SHADER-ERWEITERUNGEN ===================== */
 const PATCHES = new WeakMap(); const PATCHED = [];
@@ -1028,7 +1043,7 @@ function rockMesh(i, sx, sy, sz, hex){ const m = new THREE.Mesh(ROCK_GEOS[i%8], 
 
 /* ===================== RENDERER & NACHBEARBEITUNG ===================== */
 const container = $('#scene');
-const PR = Math.min(window.devicePixelRatio || 1, HQ ? 2 : 1.25);
+const PR = Math.min(window.devicePixelRatio || 1, GFX.pr);
 const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight);
@@ -1053,7 +1068,7 @@ const colliders = [];
 const occluders = [];
 const sunDir = new THREE.Vector3(0.52, 0.4, 0.76).normalize();
 
-const composerRT = new THREE.WebGLRenderTarget(innerWidth*PR, innerHeight*PR, { type:THREE.HalfFloatType, samples: HQ ? 4 : 2 });
+const composerRT = new THREE.WebGLRenderTarget(innerWidth*PR, innerHeight*PR, { type:THREE.HalfFloatType, samples: GFX.msaa });
 const composer = new EffectComposer(renderer, composerRT);
 composer.addPass(new RenderPass(scene, camera));
 let bloomPass = null;
@@ -1118,12 +1133,12 @@ function buildEnvironment(){
   const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), skyMat(false)));
   const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(es, 0.04); scene.environment = rt.texture; pm.dispose();
 }
-const SH = HQ ? 44 : 34;
+const SH = GFX.schatten > 2048 ? 44 : 34;
 const sun = new THREE.DirectionalLight(0xffd8ae, 4.0);
 function buildLights(){
   sun.castShadow = true;
   const sc = sun.shadow.camera; sc.left = -SH; sc.right = SH; sc.top = SH; sc.bottom = -SH; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix();
-  sun.shadow.mapSize.set(HQ ? 4096 : 2048, HQ ? 4096 : 2048);
+  sun.shadow.mapSize.set(GFX.schatten, GFX.schatten);
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
   scene.add(sun); scene.add(sun.target); updateSun(0, 0);
 }
@@ -4841,17 +4856,17 @@ async function buildWorld(){
   loadBar.style.width = '100%'; await nextFrame();
 }
 const qBtn = $('#btnQuality');
-qBtn.textContent = '⚙️ Grafik: ' + (HQ ? 'Hoch' : 'Schnell');
-qBtn.setAttribute('aria-label', 'Grafikqualität wechseln, jetzt ' + (HQ ? 'hoch' : 'schnell'));
+qBtn.textContent = '⚙️ Grafik: ' + QNAME;
+qBtn.setAttribute('aria-label', 'Grafikqualität wechseln, jetzt ' + QNAME);
 qBtn.addEventListener('click', () => {
-  if (!confirm(HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.')) return;
-  try { localStorage.setItem(GKEY, HQ ? 'schnell' : 'hoch'); } catch(e){}
+  if (!confirm(HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.')) return;
+  try { localStorage.setItem(GKEY, HQ || SPAR ? 'schnell' : 'hoch'); } catch(e){}
   location.reload();
 });
 (async () => {
   try { await buildWorld(); }
   catch(err){
-    console.error(err);
+    console.error(err); laeuftAus();   /* ein gemeldeter Fehler ist kein Absturz */
     const msg = String(err && err.message ? err.message : err).replace(/[<>&]/g, '');
     tell({ type:'error' });
     $('#loading').innerHTML = '<div class="load-card"><b>Beim Aufbauen ist ein Fehler passiert.</b><br>Bitte lade die Seite neu.' + (HQ ? ' Falls es wieder passiert, probiere die einfachere Grafik.<br><button class="btn" id="btnLow">Mit einfacher Grafik laden</button>' : '') + '<br><small style="opacity:.7">Fehler: ' + msg + '</small></div>';
@@ -4861,6 +4876,9 @@ qBtn.addEventListener('click', () => {
   updateProgress();
   document.querySelectorAll('.stationCount').forEach(e => { e.textContent = STATIONS.length; });
   $('#controlsHelp').innerHTML = controlsHTML();
+  if (ABSTURZ){ const n = document.createElement('p'); n.className = 'muted'; n.style.fontSize = '.85rem';
+    n.textContent = 'Hinweis: Beim letzten Mal wurde die Seite unerwartet beendet. Damit sie auf diesem Gerät sicher läuft, ist jetzt die Grafik «' + QNAME + '» eingestellt. Mit dem Knopf «⚙️ Grafik» kannst du das ändern.';
+    $('#start .actions').before(n); }
   if (buildErrors.length){
     const n = document.createElement('p'); n.className = 'muted'; n.style.fontSize = '.85rem';
     n.textContent = 'Hinweis: Ein Teil der Welt konnte auf diesem Gerät nicht aufgebaut werden (' + buildErrors.join(' | ').slice(0, 300) + ').';

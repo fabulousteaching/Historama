@@ -286,7 +286,8 @@ function travel(to){
   }).then(function(){
     A.classList.remove('go'); B.classList.remove('go');
     // Auf Tablets und schwächeren Geräten wird die verlassene Welt entladen, damit der Speicher reicht
-    if (LOW && frames[from]){ A.remove(); delete frames[from]; state[from] = { ready:false, p:0, msg:'', modal:'start', error:false }; }
+    if (LOW && frames[from]){ try { localStorage.removeItem('altsteinzeit-laeuft-' + from); } catch(e){}   /* ordentlich entladen, kein Absturz (siehe Sicherheitsnetz in den Welten) */
+      A.remove(); delete frames[from]; state[from] = { ready:false, p:0, msg:'', modal:'start', error:false }; }
     busy = false; updateZs();
   });
 }
