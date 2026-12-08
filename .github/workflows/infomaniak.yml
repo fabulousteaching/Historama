@@ -1,0 +1,48 @@
+# Lädt Historama nach jeder Änderung auf «main» zum Webserver bei Infomaniak (FTP mit TLS).
+# Zugangsdaten: Settings → Secrets and variables → Actions → Secrets: FTP_SERVER, FTP_BENUTZER, FTP_PASSWORT.
+# Solange sie fehlen, tut der Ablauf nichts. Was genau geschieht, steht in .github/scripts/hochladen.py.
+name: Upload zu Infomaniak
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      probelauf:
+        description: 'Probelauf: nur anzeigen, was hochgeladen würde'
+        type: boolean
+        default: false
+      alles:
+        description: 'Alle Dateien neu hochladen, nicht nur die geänderten'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Nie zwei Uploads gleichzeitig
+concurrency:
+  group: infomaniak-upload
+  cancel-in-progress: false
+
+jobs:
+  hochladen:
+    name: Hochladen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Projekt holen
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Zu Infomaniak hochladen
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_BENUTZER: ${{ secrets.FTP_BENUTZER }}
+          FTP_PASSWORT: ${{ secrets.FTP_PASSWORT }}
+          FTP_ORDNER: ${{ vars.FTP_ORDNER }}
+          PROBELAUF: ${{ inputs.probelauf }}
+          ALLES: ${{ inputs.alles }}
+        run: python3 .github/scripts/hochladen.py
