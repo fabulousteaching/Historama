@@ -1103,6 +1103,14 @@ function mergeParts(parts){
   out.setAttribute('color', new THREE.BufferAttribute(col,3));
   return out;
 }
+/* Stab von Punkt a (Fuss) nach Punkt b (Spitze): so lehnen Stangen und Scheite sicher in die gewollte Richtung. stab() liefert ein Teil für vmesh, stange() ein eigenes Objekt mit Material */
+const _sbV = new THREE.Vector3(), _sbQ = new THREE.Quaternion(), _sbE = new THREE.Euler(), _sbUp = new THREE.Vector3(0, 1, 0);
+function stabLage(a, b){ _sbV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _sbV.length(); _sbQ.setFromUnitVectors(_sbUp, _sbV.normalize()); _sbE.setFromQuaternion(_sbQ); return L; }
+function stab(rFuss, rSpitze, a, b, hex, seg){ const L = stabLage(a, b); return part(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+function stange(rFuss, rSpitze, a, b, mat, parent, seg){ const L = stabLage(a, b); return mk(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), mat, parent, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+/* Dreibein: drei Stangen stehen aussen am Boden (Kreis rf), kreuzen sich oben in der Höhe h und ragen ein Stück (ueber) darüber hinaus. Liefert je Stange [Fuss, Spitze] */
+function dreibein(rf, h, ueber, a0){ const o = [], k = 1 + ueber/Math.hypot(rf, h), q = 0.02;
+  for (let i=0;i<3;i++){ const a = i/3*TAU + (a0 || 0), ca = Math.cos(a), sa = Math.sin(a); o.push([[ca*rf, 0, sa*rf], [ca*rf*(1 - k) - sa*q, h*k, sa*rf*(1 - k) + ca*q]]); } return o; }
 function vmesh(parts, parent, double, mat){
   // Steine bekommen das Felsmaterial, auch wenn sie mit Holz oder Knochen zusammen gebaut werden
   if (!mat){ const rocks = parts.filter(g => g.userData && g.userData.rock); if (rocks.length && rocks.length < parts.length){ vmesh(rocks, parent, false, VCR); parts = parts.filter(g => !(g.userData && g.userData.rock)); } else if (rocks.length) mat = VCR; }
@@ -4397,7 +4405,7 @@ function buildCamp(){
   const vit = fist(new THREE.Group(), ce.arms[0].hand, 0.25); mk(new THREE.CylinderGeometry(0.012, 0.016, 0.85, 6), M('#6a4a2a', { tex:'wood' }), vit);
   // Kochfeuer mit Topf, zwei Soldaten essen Brei
   const fg = new THREE.Group(); fg.position.set(-1.8, localGround(g, -1.8, 1.0), 1.0); g.add(fg); makeFireFx(fg, 0.3, 4);
-  { const tri = []; for (let k=0;k<3;k++){ const a = k/3*TAU; tri.push(part(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 5), '#3a3a3c', Math.cos(a)*0.32, 0.55, Math.sin(a)*0.32, Math.sin(a)*0.28, 0, -Math.cos(a)*0.28)); } vmesh(tri, fg);
+  { const tri = dreibein(0.46, 1.14, 0.1, 0).map(([fu, sp]) => stab(0.02, 0.018, fu, sp, '#3a3a3c', 5)); vmesh(tri, fg);   /* Dreibein: Füsse aussen am Boden, oben gekreuzt, daran hängt der Topf */
     const pot = makePot('topf', 'fired', 721); pot.position.set(0, 0.55, 0); fg.add(pot); mk(new THREE.CylinderGeometry(0.004, 0.004, 0.55, 3), METAL.iron(), fg, 0, 0.88, 0); }
   const eaters = [[-2.9, 1.2, Math.PI/2 - 0.1], [-1.6, 2.2, Math.PI - 0.2]].map(([x, z, ry]) => { const p = legionary(g, x, z, ry, { noShield:true, noPilum:true, galea:false }); poseSit(p, 0.3);
     mk(new THREE.BoxGeometry(0.4, 0.3, 0.4), M('#6a4a2e', { tex:'wood' }), g, x - Math.sin(ry)*0.08, localGround(g, x, z) + 0.15, z - Math.cos(ry)*0.08); const bw = makePot('schale', 'fired', 730 + x*10|0); bw.scale.setScalar(0.6); p.arms[1].hand.add(bw); bw.position.set(0, -0.1, 0.06); return p; });
@@ -4923,12 +4931,12 @@ function buildTemple(){
     const lamp2 = new THREE.PointLight(0xffd8a0, 6, 9, 2); lamp2.position.set(0, PH + 2.6, -3.6); g.add(lamp2);
     // Zwei hohe Leuchter aus Bronze neben dem Götterbild
     for (const sx of [-1, 1]){ const cd = new THREE.Group(); cd.position.set(sx*2.6, PH, -4.6); g.add(cd);
-      for (let k=0;k<3;k++){ const a = k/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.03, 0.4, 6), R.bronze, cd, Math.cos(a)*0.14, 0.15, Math.sin(a)*0.14, Math.sin(a)*0.6, 0, -Math.cos(a)*0.6); }
+      for (let k=0;k<3;k++){ const a = k/3*TAU, ca = Math.cos(a), sa = Math.sin(a); stange(0.03, 0.022, [ca*0.27, 0, sa*0.27], [ca*0.02, 0.36, sa*0.02], R.bronze, cd); }   /* drei Füsse spreizen vom Schaft nach aussen */
       mk(new THREE.CylinderGeometry(0.035, 0.045, 1.9, 8), R.bronze, cd, 0, 1.1, 0); mk(new THREE.CylinderGeometry(0.2, 0.08, 0.12, 14), R.bronze, cd, 0, 2.1, 0);
       const fl = new THREE.Group(); fl.position.y = 2.17; cd.add(fl); makeFireFx(fl, 0.07, 0.6, false); }
     // Weihrauch auf einem Dreifuss vor dem Götterbild
     const tr = new THREE.Group(); tr.position.set(0.9, PH, -3.4); g.add(tr);
-    for (let k=0;k<3;k++){ const a = k/3*TAU; mk(new THREE.CylinderGeometry(0.018, 0.022, 1.05, 6), R.bronze, tr, Math.cos(a)*0.16, 0.5, Math.sin(a)*0.16, Math.sin(a)*0.15, 0, -Math.cos(a)*0.15); }
+    for (let k=0;k<3;k++){ const a = k/3*TAU, ca = Math.cos(a), sa = Math.sin(a); stange(0.022, 0.018, [ca*0.25, 0, sa*0.25], [ca*0.13, 1.02, sa*0.13], R.bronze, tr); }   /* die Beine des Dreifusses stehen unten breiter */
     mk(new THREE.CylinderGeometry(0.24, 0.14, 0.12, 18), R.bronze, tr, 0, 1.05, 0); const ff2 = new THREE.Group(); ff2.position.y = 1.1; tr.add(ff2); makeFireFx(ff2, 0.08, 0.8, false);
     addSmoke(g, HQ ? 6 : 4, 0.9, PH + 1.2, -3.4, 0.15, '#ece8e0', 1.4); }
   // Gebälk ringsum (über der Cella offen, damit das Gewölbe hinaufreicht) und das Dach
