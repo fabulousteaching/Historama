@@ -127,6 +127,14 @@ kbd{font-family:var(--font-head);font-weight:600;min-width:2em;text-align:center
 .vid-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:2px solid var(--line);background:#000}
 .vid-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .vid-src{display:inline-block;margin-top:6px;font-size:.9rem;color:var(--ink-soft)}
+.vid-kopf{font-family:var(--font-head);font-weight:600;font-size:1.08rem;margin:0 0 8px}
+.vid-liste{display:grid;gap:8px}
+.vid-hinweis{margin:8px 0 0;font-size:.92rem;color:var(--ink-soft);line-height:1.4}
+/* Lernziele einer Station: Hauptlernziel (fest umrandet) und Zusatzlernziel (gestrichelt) */
+.info-ziel{margin:2px 0 14px;padding:9px 13px;border-radius:10px;border:2px solid var(--moss);background:var(--paper-2);line-height:1.4}
+.info-ziel.zusatz{border:2px dashed var(--fact-line);margin-top:4px}
+.info-ziel b{font-family:var(--font-head);font-weight:600}
+.info-ziel small{display:block;color:var(--ink-soft);font-size:.9rem;margin-top:2px}
 .cat-rom{--cat:var(--c-rom)} .cat-legion{--cat:var(--c-legion)} .cat-alltag{--cat:var(--c-alltag)} .cat-bauten{--cat:var(--c-bauten)}
 
 /* Forscherheft */
@@ -295,7 +303,9 @@ body.touch .hud-bottom{padding-left:160px}
     </div>
     <div class="info-art hidden" id="infoArt" role="img"></div>
     <div class="new-badge hidden" id="infoNew">⭐ Neu entdeckt!</div>
+    <div class="info-ziel hidden" id="infoZiel"></div>
     <div class="info-text" id="infoText"></div>
+    <div class="info-ziel zusatz hidden" id="infoZusatz"></div>
     <div class="info-video hidden" id="infoVideo"></div>
     <div class="fact"><div class="fact-h">💡 Wusstest du?</div><div id="infoFact"></div></div>
     <div class="actions">
@@ -477,7 +487,18 @@ const STATIONS = [
         "Jede Rille steht für eine Stelle: Einer, Zehner, Hunderter und Tausender. Ein Steinchen oben zählt <b>fünf</b>, jedes Steinchen unten zählt <b>eins</b>.",
         "Das lateinische Wort für Steinchen heisst <b>calculus</b>. Davon kommt unser Wort <b>kalkulieren</b>, also rechnen."],
   fact:"Händler, Baumeister und Schüler rechneten mit dem Abakus sehr schnell, ganz ohne Papier.",
-  hint:"Steinchen auf einem Brett." },
+  hint:"Steinchen auf einem Brett.",
+  /* Hauptlernziel ist nur, was ein Abakus ist. Wie man damit rechnet (Filme und Abakus zum Ausprobieren), ist das Zusatzlernziel. */
+  ziele:{ haupt:"Ich kann erklären, was ein Abakus ist.", hauptHinweis:"Das lernst du im Text dieser Karte.",
+          zusatz:"Ich kann zeigen, wie man mit dem Abakus rechnet.", zusatzHinweis:"Das ist ein Zusatz für alle, die mehr wissen möchten. Dazu gehören die fünf Filme und der Abakus zum Ausprobieren." },
+  videoKopf:"🎬 Fünf kurze Filme zum Zusatzlernziel: So rechnet man mit dem Abakus",
+  videoHinweis:"Die Filme zeigen einen japanischen Abakus mit Perlen. Er rechnet gleich wie der römische: Oben zählt eine Perle fünf, unten zählt jede Perle eins.",
+  videos:[
+    { title:"Film 1: Einführung in den Abakus", source:"YouTube", kanal:"MeinBrain", dauer:"2:46", url:"https://www.youtube.com/watch?v=6hQgYRqS0Q4", embed:"https://www.youtube-nocookie.com/embed/6hQgYRqS0Q4?autoplay=1&rel=0&playsinline=1" },
+    { title:"Film 2: Addieren und Subtrahieren", source:"YouTube", kanal:"MeinBrain", dauer:"1:34", url:"https://www.youtube.com/watch?v=QSj75Jn6A1k", embed:"https://www.youtube-nocookie.com/embed/QSj75Jn6A1k?autoplay=1&rel=0&playsinline=1" },
+    { title:"Film 3: Der kleine Magier", source:"YouTube", kanal:"MeinBrain", dauer:"2:08", url:"https://www.youtube.com/watch?v=jU3B6O5vWXs", embed:"https://www.youtube-nocookie.com/embed/jU3B6O5vWXs?autoplay=1&rel=0&playsinline=1" },
+    { title:"Film 4: Subtrahieren mit den kleinen Freunden", source:"YouTube", kanal:"MeinBrain", dauer:"1:35", url:"https://www.youtube.com/watch?v=4ufALIMUEAY", embed:"https://www.youtube-nocookie.com/embed/4ufALIMUEAY?autoplay=1&rel=0&playsinline=1" },
+    { title:"Film 5: Die grossen Freunde", source:"YouTube", kanal:"MeinBrain", dauer:"1:14", url:"https://www.youtube.com/watch?v=s00YrEEAQTw", embed:"https://www.youtube-nocookie.com/embed/s00YrEEAQTw?autoplay=1&rel=0&playsinline=1" } ] },
 { id:"berufe", cat:"alltag", icon:"🧺", title:"Frauen mit Berufen",
   text:["Die meisten Frauen kümmerten sich um den Haushalt. Je nachdem, wie reich eine Familie war, gingen aber auch Frauen einem <b>Beruf</b> nach.",
         "Es gab <b>Weberinnen</b>, <b>Spinnerinnen</b>, <b>Verkäuferinnen</b>, Schreiberinnen, Hebammen, Kellnerinnen und Schaustellerinnen.",
@@ -6809,14 +6830,23 @@ document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e =
 
 /* Film zu einer Station: Knopf, der den Film in einem neuen Fenster öffnet, oder (wenn erlaubt) Einbettung erst nach dem Klick */
 function stopVideo(){ const v = $('#infoVideo'); if (v && v.querySelector('iframe')) v.innerHTML = ''; }
-function showVideo(st){ const v = $('#infoVideo'), vd = st.video; if (!v) return; v.innerHTML = ''; v.classList.toggle('hidden', !vd); if (!vd) return;
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
-  const label = '<span class="vid-play" aria-hidden="true">▶</span><span class="vid-txt"><b>🎬 Film: ' + esc(vd.title) + '</b><small>' + esc(vd.source) + (vd.embed ? ' · hier abspielen' : ' · öffnet in einem neuen Fenster') + '</small></span>';
-  if (!vd.embed){ v.innerHTML = '<a class="vid-btn" href="' + esc(vd.url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>'; return; }
-  v.innerHTML = '<button class="vid-btn" type="button">' + label + '</button>';
-  v.querySelector('button').addEventListener('click', () => { stopSpeech();
-    v.innerHTML = '<div class="vid-frame"><iframe src="' + esc(vd.embed) + '" title="Film: ' + esc(vd.title) + '" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
-      '<a class="vid-src" href="' + esc(vd.url) + '" target="_blank" rel="noopener noreferrer">Startet der Film nicht? Bei ' + esc(vd.source) + ' öffnen ↗</a>'; }); }
+function showVideo(st){ const v = $('#infoVideo'), L = st.videos || (st.video ? [st.video] : []); if (!v) return; v.innerHTML = ''; v.classList.toggle('hidden', !L.length); if (!L.length) return;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]), viele = L.length > 1;
+  const label = vd => '<span class="vid-play" aria-hidden="true">▶</span><span class="vid-txt"><b>🎬 ' + (viele ? '' : 'Film: ') + esc(vd.title) + '</b><small>' + esc(vd.source) + (vd.kanal ? ' · ' + esc(vd.kanal) : '') + (vd.dauer ? ' · ' + esc(vd.dauer) + ' Min.' : '') + (vd.embed ? ' · hier abspielen' : ' · öffnet in einem neuen Fenster') + '</small></span>';
+  const knopf = vd => vd.embed ? '<button class="vid-btn" type="button">' + label(vd) + '</button>' : '<a class="vid-btn" href="' + esc(vd.url) + '" target="_blank" rel="noopener noreferrer">' + label(vd) + '</a>';
+  const film = vd => '<div class="vid-frame"><iframe src="' + esc(vd.embed) + '" title="' + (viele ? '' : 'Film: ') + esc(vd.title) + '" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
+      '<a class="vid-src" href="' + esc(vd.url) + '" target="_blank" rel="noopener noreferrer">Startet der Film nicht? Bei ' + esc(vd.source) + ' öffnen ↗</a>';
+  /* offen: Nummer des Films, der gerade läuft (-1 = keiner). Beim Antippen eines anderen wird der laufende wieder zum Knopf */
+  const zeichne = offen => { v.innerHTML = (st.videoKopf ? '<p class="vid-kopf">' + esc(st.videoKopf) + '</p>' : '') +
+      '<div class="vid-liste">' + L.map((vd, i) => '<div class="vid-feld" data-i="' + i + '">' + (i === offen ? film(vd) : knopf(vd)) + '</div>').join('') + '</div>' +
+      (st.videoHinweis ? '<p class="vid-hinweis">' + esc(st.videoHinweis) + '</p>' : '');
+    v.querySelectorAll('.vid-feld > button').forEach(k => k.addEventListener('click', () => { stopSpeech(); zeichne(+k.parentNode.dataset.i); }));
+    const f = offen >= 0 && v.querySelector('.vid-frame'); if (f && f.scrollIntoView) f.scrollIntoView({ block:'nearest' }); };
+  zeichne(-1); }
+/* Lernziele einer Station: das Hauptlernziel steht über dem Text, das Zusatzlernziel darunter, direkt vor dem, was dazu gehört */
+function showZiele(st){ const z = st.ziele || {}, esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+  const setze = (el, kopf, satz, hinweis) => { if (!el) return; el.classList.toggle('hidden', !satz); el.innerHTML = satz ? '<b>' + kopf + '</b> ' + esc(satz) + (hinweis ? '<small>' + esc(hinweis) + '</small>' : '') : ''; };
+  setze($('#infoZiel'), '🎯 Hauptlernziel:', z.haupt, z.hauptHinweis); setze($('#infoZusatz'), '⭐ Zusatzlernziel:', z.zusatz, z.zusatzHinweis); }
 /* ---- Bilder im Text: je Station [Datei, Absatz, Seite, Breite, Seitenverhältnis]. Die Bilder liegen verpackt in bilder/c und werden erst beim Öffnen einer Karte geholt ---- */
 const CLIPS = {
   romulus:[['z5-romulus',2,'r',230,1.565]],
@@ -6872,7 +6902,7 @@ function openStation(id){
   const clips = CLIPS[id] || [];
   $('#infoText').innerHTML = st.text.map((p, i) => '<p>' + clips.filter(c => c[1] === i).map(clipHTML).join('') + p + '</p>').join(''); showClips();
   $('#infoFact').innerHTML = st.fact; $('#infoNew').classList.toggle('hidden', !isNew);
-  showVideo(st);
+  showVideo(st); showZiele(st);
   $('#btnRead').onclick = () => readStation(id, st.title + '. ' + st.text.join(' ') + ' Wusstest du? ' + st.fact);
   const art = $('#infoArt'), ca = clips.length ? null : typeof CLIPART !== 'undefined' ? CLIPART[id] : null;   /* mit Bildern im Text braucht es kein Bild oben */
   if (ca){ if (typeof ca === 'function') art.innerHTML = ca(); else { art.innerHTML = '<div class="art-img"></div>'; art.firstChild.style.backgroundImage = 'url("' + ca + '")'; }
@@ -7242,32 +7272,70 @@ document.querySelectorAll('[data-lvclose]').forEach(b => b.addEventListener('cli
 $('#legionview').addEventListener('click', e => { if (e.target.id === 'legionview') closeModal(); });
 /* ===================== DER ABAKUS ZUM AUSPROBIEREN ===================== */
 /* Ein Rechenbrett mit vier Rillen: M (Tausender), C (Hunderter), X (Zehner), I (Einer). Oben ein Steinchen, das 5 zählt,
-   unten vier Steinchen, die je 1 zählen. Ein Steinchen zählt, wenn es am Mittelbalken liegt. Antippen schiebt es hin oder weg
-   (die Steinchen dazwischen gehen mit), man kann sie auch hinziehen. Zuerst lernt man in kleinen Schritten, wie es geht,
-   dann rechnet man selbst. */
+   unten vier Steinchen, die je 1 zählen. Ein Steinchen zählt, wenn es am Mittelbalken liegt (im Film: «Lösungsbalken»). Antippen schiebt es
+   hin oder weg (die Steinchen dazwischen gehen mit), man kann sie auch hinziehen.
+   «Lernen» folgt in fünf Teilen den fünf Filmen der Infokarte (MatheMagia I–V von MeinBrain), mit denselben Begriffen und Beispielen:
+   1 Zahlen zeigen · 2 Addieren und Subtrahieren · 3 der kleine Magier 5 und die kleinen Freunde (zusammen 5) ·
+   4 Subtrahieren mit den kleinen Freunden · 5 der grosse Magier 10 und die grossen Freunde (zusammen 10).
+   «Rechnen» stellt eigene Aufgaben, «Frei» lässt einfach schieben.
+   Lernziele: Hauptlernziel der Station ist nur, erklären zu können, was ein Abakus ist. Wie man damit rechnet, ist das Zusatzlernziel. */
 document.head.insertAdjacentHTML('beforeend', `<style>
 .ab-card{width:min(700px,100%)}
-.ab-cv{display:block;width:100%;height:auto;border-radius:10px;border:2px solid var(--line);background:#efe4c8;touch-action:none;cursor:pointer}
+.ab-ziel{margin:0 0 10px;padding:8px 12px;border:2px dashed var(--line);border-radius:10px;background:var(--paper-2);line-height:1.4;font-size:.98rem}
+.ab-ziel small{display:block;color:var(--ink-soft);font-size:.9rem}
+.ab-teile{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 8px}
+.ab-teile > span{font-family:var(--font-head);font-weight:600}
+.ab-teil{width:2.3em;height:2.3em;border-radius:50%;border:2px solid var(--line);background:var(--paper-2);color:var(--ink);font:inherit;font-family:var(--font-head);font-weight:600;cursor:pointer;padding:0}
+.ab-teil{position:relative}
+.ab-teil.ok{border-color:var(--okc)}
+.ab-teil.ok::after{content:"✓";position:absolute;right:-7px;top:-8px;width:1.45em;height:1.45em;border-radius:50%;background:var(--okc);color:var(--paper);font-size:.72rem;line-height:1.45em;text-align:center}
+.ab-teil.on{border-color:#7a1a1a;background:#a8302a;color:#fff}
+.ab-teilname{flex:1 1 160px;font-family:var(--font-head);font-weight:600;font-size:1.05rem;margin-left:4px}
+.ab-film{font:inherit;font-family:var(--font-head);font-weight:600;font-size:.95rem;padding:.4em .7em;border:2px solid var(--line);border-radius:9px;background:var(--paper-2);color:var(--ink);cursor:pointer}
+.ab-feld{margin-top:10px}
+.ab-video{margin:0 0 8px}
+.ab-cv{display:block;width:auto;max-width:100%;height:auto;max-height:52vh;margin:0 auto;border-radius:10px;border:2px solid var(--line);background:#efe4c8;touch-action:none;cursor:pointer}
 .ab-task{font-family:var(--font-head);font-weight:600;font-size:1.2rem;margin:10px 0 2px}
+.ab-sterne{display:block;font-size:1rem;letter-spacing:.12em;margin-top:2px}
 .ab-sub{margin:0;line-height:1.45;min-height:1.4em}
 .ab-val{font-family:var(--font-head);font-weight:600;font-size:1.05rem;color:var(--ink-soft);margin:6px 0 0}
 .ab-val b{font-family:"Times New Roman",Georgia,serif;font-size:1.25rem;color:var(--ink)}
-.ab-msg{min-height:1.5em;font-weight:600;margin:6px 0 0}
+.ab-opts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 0}
+.ab-opts .btn{min-width:3.2em}
+.ab-opts .btn:disabled{opacity:.45;cursor:default}
+.ab-msg{min-height:1.5em;font-weight:600;margin:6px 0 0;line-height:1.45}
 .ab-msg.ok{color:var(--okc)} .ab-msg.no{color:var(--noc)}
+@media (min-width:900px) and (max-height:860px){
+  .ab-card{width:min(1040px,100%)}
+  .ab-feld{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start}
+  .ab-rechts .ab-task{margin-top:0}
+  .ab-cv{max-height:calc(100vh - 300px)}
+  .ab-card .actions{margin-top:14px}
+}
 </style>`);
 document.body.insertAdjacentHTML('beforeend', `<div id="abgame" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="abTitle">
   <div class="card ab-card">
     <button class="x" data-abclose aria-label="Schliessen">✕</button>
     <h2 id="abTitle">🧮 Rechnen mit dem Abakus</h2>
-    <div class="av-tabs" id="abTabs"><button class="av-tab" data-m="learn">📘 Lernen</button><button class="av-tab" data-m="calc">➕ Rechnen</button></div>
-    <canvas class="ab-cv" id="abCanvas" width="680" height="400" aria-label="Abakus: Steinchen antippen oder ziehen"></canvas>
-    <p class="ab-val" id="abVal"></p>
-    <p class="ab-task" id="abTask"></p><p class="ab-sub" id="abSub"></p>
-    <p class="ab-msg" id="abMsg" role="status" aria-live="polite"></p>
-    <div class="actions"><button class="btn ghost" id="abReset">↺ Alles wegschieben</button><button class="btn ghost hidden" id="abHint">💡 Tipp</button><button class="btn hidden" id="abCheck">✓ Prüfen</button><button class="btn hidden" id="abNext">Weiter ▶</button></div>
+    <p class="ab-ziel">⭐ <b>Zusatzlernziel:</b> Ich kann zeigen, wie man mit dem Abakus rechnet.<small>🎯 Das Hauptlernziel ist nur: Ich kann erklären, was ein Abakus ist.</small></p>
+    <div class="av-tabs" id="abTabs"><button class="av-tab" data-m="learn">📘 Lernen</button><button class="av-tab" data-m="calc">➕ Rechnen</button><button class="av-tab" data-m="frei">🧮 Frei</button></div>
+    <div class="ab-teile" id="abTeile"><span>Teil</span><b class="ab-teilname" id="abTeilName"></b><button class="ab-film" type="button" id="abFilm"></button></div>
+    <div class="ab-feld">
+      <div class="ab-links">
+        <div class="ab-video hidden" id="abVideo"></div>
+        <canvas class="ab-cv" id="abCanvas" width="680" height="400" aria-label="Abakus: Steinchen antippen oder ziehen"></canvas>
+        <p class="ab-val" id="abVal"></p>
+      </div>
+      <div class="ab-rechts">
+        <p class="ab-task" id="abTask"></p><p class="ab-sub" id="abSub"></p>
+        <div class="ab-opts hidden" id="abOpts"></div>
+        <p class="ab-msg" id="abMsg" role="status" aria-live="polite"></p>
+        <div class="actions"><button class="btn ghost" id="abReset">↺ Alles wegschieben</button><button class="btn ghost hidden" id="abHint">💡 Tipp</button><button class="btn hidden" id="abCheck">✓ Prüfen</button><button class="btn hidden" id="abNext">Weiter ▶</button></div>
+      </div>
+    </div>
   </div>
 </div>`);
-const AB = { up:[0, 0, 0, 0], lo:[0, 0, 0, 0], disp:null, raf:0, drag:null, mode:'learn', step:0, task:null, round:0, score:0, res:[], ok:false, stable:0, last:0 };
+const AB = { up:[0, 0, 0, 0], lo:[0, 0, 0, 0], disp:null, raf:0, drag:null, mode:'learn', teil:0, step:0, task:null, round:0, score:0, res:[], ok:false, last:0, zeit:0, hilf:false, sperre:false, film:false, fertig:new Set() };
 const AB_COL = ['M', 'C', 'X', 'I'], AB_PV = [1000, 100, 10, 1], AB_X = c => 130 + c*140, AB_BAR = 150;
 // Lage der Steinchen: oben (zählt, wenn unten am Balken), unten j = 0 ist das nächste am Balken
 const abUpY = on => on ? AB_BAR - 26 : 52;
@@ -7279,9 +7347,12 @@ function abHit(x, y){ if (!AB.disp) return null; for (let c=0;c<4;c++){ const cx
     if (Math.abs(y - AB.disp[base]) < 22) return { c, j:-1 };
     for (let j=0;j<4;j++) if (Math.abs(y - AB.disp[base + 1 + j]) < 22) return { c, j }; } return null; }
 // Antippen: ein Steinchen und alle zwischen ihm und dem Balken gehen mit
-function abToggle(h, dir){ if (h.j < 0){ AB.up[h.c] = dir === undefined ? 1 - AB.up[h.c] : dir; }
+function abToggle(h, dir){ if (AB.sperre) return;
+  if (h.j < 0){ AB.up[h.c] = dir === undefined ? 1 - AB.up[h.c] : dir; }
   else { const on = h.j < AB.lo[h.c]; if (dir === undefined ? on : dir === 0) AB.lo[h.c] = h.j; else AB.lo[h.c] = h.j + 1; }
   if (typeof sfx === 'function') try { sfx('click'); } catch(e){} abChanged(); }
+// Der Lernschritt, der gerade läuft (nur bei «Lernen»)
+function abSchritt(){ return AB.mode === 'learn' ? AB_TEILE[AB.teil].schritte[AB.step] : null; }
 function abDraw(){ const cv = $('#abCanvas'), x = cv.getContext('2d'), W = cv.width, H = cv.height;
   x.clearRect(0, 0, W, H);
   // Rahmen aus Holz, Mittelbalken, Rillen
@@ -7291,75 +7362,173 @@ function abDraw(){ const cv = $('#abCanvas'), x = cv.getContext('2d'), W = cv.wi
   for (let c=0;c<4;c++){ const cx = AB_X(c); x.fillStyle = '#6a4a2e'; x.fillRect(cx - 5, 28, 10, AB_BAR - 34); x.fillRect(cx - 5, AB_BAR + 6, 10, H - AB_BAR - 34);
     x.fillStyle = '#fffdf7'; x.font = 'bold 22px "Times New Roman", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillStyle = '#f6eddd'; x.fillText(AB_COL[c], cx + 52, AB_BAR + 1); }
+  // Tipp: Steinchen, die für die Lösung noch geschoben werden müssen, leuchten, und ein Pfeil zeigt die Richtung
+  const L = abSchritt(), ziel = AB.hilf && L && 'v' in L ? L.v : null, puls = 0.55 + 0.45*Math.sin(AB.zeit*6);
   // Steinchen: wenn sie zählen, leuchten sie rot, sonst sind sie hell
-  for (let c=0;c<4;c++){ const cx = AB_X(c), base = c*5;
-    const bead = (y, on, five) => { x.save(); x.translate(cx, y); x.fillStyle = 'rgba(0,0,0,0.18)'; x.beginPath(); x.ellipse(2, 4, 40, 18, 0, 0, TAU); x.fill();
+  for (let c=0;c<4;c++){ const cx = AB_X(c), base = c*5, zd = ziel === null ? 0 : Math.floor(ziel/AB_PV[c]) % 10, zu = zd >= 5 ? 1 : 0, zl = zd % 5;
+    const bead = (y, on, five, zug) => { x.save(); x.translate(cx, y); x.fillStyle = 'rgba(0,0,0,0.18)'; x.beginPath(); x.ellipse(2, 4, 40, 18, 0, 0, TAU); x.fill();
       const gr = x.createLinearGradient(0, -18, 0, 18); gr.addColorStop(0, on ? '#e8705a' : '#f2ead8'); gr.addColorStop(1, on ? '#a8302a' : '#c8b898'); x.fillStyle = gr;
       x.beginPath(); x.ellipse(0, 0, 40, 18, 0, 0, TAU); x.fill(); x.strokeStyle = on ? '#6a1a12' : '#8a7a5a'; x.lineWidth = 2; x.stroke();
-      x.fillStyle = on ? '#fff' : '#6a5a3a'; x.font = 'bold 15px Fredoka, Arial, sans-serif'; x.fillText(five ? '5' : '1', 0, 1); x.restore(); };
-    bead(AB.disp[base], AB.up[c] === 1, true); for (let j=0;j<4;j++) bead(AB.disp[base + 1 + j], j < AB.lo[c], false); }
-  // Stellenwerte unten
+      x.fillStyle = on ? '#fff' : '#6a5a3a'; x.font = 'bold 15px Fredoka, Arial, sans-serif'; x.fillText(five ? '5' : '1', 0, 1);
+      if (zug){ x.strokeStyle = 'rgba(255,208,40,' + puls.toFixed(2) + ')'; x.lineWidth = 5; x.beginPath(); x.ellipse(0, 0, 45, 23, 0, 0, TAU); x.stroke();
+        x.fillStyle = '#ffd028'; x.strokeStyle = '#5a3a12'; x.lineWidth = 2; x.beginPath(); x.moveTo(-62, 10*zug); x.lineTo(-52, -8*zug); x.lineTo(-72, -8*zug); x.closePath(); x.fill(); x.stroke(); }
+      x.restore(); };
+    // zug: 1 = nach unten schieben, -1 = nach oben schieben, 0 = liegt richtig
+    bead(AB.disp[base], AB.up[c] === 1, true, ziel === null || zu === AB.up[c] ? 0 : zu ? 1 : -1);
+    for (let j=0;j<4;j++){ const on = j < AB.lo[c], soll = j < zl; bead(AB.disp[base + 1 + j], on, false, ziel === null || on === soll ? 0 : soll ? -1 : 1); } }
+  // Stellenwerte oben
   x.fillStyle = '#3a2412'; x.font = 'bold 15px Fredoka, Arial, sans-serif'; x.textAlign = 'center'; for (let c=0;c<4;c++) x.fillText(['Tausender', 'Hunderter', 'Zehner', 'Einer'][c], AB_X(c), 14); }
-function abLoop(t){ if (modal !== 'abgame'){ AB.raf = 0; return; } AB.raf = requestAnimationFrame(abLoop);
-  const dt = Math.min(0.05, (t - (AB.last || t))/1000); AB.last = t; const T = abTargets(); if (!AB.disp) AB.disp = T.slice();
+function abLoop(t){ if (modal !== 'abgame'){ AB.raf = 0; abFilm(false); return; } AB.raf = requestAnimationFrame(abLoop);
+  const dt = Math.min(0.05, (t - (AB.last || t))/1000); AB.last = t; AB.zeit = t/1000; const T = abTargets(); if (!AB.disp) AB.disp = T.slice();
   for (let i=0;i<T.length;i++) AB.disp[i] += (T[i] - AB.disp[i])*Math.min(1, dt*12);
-  abDraw(); }
+  if (!AB.film) abDraw(); }
 // Eingaben: tippen oder ziehen
 { const cv = $('#abCanvas'); const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left)*cv.width/r.width, (e.clientY - r.top)*cv.height/r.height]; };
   cv.addEventListener('pointerdown', e => { const [x, y] = pos(e), h = abHit(x, y); if (!h) return; AB.drag = { h, y0:y }; try { cv.setPointerCapture(e.pointerId); } catch(err){} });
   cv.addEventListener('pointerup', e => { const d = AB.drag; AB.drag = null; if (!d) return; const [, y] = pos(e), dy = y - d.y0;
-    if (Math.abs(dy) < 10) abToggle(d.h); else { const toBar = d.h.j < 0 ? dy > 0 : dy < 0; abToggle(d.h, toBar ? 1 : 0); } }); }
+    if (Math.abs(dy) < 10) abToggle(d.h); else { const toBar = d.h.j < 0 ? dy > 0 : dy < 0; abToggle(d.h, toBar ? 1 : 0); } });
+  cv.addEventListener('pointercancel', () => { AB.drag = null; }); }
 const ab = s => $('#ab' + s);
 function abVal(show){ const v = abValue(); ab('Val').innerHTML = show ? 'Der Abakus zeigt: <b>' + v + '</b>' + (v > 0 && v < 4000 ? ' &nbsp;·&nbsp; römisch <b>' + toRoman(v) + '</b>' : '') : '&nbsp;'; }
-// Lernschritte: erklären, dann eine Zahl einstellen lassen
-const AB_LEARN = [
-  { t:'Das ist ein Abakus', s:'Jede Rille ist eine Stelle: ganz rechts die Einer (I), dann die Zehner (X), die Hunderter (C) und die Tausender (M). Ein Steinchen zählt, wenn es am dunklen Balken in der Mitte liegt.' },
-  { t:'Unten zählt jedes Steinchen 1', s:'Tippe in der Einer-Rille (I) unten auf das dritte Steinchen. Es schiebt sich mit den anderen zum Balken. Stelle so die Zahl 3 ein.', v:3 },
-  { t:'Oben zählt das Steinchen 5', s:'Tippe in der Einer-Rille auf das obere Steinchen, damit es zum Balken gleitet. Jetzt zeigt der Abakus 5 + 3 = 8.', v:8 },
-  { t:'Alles wieder weg', s:'Tippe auf die Steinchen am Balken, damit sie zurückgleiten, oder drücke «Alles wegschieben». Dann zeigt der Abakus 0.', v:0 },
-  { t:'Zeige die Zahl 7', s:'Tipp: 7 ist 5 + 2.', v:7 },
-  { t:'Die Zehner', s:'In der X-Rille zählt jedes Steinchen 10. Stelle die Zahl 20 ein (zuerst alles wegschieben).', v:20 },
-  { t:'Zeige die Zahl 36', s:'3 Zehner und 6 Einer. Die 6 ist 5 + 1.', v:36 },
-  { t:'Zeige die Zahl 152', s:'1 Hunderter, 5 Zehner und 2 Einer.', v:152 },
-  { t:'Geschafft!', s:'Jetzt kannst du den Abakus bedienen. Probiere nun das Rechnen!', end:true } ];
-function abLearn(i){ AB.mode = 'learn'; AB.step = i; const L = AB_LEARN[i]; AB.ok = !('v' in L);
-  ab('Task').textContent = (i + 1) + '. ' + L.t; ab('Sub').textContent = L.s; ab('Msg').textContent = ''; ab('Msg').className = 'ab-msg';
-  ab('Next').classList.toggle('hidden', 'v' in L); ab('Next').textContent = L.end ? '➕ Zum Rechnen' : 'Weiter ▶'; ab('Check').classList.add('hidden'); ab('Hint').classList.add('hidden'); abVal(true); if ('v' in L && abValue() === L.v) abChanged(); }
+/* Die fünf Lernteile, je einer zu einem Film. Schritt: t Titel, s Erklärung, start (der Abakus zeigt zu Beginn diese Zahl), v (diese Zahl einstellen),
+   ja (Satz beim Gelingen), frage { opts, r: richtige Antwort, ja, zeige: der Abakus zeigt diese Zahl, ohne sie zu verraten }, end (letzter Schritt). */
+const AB_TEILE = [
+  { name:'Einführung', schritte:[
+    { t:'Der Lösungsbalken', s:'Der dunkle Balken in der Mitte heisst Lösungsbalken. Ein Steinchen zählt erst, wenn es am Lösungsbalken liegt. Der Film zeigt einen japanischen Abakus mit Perlen. Unser römischer Abakus hat Steinchen in Rillen und rechnet genau gleich.' },
+    { t:'Die Eins', s:'Tippe ganz rechts in der Einer-Rille (I) unten auf das oberste Steinchen. Es gleitet zum Lösungsbalken. Jetzt zeigt der Abakus die 1.', v:1 },
+    { t:'Zwei, drei, vier', s:'Schiebe noch ein Steinchen dazu, dann ist es die 2. Dann kommen die 3 und die 4. Stelle die 4 ein.', v:4 },
+    { t:'Die Zehner', s:'Der Abakus ist nach dem Zehnersystem gebaut: ganz rechts die Einer (I), daneben die Zehner (X), dann die Hunderter (C) und die Tausender (M). Schiebe alles weg. Stelle dann in der Zehner-Rille die 40 ein: 10, 20, 30, 40.', v:40 },
+    { t:'Zwei Rillen zusammen', s:'Du kannst die Rillen kombinieren: 3 Zehner und 2 Einer sind die Zahl 32. Stelle sie ein.', v:32 },
+    { t:'Das Steinchen oben', s:'Oben liegt ein besonderes Steinchen. Es zählt immer fünfmal so viel wie eines unten: bei den Einern 5, bei den Zehnern 50, bei den Hundertern 500. Schiebe alles weg und stelle nur die 5 ein.', v:5 },
+    { t:'Oben und unten zusammen', s:'5 und 2 ergeben 7. Lass die 5 liegen und schiebe unten 2 Steinchen dazu.', v:7 },
+    { t:'Weiterzählen bis 9', s:'Noch ein Steinchen dazu ist die 8, noch eines die 9. Du kannst auch abzählen: 5, 6, 7, 8, 9. Stelle die 9 ein.', v:9 },
+    { t:'Das Gleiche bei den Zehnern', s:'Bei den Zehnern geht es genau gleich: 50, 60, 70, 80, 90. Schiebe die Einer weg und stelle die 90 ein.', v:90 },
+    { t:'Welche Zahl ist das?', s:'Der Abakus zeigt eine Zahl. Schau genau hin: Wie viele Zehner sind es, wie viele Einer?', frage:{ zeige:38, opts:['35', '38', '83', '308'], r:1, ja:'3 Zehner sind 30. Bei den Einern liegen 5 und 3, das ist 8. Zusammen 38.' } },
+    { t:'Teil 1 geschafft!', s:'Du weisst jetzt, wie der Abakus Zahlen zeigt. Im nächsten Teil rechnest du plus und minus.', end:true } ] },
+  { name:'Addieren und Subtrahieren', schritte:[
+    { t:'Dazu und weg', s:'Addieren heisst: Es kommt etwas dazu. Du schiebst Steinchen zum Lösungsbalken. Subtrahieren heisst: Es geht etwas weg. Du schiebst Steinchen vom Lösungsbalken weg. Das Ergebnis ist immer das letzte Bild auf dem Abakus.' },
+    { t:'Rechne 2 + 2', s:'Der Abakus zeigt 2. Schiebe 2 Steinchen dazu.', start:2, v:4, ja:'2 + 2 = 4.' },
+    { t:'Jetzt noch + 5', s:'Der Abakus zeigt 4. Schiebe die 5 dazu, also das Steinchen oben.', start:4, v:9, ja:'4 + 5 = 9.' },
+    { t:'Rechne 31 + 15', s:'Der Abakus zeigt 31. Es kommt die 10 dazu und die 5 dazu.', start:31, v:46, ja:'31 + 15 = 46.' },
+    { t:'Jetzt noch + 52', s:'Der Abakus zeigt 46. Schiebe 2 dazu und die 50 dazu. Die 50 ist das Steinchen oben bei den Zehnern.', start:46, v:98, ja:'46 + 52 = 98.' },
+    { t:'Rechne 98 − 22', s:'Jetzt wird subtrahiert: Steinchen gehen wieder weg. In beiden Rillen muss eine 2 weg.', start:98, v:76, ja:'98 − 22 = 76.' },
+    { t:'Jetzt noch − 15', s:'Der Abakus zeigt 76. Die 5 geht weg und die 10 geht weg.', start:76, v:61, ja:'76 − 15 = 61.' },
+    { t:'Teil 2 geschafft!', s:'Plus heisst dazuschieben, minus heisst wegschieben. Aber was tust du, wenn Steinchen fehlen? Das zeigt Teil 3.', end:true } ] },
+  { name:'Der kleine Magier', schritte:[
+    { t:'Nur fünf Steinchen', s:'In jeder Rille liegen nur fünf Steinchen: oben eines, das ist die 5, und unten vier, die zusammen 4 ergeben. Mehr als 9 geht in einer Rille nicht. Beim Rechnen können darum Steinchen fehlen.' },
+    { t:'Rechne 3 + 1', s:'Der Abakus zeigt 3. Unten ist noch ein Steinchen frei. Schiebe es dazu.', start:3, v:4, ja:'3 + 1 = 4.' },
+    { t:'Jetzt fehlen Steinchen', s:'Der Abakus zeigt 4. Jetzt soll noch + 2 gerechnet werden. Unten sind aber keine zwei Steinchen mehr frei. Hier hilft der kleine Magier: Das ist die Zahl 5.', start:4 },
+    { t:'Die kleinen Freunde', s:'Zwei Zahlen, die zusammen 5 ergeben, sind kleine Freunde: 1 und 4, 2 und 3. Der kleine Magier 5 hilft unter einer Bedingung: Wenn die 5 kommt, muss der kleine Freund der Zahl gehen, die du addieren willst.', start:4 },
+    { t:'Rechne 4 + 2', s:'Der kleine Freund von 2 ist 3. Also: Die 5 kommt (das Steinchen oben zum Balken), und die 3 geht (drei Steinchen unten weg).', start:4, v:6, ja:'Die 5 ist gekommen, die 3 ist gegangen: 4 + 2 = 6.' },
+    { t:'Wer ist der kleine Freund?', s:'Der Abakus zeigt 3. Du willst + 4 rechnen, aber unten fehlen Steinchen. Wer ist der kleine Freund von 4?', start:3, frage:{ opts:['1', '2', '4', '6'], r:0, ja:'4 und 1 ergeben zusammen 5.' } },
+    { t:'Rechne 3 + 4', s:'Der kleine Freund von 4 ist 1. Die 5 kommt, die 1 geht.', start:3, v:7, ja:'3 + 4 = 7.' },
+    { t:'Rechne 2 + 3', s:'Der kleine Freund von 3 ist 2. Die 5 kommt, die 2 geht.', start:2, v:5, ja:'2 + 3 = 5.' },
+    { t:'Teil 3 geschafft!', s:'Der kleine Magier 5 kommt, der kleine Freund geht. In Teil 4 geht es in die andere Richtung.', end:true } ] },
+  { name:'Subtrahieren mit den kleinen Freunden', schritte:[
+    { t:'In die andere Richtung', s:'Auch beim Subtrahieren können Steinchen fehlen. Dann helfen wieder der kleine Magier 5 und die kleinen Freunde.' },
+    { t:'Rechne 7 − 2', s:'Der Abakus zeigt 7. Geht das direkt? Ja: Schiebe unten zwei Steinchen weg.', start:7, v:5, ja:'7 − 2 = 5.' },
+    { t:'Jetzt fehlen Steinchen', s:'Der Abakus zeigt 5. Jetzt soll − 3 gerechnet werden. Unten liegen aber keine drei Steinchen. Und nur die 5 wegzuschieben, wäre zu viel.', start:5 },
+    { t:'Rechne 5 − 3', s:'Der kleine Freund von 3 ist 2. Diesmal kommt die 2 (zwei Steinchen unten dazu), und der kleine Magier 5 geht (das Steinchen oben weg).', start:5, v:2, ja:'Die 2 ist gekommen, die 5 ist gegangen: 5 − 3 = 2.' },
+    { t:'Die Regel', s:'Beim Addieren kommt der kleine Magier 5, und der kleine Freund geht. Beim Subtrahieren geht der kleine Magier 5, und der kleine Freund kommt.', start:2 },
+    { t:'Was passiert bei 7 − 3?', s:'Der Abakus zeigt 7. Unten liegen nur zwei Steinchen, du willst aber 3 wegnehmen.', start:7, frage:{ opts:['Die 5 kommt, die 2 geht', 'Die 2 kommt, die 5 geht', 'Die 3 kommt, die 5 geht'], r:1, ja:'Der kleine Freund von 3 ist 2. Beim Subtrahieren kommt der Freund, und die 5 geht.' } },
+    { t:'Rechne 7 − 3', s:'Die 2 kommt, die 5 geht.', start:7, v:4, ja:'7 − 3 = 4.' },
+    { t:'Rechne 6 − 4', s:'Der kleine Freund von 4 ist 1. Die 1 kommt, die 5 geht.', start:6, v:2, ja:'6 − 4 = 2.' },
+    { t:'Teil 4 geschafft!', s:'Jetzt fehlt nur noch der grosse Magier. Er löst alle Aufgaben.', end:true } ] },
+  { name:'Die grossen Freunde', schritte:[
+    { t:'Wenn auch die 5 nicht hilft', s:'Manchmal fehlen unten Steinchen, und auch der kleine Magier 5 kann nicht helfen. Dann kommen die grossen Freunde ins Spiel.' },
+    { t:'Rechne 3 + 4', s:'Der Abakus zeigt 3. Unten fehlen Steinchen, also helfen zuerst die kleinen Freunde: Der Freund von 4 ist 1. Die 1 geht, und der kleine Magier 5 kommt.', start:3, v:7, ja:'3 + 4 = 7.' },
+    { t:'Nochmals + 4', s:'Der Abakus zeigt 7. Unten sind keine vier Steinchen frei, und die 5 liegt schon am Lösungsbalken. Jetzt kommt der grosse Magier: Das ist die Zahl 10.', start:7 },
+    { t:'Die grossen Freunde', s:'Zwei Zahlen, die zusammen 10 ergeben, sind grosse Freunde: 1 und 9, 2 und 8, 3 und 7, 4 und 6, 5 und 5. Wie bei den kleinen Freunden gilt: Wenn der grosse Magier 10 kommt, muss der grosse Freund gehen.', start:7 },
+    { t:'Rechne 7 + 4', s:'Der grosse Freund von 4 ist 6. Die 6 geht (bei den Einern das Steinchen oben und eines unten weg), und die 10 kommt (ein Steinchen bei den Zehnern dazu).', start:7, v:11, ja:'Die 6 ist gegangen, die 10 ist gekommen: 7 + 4 = 11.' },
+    { t:'Wer ist der grosse Freund?', s:'Der Abakus zeigt 9. Du willst + 3 rechnen. Wer ist der grosse Freund von 3?', start:9, frage:{ opts:['2', '6', '7', '13'], r:2, ja:'3 und 7 ergeben zusammen 10.' } },
+    { t:'Rechne 9 + 3', s:'Der grosse Freund von 3 ist 7. Die 7 geht, die 10 kommt.', start:9, v:12, ja:'9 + 3 = 12.' },
+    { t:'Rechne 8 + 5', s:'Der grosse Freund von 5 ist 5. Die 5 geht, die 10 kommt.', start:8, v:13, ja:'8 + 5 = 13.' },
+    { t:'Und beim Subtrahieren?', s:'Das zeigt der Film nicht mehr, es geht aber genau umgekehrt: Der grosse Magier 10 geht, und der grosse Freund kommt. Rechne 11 − 4: Die 10 geht, die 6 kommt.', start:11, v:7, ja:'11 − 4 = 7.' },
+    { t:'Alle fünf Teile geschafft!', s:'Du kennst jetzt alle Tricks aus den fünf Filmen. Probiere sie bei «Rechnen» mit eigenen Aufgaben aus.', end:true } ] } ];
+const AB_FILME = (BY_ID.abakus && BY_ID.abakus.videos) || [];
+{ const T = ab('TeilName'); AB_TEILE.forEach((t, k) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ab-teil'; b.dataset.t = k; b.textContent = k + 1; b.setAttribute('aria-label', 'Teil ' + (k + 1) + ': ' + t.name);
+    b.addEventListener('click', () => abTeil(k)); T.before(b); }); }
+// Film zum Lernteil: erst nach dem Antippen laden, statt des Abakus zeigen
+function abFilm(an){ const F = AB_FILME[AB.teil], V = ab('Video'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); AB.film = !!an && !!F && !!F.embed;
+  V.innerHTML = AB.film ? '<div class="vid-frame"><iframe src="' + esc(F.embed) + '" title="' + esc(F.title) + '" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
+    '<a class="vid-src" href="' + esc(F.url) + '" target="_blank" rel="noopener noreferrer">Startet der Film nicht? Bei YouTube öffnen ↗</a>' : '';
+  V.classList.toggle('hidden', !AB.film); $('#abCanvas').classList.toggle('hidden', AB.film); ab('Val').classList.toggle('hidden', AB.film);
+  ab('Film').classList.toggle('hidden', !F); if (F) ab('Film').textContent = AB.film ? '✕ Film schliessen' : '🎬 Film ' + (AB.teil + 1) + ' ansehen' + (F.dauer ? ' (' + F.dauer + ')' : '');
+  if (AB.film && typeof stopSpeech === 'function') stopSpeech(); }
+ab('Film').addEventListener('click', () => abFilm(!AB.film));
+function abChips(){ ab('Teile').querySelectorAll('.ab-teil').forEach(b => { const n = +b.dataset.t; b.classList.toggle('on', n === AB.teil); b.classList.toggle('ok', AB.fertig.has(n)); b.setAttribute('aria-pressed', n === AB.teil);
+    b.setAttribute('aria-label', 'Teil ' + (n + 1) + ': ' + AB_TEILE[n].name + (AB.fertig.has(n) ? ' (geschafft)' : '')); }); }
+function abTeil(k){ AB.teil = k; abFilm(false); abSet(0); abChips(); ab('TeilName').textContent = AB_TEILE[k].name; abLearn(0); }
+function abLearn(i){ AB.mode = 'learn'; AB.step = i; AB.hilf = false; const TL = AB_TEILE[AB.teil], L = TL.schritte[i], ziel = 'v' in L, F = L.frage;
+  if ('start' in L) abSet(L.start); if (F && 'zeige' in F) abSet(F.zeige);
+  AB.ok = !ziel && !F; AB.sperre = !!F;   /* bei einer Frage bleibt der Abakus stehen */
+  ab('Task').textContent = 'Schritt ' + (i + 1) + ' von ' + TL.schritte.length + ': ' + L.t; ab('Sub').textContent = L.s; ab('Msg').textContent = ''; ab('Msg').className = 'ab-msg';
+  ab('Next').classList.toggle('hidden', ziel || !!F); ab('Next').textContent = !L.end ? 'Weiter ▶' : AB.teil < AB_TEILE.length - 1 ? 'Weiter mit Teil ' + (AB.teil + 2) + ' ▶' : '➕ Zum Rechnen';
+  ab('Check').classList.add('hidden'); ab('Hint').classList.toggle('hidden', !ziel); ab('Reset').classList.toggle('hidden', !!F); ab('Reset').textContent = 'start' in L ? '↺ Nochmals von vorn' : '↺ Alles wegschieben';
+  const O = ab('Opts'); O.innerHTML = ''; O.classList.toggle('hidden', !F);
+  if (F) F.opts.forEach((o, k) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = o;
+    b.addEventListener('click', () => { if (AB.ok) return;
+      if (k === F.r){ AB.ok = true; ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = 'Richtig! ' + F.ja; ab('Next').classList.remove('hidden'); abVal(true); if (typeof chime === 'function') chime(); }
+      else { b.disabled = true; ab('Msg').className = 'ab-msg no'; ab('Msg').textContent = 'Noch nicht. Überlege nochmals.'; } }); O.append(b); });
+  abVal(!(F && 'zeige' in F)); if (L.end){ AB.fertig.add(AB.teil); abChips(); }
+  if (ziel && abValue() === L.v) abChanged(); }
+/* Der Rechenweg Rille für Rille, von links nach rechts, in den Worten der Filme: direkt, mit den kleinen Freunden (5) oder mit den grossen Freunden (10).
+   vz 1 = dazuzählen, -1 = wegnehmen. Gibt die Sätze zurück; .ende ist die Zahl, die am Schluss dasteht. */
+function abWeg(a, b, vz){ const d = [0, 0, 0, 0], bd = [0, 0, 0, 0], N = ['Tausendern', 'Hundertern', 'Zehnern', 'Einern'], S = [];
+  for (let c=3, v=a; c>=0; c--){ d[c] = v % 10; v = Math.floor(v/10); } for (let c=3, v=b; c>=0; c--){ bd[c] = v % 10; v = Math.floor(v/10); }
+  const st = n => n === 1 ? '1 Steinchen' : n + ' Steinchen';
+  function plus(c, n, still){ if (c < 0) return; const x = d[c], l = x % 5, u = x >= 5;
+    if (n < 5 ? l + n <= 4 : !u && l + n - 5 <= 4){ d[c] += n; if (!still) S.push('Bei den ' + N[c] + ' geht + ' + n + ' direkt.'); }
+    else if (n < 5 && !u){ d[c] += n; S.push('Bei den ' + N[c] + ' fehlen Steinchen für + ' + n + '. Die kleinen Freunde helfen: Die 5 kommt, die ' + (5 - n) + ' geht.'); }
+    else { const f = 10 - n, direkt = c > 0 && d[c - 1] % 5 < 4;
+      S.push('Bei den ' + N[c] + ' fehlen Steinchen für + ' + n + '. Die grossen Freunde helfen: Die ' + f + ' geht, die 10 kommt' + (c > 0 ? direkt ? ' (' + st(1) + ' bei den ' + N[c - 1] + ' dazu).' : ' (bei den ' + N[c - 1] + ' + 1).' : '.'));
+      if (f < 5 && x % 5 < f) S.push('Damit die ' + f + ' gehen kann: Die ' + (5 - f) + ' kommt, die 5 geht.'); d[c] -= f; plus(c - 1, 1, true); } }
+  function minus(c, n, still){ if (c < 0) return; const x = d[c], l = x % 5, u = x >= 5;
+    if (n < 5 ? l >= n : u && l >= n - 5){ d[c] -= n; if (!still) S.push('Bei den ' + N[c] + ' geht − ' + n + ' direkt.'); }
+    else if (n < 5 && u){ d[c] -= n; S.push('Bei den ' + N[c] + ' fehlen Steinchen für − ' + n + '. Die kleinen Freunde helfen: Die ' + (5 - n) + ' kommt, die 5 geht.'); }
+    else { const f = 10 - n, direkt = c > 0 && d[c - 1] % 5 > 0;
+      S.push('Bei den ' + N[c] + ' fehlen Steinchen für − ' + n + '. Die grossen Freunde helfen: Die 10 geht' + (c > 0 ? direkt ? ' (' + st(1) + ' bei den ' + N[c - 1] + ' weg)' : ' (bei den ' + N[c - 1] + ' − 1)' : '') + ', die ' + f + ' kommt.');
+      if (f < 5 && !u && l + f > 4) S.push('Damit die ' + f + ' kommen kann: Die 5 kommt, die ' + (5 - f) + ' geht.'); minus(c - 1, 1, true); d[c] += f; } }
+  for (let c=0;c<4;c++) if (bd[c]) (vz > 0 ? plus : minus)(c, bd[c], false);
+  S.ende = d[0]*1000 + d[1]*100 + d[2]*10 + d[3]; return S; }
 // Rechenaufgaben: zuerst die erste Zahl einstellen, dann die zweite dazuzählen oder wegnehmen
 function abMakeTask(r){ const R = (a, b) => a + Math.floor(Math.random()*(b - a + 1)); let a, b, op = '+';
   if (r < 2){ a = R(1, 4); b = R(1, 9 - a); }
   else if (r < 4){ a = R(11, 43); b = R(11, 45); if (a % 10 + b % 10 > 9) b -= b % 10 - Math.max(0, 9 - a % 10); }
-  else if (r < 6){ a = R(15, 58); b = R(6, 29); if (a % 10 + b % 10 < 10) b += 10 - (a % 10 + b % 10); }
+  else if (r < 6){ a = R(15, 58); if (a % 10 === 0) a += R(1, 9); b = R(6, 29); if (a % 10 + b % 10 < 10) b += 10 - (a % 10 + b % 10); }
   else { op = '−'; a = R(25, 98); b = R(3, a - 5); }
   return { a, b, op, res:op === '+' ? a + b : a - b, phase:0 }; }
 function abCalc(r){ AB.mode = 'calc'; AB.round = r; if (r === 0){ AB.score = 0; AB.res = []; } AB.task = abMakeTask(r); abShowTask(); }
 function abShowTask(){ const T = AB.task, stars = Array.from({ length:8 }, (_, i) => i < AB.res.length ? (AB.res[i] ? '⭐' : '▫️') : '·').join(' ');
-  ab('Task').textContent = 'Aufgabe ' + (AB.round + 1) + ' von 8:  ' + T.a + ' ' + T.op + ' ' + T.b + ' = ?   ' + stars;
+  ab('Task').innerHTML = 'Aufgabe ' + (AB.round + 1) + ' von 8: &nbsp;' + T.a + ' ' + T.op + ' ' + T.b + ' = ?<span class="ab-sterne" aria-hidden="true">' + stars + '</span>';
   ab('Sub').textContent = T.phase === 0 ? 'Stelle zuerst die Zahl ' + T.a + ' auf dem Abakus ein.' : (T.op === '+' ? 'Jetzt schiebe ' + T.b + ' dazu.' : 'Jetzt nimm ' + T.b + ' weg.') + ' Was zeigt der Abakus? Drücke dann «Prüfen».';
   ab('Msg').textContent = ''; ab('Msg').className = 'ab-msg'; ab('Next').classList.add('hidden'); ab('Check').classList.toggle('hidden', T.phase === 0); ab('Hint').classList.toggle('hidden', T.phase === 0); abVal(T.phase === 0); }
-function abHintText(){ const T = AB.task, d = [Math.floor(T.b/1000) % 10, Math.floor(T.b/100) % 10, Math.floor(T.b/10) % 10, T.b % 10], parts = [];
-  ['Tausender', 'Hunderter', 'Zehner', 'Einer'].forEach((n, c) => { if (d[c]) parts.push(d[c] + ' ' + n); });
-  let s = T.b + ' sind ' + parts.join(' und ') + '. ' + (T.op === '+' ? 'Schiebe in jeder Rille so viele Steinchen dazu.' : 'Nimm in jeder Rille so viele Steinchen weg.');
-  if (T.op === '+' && T.a % 10 + T.b % 10 > 9) s += ' Reichen die Einer nicht? Dann gibt es 1 Zehner mehr, und von den Einern bleibt der Rest: 10 Einer sind 1 Zehner.';
-  if (T.op === '−' && T.a % 10 < T.b % 10) s += ' Reichen die Einer nicht? Nimm 1 Zehner weg und lege dafür 10 Einer dazu.';
-  return s; }
+function abHintText(){ const T = AB.task; return T.a + ' ' + T.op + ' ' + T.b + ': ' + abWeg(T.a, T.b, T.op === '+' ? 1 : -1).join(' '); }
+function abFrei(){ AB.mode = 'frei'; AB.task = null; ab('Task').textContent = 'Frei ausprobieren'; ab('Sub').textContent = 'Schiebe die Steinchen, wie du willst. Darunter steht immer, welche Zahl der Abakus zeigt.';
+  ab('Msg').textContent = ''; ab('Msg').className = 'ab-msg'; ab('Next').classList.add('hidden'); ab('Check').classList.add('hidden'); ab('Hint').classList.add('hidden'); abVal(true); }
 function abChanged(){ const v = abValue();
-  if (AB.mode === 'learn'){ abVal(true); const L = AB_LEARN[AB.step]; if ('v' in L && !AB.ok && v === L.v){ AB.ok = true; ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = ['Richtig! ', 'Super! ', 'Genau so! '][AB.step % 3] + 'Der Abakus zeigt ' + v + '.'; ab('Next').classList.remove('hidden'); if (typeof chime === 'function') chime(); } }
-  else if (AB.task && AB.task.phase === 0){ abVal(true); if (v === AB.task.a){ AB.task.phase = 1; setTimeout(() => { abShowTask(); ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = 'Gut, das ist ' + AB.task.a + '.'; }, 350); } } }
+  if (AB.mode === 'learn'){ const L = abSchritt(); abVal(!(L.frage && 'zeige' in L.frage) || AB.ok);
+    if ('v' in L && !AB.ok && v === L.v){ AB.ok = true; AB.hilf = false; ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = ['Richtig! ', 'Super! ', 'Genau so! '][AB.step % 3] + (L.ja || 'Der Abakus zeigt ' + v + '.'); ab('Next').classList.remove('hidden'); ab('Hint').classList.add('hidden'); if (typeof chime === 'function') chime(); } }
+  else if (AB.mode === 'frei') abVal(true);
+  else if (AB.task && AB.task.phase === 0){ abVal(true); if (v === AB.task.a){ AB.task.phase = 1; setTimeout(() => { if (AB.mode !== 'calc' || !AB.task || AB.task.phase !== 1) return; abShowTask(); ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = 'Gut, das ist ' + AB.task.a + '.'; }, 350); } } }
 ab('Check').addEventListener('click', () => { const T = AB.task, v = abValue(); if (!T || T.phase !== 1) return;
   if (v === T.res){ AB.res.push(!T.tried); if (!T.tried) AB.score++; ab('Msg').className = 'ab-msg ok'; ab('Msg').textContent = 'Richtig! ' + T.a + ' ' + T.op + ' ' + T.b + ' = ' + T.res + '.'; abVal(true); if (typeof chime === 'function') chime();
     T.phase = 2; ab('Check').classList.add('hidden'); ab('Hint').classList.add('hidden'); ab('Next').classList.remove('hidden'); ab('Next').textContent = AB.round < 7 ? 'Nächste Aufgabe ▶' : 'Fertig ▶'; }
-  else { ab('Msg').className = 'ab-msg no'; ab('Msg').textContent = T.tried ? 'Noch nicht. Der Abakus zeigt ' + v + '. ' + abHintText() : 'Noch nicht ganz. Zähle nochmals nach, oder schau dir den Tipp an.'; T.tried = true; } });
-ab('Hint').addEventListener('click', () => { if (AB.task){ AB.task.tried = true; ab('Msg').className = 'ab-msg'; ab('Msg').textContent = abHintText(); } });
+  else { ab('Msg').className = 'ab-msg no'; ab('Msg').textContent = T.tried ? 'Noch nicht. Der Abakus zeigt ' + v + '. Stelle wieder ' + T.a + ' ein und rechne so: ' + abHintText() : 'Noch nicht ganz. Zähle nochmals nach, oder schau dir den Tipp an.'; T.tried = true; } });
+ab('Hint').addEventListener('click', () => {
+  if (AB.mode === 'learn'){ const L = abSchritt(); if ('v' in L && !AB.ok){ AB.hilf = true; ab('Msg').className = 'ab-msg'; ab('Msg').textContent = 'Die leuchtenden Steinchen musst du noch schieben. Der Pfeil zeigt die Richtung.'; } return; }
+  if (AB.task){ AB.task.tried = true; ab('Msg').className = 'ab-msg'; ab('Msg').textContent = 'Von ' + AB.task.a + ' aus: ' + abHintText(); } });
 ab('Next').addEventListener('click', () => {
-  if (AB.mode === 'learn'){ if (AB_LEARN[AB.step].end) abMode('calc'); else abLearn(AB.step + 1); return; }
+  if (AB.mode === 'learn'){ const TL = AB_TEILE[AB.teil]; if (!TL.schritte[AB.step].end) abLearn(AB.step + 1); else if (AB.teil < AB_TEILE.length - 1) abTeil(AB.teil + 1); else abMode('calc'); return; }
   if (AB.round >= 8){ abSet(0); abCalc(0); return; }
   if (AB.round < 7){ abSet(0); abCalc(AB.round + 1); return; }
-  const k = AB.score; ab('Task').textContent = (k === 8 ? '🏆 Alle 8 Aufgaben auf Anhieb gelöst!' : k >= 6 ? '🎉 ' + k + ' von 8 auf Anhieb gelöst, sehr gut!' : '👍 ' + k + ' von 8 auf Anhieb gelöst. Übung macht den Meister!') + '   ' + AB.res.map(r => r ? '⭐' : '▫️').join(' ');
+  const k = AB.score; ab('Task').innerHTML = (k === 8 ? '🏆 Alle 8 Aufgaben auf Anhieb gelöst!' : k >= 6 ? '🎉 ' + k + ' von 8 auf Anhieb gelöst, sehr gut!' : '👍 ' + k + ' von 8 auf Anhieb gelöst. Übung macht den Meister!') + '<span class="ab-sterne" aria-hidden="true">' + AB.res.map(r => r ? '⭐' : '▫️').join(' ') + '</span>';
   ab('Sub').textContent = 'So rechneten die Kinder in der römischen Schule.'; ab('Msg').textContent = ''; ab('Next').textContent = 'Nochmals rechnen'; AB.round = 8; AB.task = null;
   if (k === 8 && typeof burst === 'function') burst(); });
-ab('Reset').addEventListener('click', () => { abSet(0); abChanged(); });
-function abMode(m){ $('#abTabs').querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); }); abSet(0); if (m === 'learn') abLearn(0); else abCalc(0); }
+ab('Reset').addEventListener('click', () => { const L = abSchritt(); abSet(L && 'start' in L ? L.start : 0); abChanged(); });
+function abMode(m){ $('#abTabs').querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); });
+  abFilm(false); abSet(0); AB.sperre = false; AB.hilf = false; ab('Teile').classList.toggle('hidden', m !== 'learn'); ab('Opts').classList.add('hidden'); ab('Reset').classList.remove('hidden'); ab('Reset').textContent = '↺ Alles wegschieben';
+  if (m === 'learn') abTeil(AB.teil); else if (m === 'calc') abCalc(0); else abFrei(); }
 $('#abTabs').querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => abMode(b.dataset.m)));
 document.querySelectorAll('[data-abclose]').forEach(b => b.addEventListener('click', () => closeModal()));
 $('#abgame').addEventListener('click', e => { if (e.target.id === 'abgame') closeModal(); });
