@@ -1294,7 +1294,8 @@ const AQUA = { x0:-176, x1:-101.5, z:-29, y0:9.6, y1:7.2 }; // Aquädukt von den
 const CAMP = [-42, -106];                             // Legionslager vor dem Nordtor
 const DRILL = rect(-16, -100, 7.5, 5, 0);             // Übungsplatz
 const LIMES = { z:-126, x0:-104, x1:104, towers:[-90, -54, -20, 20, 54, 90] }; // Grenze ohne Fluss: Graben, Palisade, Wachtürme, Tor an der Strasse nach Norden
-const ROADWORK = { x0:-2.3, zc:92.8, rw:3.2 };       // Baustelle der neuen Strasse, die nach Westen abzweigt
+const ROADWORK = { x0:-2.1, zc:92.6, hw:1.8, len:11.7 };   // Baustelle der neuen Strasse nach Westen: Rand der Hauptstrasse, Mitte, halbe Breite mit Randsteinen, Länge
+function roadworkD(x, z){ const R = ROADWORK; return Math.hypot(Math.max(R.x0 - R.len - x, 0, x - R.x0), Math.max(Math.abs(z - R.zc) - R.hw, 0)); }   // Abstand zum Graben der Baustelle
 const FIELD = rect(107.5, -60, 5.5, 5.2, 0.1);         // Romulus zieht die Furche, am Fluss wie die Geschichte mit der Wölfin
 const PATHS = [
   [[0,140],[0,80]], [[0,-80],[0,-140]], [[-98,1],[-140,1]], [[98,1],[112,1]],   // die grossen Strassen aus den Toren
@@ -1303,7 +1304,7 @@ const PATHS = [
   [[-112,1],[-111,-20]],                              // zum Aquädukt
   [[0,-93],[-36,-93],[-42,-99]],                      // zum Legionslager
   [[0,-98],[10,-98]],                                 // zur Schildkröte
-  [[-10,92],[-3,92]]                                  // zur Baustelle an der Strasse
+  [[-14.6,92.6],[-2.4,92.6]]                          // die Baustelle der neuen Strasse
 ];
 /* Gepflasterte Strassen (Breite): das Raster, die Gassen der Altstadt und die Ausfallstrassen */
 const STREETS = (() => { const S = [];
@@ -1332,7 +1333,13 @@ function limesDitchMask(x, z){ const lz = Math.abs(z - LIMES.z - LD_Z); if (lz >
 const TH_PIT = { x0:2.475, x1:6.9, z0:0.6, z1:6.7, y:-0.95 }, TH_PIT_D = 1.3;
 function thermPit(x, z){ const lx = x - THERMEN[0], lz = z - THERMEN[1]; return lx > TH_PIT.x0 && lx < TH_PIT.x1 && lz > TH_PIT.z0 && lz < TH_PIT.z1 ? 1 : 0; }
 function amphiE(x, z){ return Math.hypot((x - AMPHI.x)/AMPHI.rx, (z - AMPHI.z)/AMPHI.rz); }
-function groundH(x,z){
+/* Die Baustelle der neuen Strasse liegt auf einer eingeebneten Fläche auf der Höhe der Hauptstrasse; ringsum läuft sie weich ins Gelände aus */
+let RW_LVL = null;
+function groundH(x, z){ const h = groundRaw(x, z), R = ROADWORK, dx = Math.max(R.x0 - R.len - 2.4 - x, 0, x - R.x0 - 0.3), dz = Math.max(Math.abs(z - R.zc) - R.hw - 2.6, 0);
+  if (dx > 2.6 || dz > 2.6) return h;
+  if (RW_LVL === null) RW_LVL = groundRaw(R.x0, R.zc);
+  return h + (RW_LVL - h)*(1 - sstep(0, 2.6, Math.hypot(dx, dz))); }
+function groundRaw(x,z){
   const r = Math.hypot(x,z), dr = Math.abs(x - riverX(z));
   // Eine weite, flache Ebene; in der Stadt fast ganz eben
   let h = (fbm(x*0.03+11.3, z*0.03+4.7, 4) - 0.5) * 0.6;
@@ -1364,7 +1371,7 @@ const P = {
   romulus:[111, 60], gruendung:[100.6, -57.5], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
   toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[9.6, -3.6], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
-  strasse:[-5.2, 95.2], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[50.6, 62.5],
+  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[50.6, 62.5],
   aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.56, -15.6], latrine:[16, -24.2]
 };
 const START = { x:0, z:104, yaw:0 };
@@ -1385,24 +1392,26 @@ function addSplat(mat){
       'diffuseColor.rgb *= clamp(_sdet, 0.25, 2.5) * mix(0.88, 1.12, clamp(_sm*0.5, 0.0, 1.0)); }'
   });
 }
-/* Schneidet ein Rechteck genau aus dem Gelände: Die betroffenen Felder des Rasters werden entlang der Kanten des Rechtecks geteilt,
-   die Stücke im Inneren fallen weg. So ragt kein Gelände in einen Raum, der tiefer liegt (Heizraum der Thermen). */
-function terrainCut(g, size, segs, rc){
-  const cs = size/segs, h = size/2, pos = Array.from(g.attributes.position.array), uv = Array.from(g.attributes.uv.array), src = g.index.array, idx = [];
-  const i0 = Math.max(0, Math.floor((rc.x0 + h)/cs)), i1 = Math.min(segs - 1, Math.ceil((rc.x1 + h)/cs) - 1), j0 = Math.max(0, Math.floor((rc.z0 + h)/cs)), j1 = Math.min(segs - 1, Math.ceil((rc.z1 + h)/cs) - 1);
-  for (let c=0; c<segs*segs; c++){ const i = c % segs, j = (c - i)/segs; if (i >= i0 && i <= i1 && j >= j0 && j <= j1) continue; for (let k=0;k<6;k++) idx.push(src[c*6 + k]); }
+/* Schneidet Rechtecke genau aus dem Gelände: Die betroffenen Felder des Rasters werden entlang der Kanten der Rechtecke geteilt,
+   die Stücke im Inneren fallen weg. So ragt kein Gelände in einen Raum, der tiefer liegt (Heizraum der Thermen, Graben der Strassenbaustelle). */
+function terrainCut(g, size, segs, rcs){
+  const cs = size/segs, h = size/2, pos = Array.from(g.attributes.position.array), uv = Array.from(g.attributes.uv.array), src = g.index.array, idx = [], hit = new Map();
+  for (const rc of rcs){ const i0 = Math.max(0, Math.floor((rc.x0 + h)/cs)), i1 = Math.min(segs - 1, Math.ceil((rc.x1 + h)/cs) - 1), j0 = Math.max(0, Math.floor((rc.z0 + h)/cs)), j1 = Math.min(segs - 1, Math.ceil((rc.z1 + h)/cs) - 1);
+    for (let j=j0; j<=j1; j++) for (let i=i0; i<=i1; i++){ const c = j*segs + i; if (!hit.has(c)) hit.set(c, []); hit.get(c).push(rc); } }
+  for (let c=0; c<segs*segs; c++){ if (hit.has(c)) continue; for (let k=0;k<6;k++) idx.push(src[c*6 + k]); }
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
-  for (let j=j0; j<=j1; j++) for (let i=i0; i<=i1; i++){ const xa = i*cs - h, xb = xa + cs, za = j*cs - h, zb = za + cs;
-    const xs = [...new Set([xa, cl(rc.x0, xa, xb), cl(rc.x1, xa, xb), xb])].sort((a, b) => a - b), zs = [...new Set([za, cl(rc.z0, za, zb), cl(rc.z1, za, zb), zb])].sort((a, b) => a - b);
+  for (const [c, list] of hit){ const i = c % segs, j = (c - i)/segs, xa = i*cs - h, xb = xa + cs, za = j*cs - h, zb = za + cs;
+    const xs = [...new Set([xa, xb].concat(...list.map(rc => [cl(rc.x0, xa, xb), cl(rc.x1, xa, xb)])))].sort((a, b) => a - b), zs = [...new Set([za, zb].concat(...list.map(rc => [cl(rc.z0, za, zb), cl(rc.z1, za, zb)])))].sort((a, b) => a - b);
     for (let a=0; a<xs.length - 1; a++) for (let b=0; b<zs.length - 1; b++){ const x0 = xs[a], x1 = xs[a + 1], z0 = zs[b], z1 = zs[b + 1], xm = (x0 + x1)/2, zm = (z0 + z1)/2;
-      if (x1 - x0 < 1e-6 || z1 - z0 < 1e-6 || (xm > rc.x0 && xm < rc.x1 && zm > rc.z0 && zm < rc.z1)) continue;
+      if (x1 - x0 < 1e-6 || z1 - z0 < 1e-6 || list.some(rc => xm > rc.x0 && xm < rc.x1 && zm > rc.z0 && zm < rc.z1)) continue;
       const v = pos.length/3; for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]){ pos.push(x, 0, z); uv.push((x + h)/size, 1 - (z + h)/size); }
       idx.push(v, v + 1, v + 3, v + 1, v + 2, v + 3); } }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.deleteAttribute('normal'); g.setIndex(idx);
 }
 function makeTerrain(size, segs, yOff, hole, cheap){
   const g = new THREE.PlaneGeometry(size, size, segs, segs); g.rotateX(-Math.PI/2);
-  if (!hole) terrainCut(g, size, segs, { x0:THERMEN[0] + TH_PIT.x0, x1:THERMEN[0] + TH_PIT.x1, z0:THERMEN[1] + TH_PIT.z0, z1:THERMEN[1] + TH_PIT.z1 });
+  if (!hole) terrainCut(g, size, segs, [{ x0:THERMEN[0] + TH_PIT.x0, x1:THERMEN[0] + TH_PIT.x1, z0:THERMEN[1] + TH_PIT.z0, z1:THERMEN[1] + TH_PIT.z1 },
+    { x0:ROADWORK.x0 - ROADWORK.len, x1:ROADWORK.x0, z0:ROADWORK.zc - ROADWORK.hw, z1:ROADWORK.zc + ROADWORK.hw }]);
   const p = g.attributes.position, H = new Float32Array(p.count);
   for (let i=0;i<p.count;i++){ const x = p.getX(i), z = p.getZ(i); const y = groundH(x,z) + TH_PIT_D*thermPit(x, z); H[i] = y;
     p.setY(i, y + yOff - (hole && Math.max(Math.abs(x), Math.abs(z)) < hole ? 6 : 0)); }
@@ -1450,7 +1459,8 @@ function terrainSample(x, z, y, ny, out, w){
   const townK = (1 - sstep(-1, 3 + n*2, cityD))*(0.75 + 0.2*n), harborK = 1 - sstep(-0.5, 1.5, rectD(HARBOR, x, z));
   const drillK = (1 - sstep(-0.5, 1.5, rectD(DRILL, x, z)))*0.9, campK = (1 - sstep(6, 10, Math.hypot(x - CAMP[0], z - CAMP[1])))*0.8;
   const arenaK = 1 - sstep(0.62, 0.7, amphiE(x, z));
-  const ldK = limesDitchMask(x, z), dk = Math.max(pathK*0.9, townK, drillK, campK, harborK, ldK);
+  const rwK = (1 - sstep(0.5, 2.4 + n*1.4, roadworkD(x, z)))*0.92;   /* rund um die Strassenbaustelle ist der Boden aufgewühlt */
+  const ldK = limesDitchMask(x, z), dk = Math.max(pathK*0.9, townK, drillK, campK, harborK, ldK, rwK);
   const fK = 1 - sstep(-0.3, 0.3, rectD(FIELD, x, z));
   const dr = Math.abs(x - riverX(z)); const sandK = gravelK(x, z, y);
   out.lerp(TC.moss, (1 - sstep(10, 24, dr)) * sstep(0.55, 0.7, fbm(x*0.12+7, z*0.12-3, 3)) * 0.5);
@@ -3243,6 +3253,7 @@ const STATION_PTS = Object.values(P);
 function nearStation(x,z,m){ for (const p of STATION_PTS) if (Math.hypot(x-p[0], z-p[1]) < m) return true; return false; }
 function slopeAt(x,z){ return Math.hypot(groundH(x+1,z)-groundH(x-1,z), groundH(x,z+1)-groundH(x,z-1))/2; }
 function blocked(x,z,o){
+  if (roadworkD(x, z) < 3.8) return true;   /* Baustelle der Strasse: Graben, Aushub und Vorräte */
   if (o.village && Math.hypot(x - VILLAGE[0], (z - VILLAGE[1])*0.8) < o.village) return true;
   if (o.path && pathDist(x,z) < o.path) return true;
   if (o.river !== undefined && Math.abs(x - riverX(z)) < o.river) return true;
@@ -3359,7 +3370,7 @@ function buildVegetation(){
     for (let x = -104; x >= -140; x -= 3.2) for (const z of [-3.2, 5.2]) pts.push([x, z]);
     for (const v of VILLAS){ const c = Math.cos(v.ry), s = Math.sin(v.ry); for (let k=0;k<6;k++) for (const sd of [-2.4, 2.4]){ const lx = sd, lz = 9 + k*3.2; pts.push([v.x + lx*c + lz*s, v.z - lx*s + lz*c]); } }
     let ri = 0; scatterMulti([[cg.trunk, oakBark, true], [cg.crown, cypLeaf, true]], pts.length + (HQ ? 40 : 22), () => {
-      if (ri < pts.length){ const [x, z] = pts[ri++]; if (Math.abs(x - riverX(z)) < 9) return null; treeCollider(x, z, 0.4); return { x, y:groundH(x,z) - 0.1, z, ry:R(0,TAU), s:R(0.85, 1.1) }; }
+      if (ri < pts.length){ const [x, z] = pts[ri++]; if (Math.abs(x - riverX(z)) < 9 || roadworkD(x, z) < 3.2) return null; treeCollider(x, z, 0.4); return { x, y:groundH(x,z) - 0.1, z, ry:R(0,TAU), s:R(0.85, 1.1) }; }
       const [x, z] = ringPt(105, 200); if (!vegFree(x, z, { path:2.5, station:6, start:6, river:10 })) return null; const s = R(0.7, 1.15); treeCollider(x, z, 0.4*s); return { x, y:groundH(x,z) - 0.1, z, ry:R(0,TAU), s }; }); }
   // Olivenhaine in Reihen und einzelne Olivenbäume
   { const K = MED_KINDS.olive, tg = broadleafGeo(31, Object.assign({ lod }, K)), grove = [];
@@ -3671,7 +3682,7 @@ function inscriptionTex(lines, w, h, bg){ return canvasTex(w, h, (x, W, H) => { 
 /* Randsteine nicht quer über Kreuzungen, Plätze und Tore legen */
 function kerbFree(x, z){ for (const [a, b, w] of STREETS) if (segDist(x, z, a[0], a[1], b[0], b[1]) < w/2 + 0.05) return false;
   if (rectD(FORUM, x, z) < 0.4) return false; for (const [gx, gz] of GATES) if (Math.hypot(x - gx, z - gz) < 5) return false;
-  if (Math.abs(x - ROADWORK.x0) < 0.6 && Math.abs(z - ROADWORK.zc) < ROADWORK.rw/2 + 0.2) return false;   // dieses Stück setzt die Baustelle selbst (es verschwindet, wenn gebaut wird)
+  if (Math.abs(x - ROADWORK.x0 + 0.12) < 0.4 && Math.abs(z - ROADWORK.zc) < ROADWORK.hw) return false;   // diese drei Steine setzt die Baustelle selbst (sie verschwinden, wenn gebaut wird)
   return true; }
 /* Gepflasterte Strasse als Band über dem Gelände (Mitte der Strasse leicht gewölbt) */
 function pavedStrip(ax, az, bx, bz, w, mat, lift, noKerb){ const L = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.ceil(L/1.2)), ux = (bx - ax)/L, uz = (bz - az)/L, px = -uz, pz = ux, pos = [], uv = [], idx = [];
@@ -4840,7 +4851,7 @@ function buildTriumphArch(){
     // Feldherr winkt (beim Halt grüsst er mit erhobenem Arm zum Tempel), der Sklave hält die Krone über seinen Kopf
     const wave = stop ? 0 : Math.sin(t*2.2); Q.gen.arms[1].sh.rotation.set(stop ? -2.9 : -2.4 - wave*0.25, 0, stop ? 0.05 : 0.3); Q.gen.arms[1].el.rotation.x = stop ? -0.05 : -0.3; freeHand(Q.gen, 1);
     Q.g.updateWorldMatrix(true, false); V.set(0.1, 1.15, 0.3); Q.gen.spine.localToWorld(V); gripAt(Q.gen, 0, V, V.clone().set(0, 1, 0)); if (stop){ Q.gen.head.rotation.y = 0; Q.gen.head.rotation.x = -0.15; }
-    if (!stop){ fans[Math.floor(t/2.9 + LEB.rausch(t*0.2)*0.5) % fans.length].head.getWorldPosition(Vf); LEB.schau(Q.gen, Vf); }   /* während der Fahrt schaut er bald diesen, bald jenen Zuschauer an */
+    if (!stop){ fans[((Math.floor(t/2.9 + LEB.rausch(t*0.2)*0.5) % fans.length) + fans.length) % fans.length].head.getWorldPosition(Vf); LEB.schau(Q.gen, Vf); }   /* während der Fahrt schaut er bald diesen, bald jenen Zuschauer an */
     Q.gen.head.updateWorldMatrix(true, false); Q.gen.head.getWorldPosition(V); V.y += 0.22; Q.crown.position.copy(V); Q.crown.rotation.y = Q.g.rotation.y;
     ikWorld(Q.sl, 1, V.clone().add(new THREE.Vector3(0, 0.02, 0))); freeHand(Q.sl, 1); Q.sl.arms[0].sh.rotation.set(0.1, 0, -0.1);
     cols[0].x = B.x; cols[0].z = B.z; cols[1].x = x; cols[1].z = z;
@@ -4994,90 +5005,154 @@ function buildInsulaHouse(){
 
 /* ===================== STRASSENBAU UND MEILENSTEIN ===================== */
 function buildRoadWorks(){
-  /* Baustelle einer neuen Strasse, die von der Hauptstrasse nach Westen abzweigt. Die Arbeit läuft in einer Schleife:
-     1. der Vermesser peilt mit der Groma die Richtung, 2. ein Arbeiter hebt den Graben aus, 3. grosse Steine kommen hinein,
-     4. darüber eine Schicht Kies, 5. zuletzt die Pflastersteine, die festgestampft werden. Ist die Strasse fertig, beginnt alles von vorne. */
-  const R = romMats(), X0 = ROADWORK.x0, ZC = ROADWORK.zc, NC = 12, CW = 0.98, L = NC*CW, CT = 3.0, LAG = { dig:0, stone:3, gravel:5, pave:7 }, T = (NC + LAG.pave)*CT + 8, RW = 3.2;
+  /* Baustelle einer neuen Strasse, die von der Hauptstrasse nach Westen abzweigt. Der Graben ist wirklich aus dem Gelände geschnitten
+     (terrainCut), die neue Strasse schliesst bündig an den Rand der Hauptstrasse an. Gebaut wird Feld um Feld, so wie die Römer es taten:
+     1. der Vermesser peilt mit der Groma die Richtung, Pflöcke und eine Schnur zeigen den Verlauf,
+     2. ein Arbeiter hebt den Graben aus, der Aushub liegt als Wall daneben,
+     3. zuunterst kommt die Packlage aus grossen Steinen, 4. darüber grober Schotter, 5. darauf ein Bett aus Sand, das festgestampft wird,
+     6. zuletzt die Randsteine und das Pflaster. Wer nicht an der Reihe ist, wartet bei seinem Material. Ist die Strasse fertig,
+     ruhen alle kurz, dann läuft die Zeit zurück und der Bau beginnt von vorne. */
+  const R = romMats(), X0 = ROADWORK.x0, ZC = ROADWORK.zc, HW = ROADWORK.hw, L = ROADWORK.len, G = groundH(X0, ZC);
+  const NC = 9, CW = L/NC, CT = 4.0, MOVE = 0.3, LAG = { dig:0, stone:1.75, gravel:3.5, ram:5.25, pave:7 }, T_END = (NC + LAG.pave)*CT, HOLD = 9, BACK = 5, T = T_END + HOLD + BACK, PRE = 12;
+  const KW = 0.22, PW = HW - KW, OV = 0.25;                                        // Randstein, halbe Breite des Pflasters, Überlappung auf die Hauptstrasse
+  const Y = { floor:-0.56, base:-0.43, stone:-0.34, gravel:-0.18, sand:-0.08, top:0.066 };   // Oberkanten der Schichten über dem Gelände
   // Meilenstein an der Hauptstrasse
   { const ms = keep(grp(-3.0, 96.6)); ms.rotation.y = Math.PI/2; wbox(ms, 0.7, 0.3, 0.7, R.stone, 0, 0, 0, 0, 1);
     mk(new THREE.CylinderGeometry(0.26, 0.28, 1.6, 18), new THREE.MeshStandardMaterial({ map:inscriptionTex(['ROMA', 'M · P', 'XX'], 256, 256, '#d8d0c0'), roughness:0.8 }), ms, 0, 1.1, 0, 0, -Math.PI/2, 0).castShadow = true;
     colliders.push({ x:-3.0, z:96.6, r:0.45 }); }
-  const gy0 = groundH(X0 - L/2, ZC), lay = new THREE.Group(); lay.position.set(X0, gy0, ZC); scene.add(lay);   // lokale −x zeigt in Baurichtung (Westen)
-  const strip = (h, y, mat) => { const m = mk(new THREE.BoxGeometry(1, h, RW).translate(-0.5, 0, 0), mat, lay, 0, y, 0); m.castShadow = false; m.receiveShadow = true; return m; };
-  const trench = strip(0.03, 0.02, M('#4a3828', { tex:'dirt' }));
-  const gravel = strip(0.1, 0.1, M('#b0a890', { tex:'grain', rep:3 }));
-  const cobT = R.cobble.map ? R.cobble.map.clone() : null; if (cobT){ cobT.wrapS = cobT.wrapT = THREE.RepeatWrapping; cobT.needsUpdate = true; }
-  const paveM = new THREE.MeshStandardMaterial({ map:cobT, normalMap:R.cobble.normalMap || null, color:R.cobble.color, roughness:0.85 }); const pave = strip(0.08, 0.18, paveM);
-  const kerbs = [-1, 1].map(sd => { const k = mk(new THREE.BoxGeometry(1, 0.2, 0.22).translate(-0.5, 0, 0), M('#b8b0a0', { tex:'stone' }), lay, 0, 0.2, sd*(RW/2 + 0.11)); return k; });
-  // Der Randstein der Hauptstrasse an der Abzweigung: er wird weggenommen, sobald die neue Strasse begonnen wird
-  const gapKerb = mk(new THREE.BoxGeometry(0.22, 0.18, RW + 0.3), M('#b8b0a0', { tex:'stone' }), scene, -2.1 - 0.12, groundH(-2.22, ZC) + 0.06, ZC); keep(gapKerb);
-  const mound = mk(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).rotateZ(Math.PI/2).translate(-0.5, 0, 0), M('#6a523a', { tex:'dirt' }), lay, 0, 0, RW/2 + 1.0); mound.scale.set(1, 0.6, 1);
-  // grosse Steine für das Fundament (Instanzen)
-  const NR = NC*10, rocks = new THREE.InstancedMesh(ROCK_GEOS[3], M('#8a8478', { tex:'stone' }), NR), rr = mulberry32(533), RX = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  for (let i=0;i<NR;i++){ const x = -(i + rr())/NR*L, z = (rr() - 0.5)*(RW - 0.4), s = 0.14 + rr()*0.1; RX.push(x); e.set(rr()*3, rr()*3, rr()*3); q.setFromEuler(e); m4.compose(v.set(x, 0.06, z), q, sc.set(s, s*0.6, s)); rocks.setMatrixAt(i, m4); }
-  rocks.castShadow = true; lay.add(rocks); rocks.frustumCulled = false; const zero = new THREE.Matrix4().makeScale(0, 0, 0), RM = []; for (let i=0;i<NR;i++){ const mm = new THREE.Matrix4(); rocks.getMatrixAt(i, mm); RM.push(mm); }
-  // Vorräte: Steinhaufen, Kieshaufen, Pflastersteine
-  const pile = []; for (let i=0;i<12;i++) pile.push(part(ROCK_GEOS[i%8], '#7e786e', -6 + (i%4)*0.35, 0.12 + Math.floor(i/4)*0.14, -RW/2 - 1.4 + (i%3)*0.25, i, i, 0, 0.24, 0.14, 0.22)); vmesh(pile, lay);
-  mk(new THREE.ConeGeometry(0.9, 0.6, 14), M('#b0a890', { tex:'grain', rep:3 }), lay, -3.2, 0.3, -RW/2 - 1.3).castShadow = true;
-  { const cp = []; for (let i=0;i<14;i++) cp.push(part(new THREE.CylinderGeometry(0.16, 0.18, 0.12, 6), '#9c968a', -9 + (i%5)*0.36, 0.06 + Math.floor(i/5)*0.12, -RW/2 - 1.2 + (i%2)*0.2, 0, i, 0)); vmesh(cp, lay); }
+  /* Erde, Schotter und Sand: die Maserung liegt fest in der Welt, so verzieht sie sich nicht, wenn eine Schicht wächst */
+  const tri = (hex, tex, sc, lo, hi) => { const m = new THREE.MeshStandardMaterial({ color:C(hex), roughness:1, metalness:0 }); addTriplanar(m, tex, sc, lo, hi); return m; };
+  const mEarth = tri('#6e5a44', TEX.dirt.map, 1.1, 0.2, 1.9), mLid = tri('#84705a', TEX.dirt.map, 0.7, 0.25, 1.85), mPit = tri('#5e4c3a', TEX.dirt.map, 0.9, 0.3, 1.7), mRubble = tri('#7f7768', TEX.rockD.map, 3.2, 0.5, 1.3), mSand = tri('#b59c68', TEX.grain.map, 4.5, 0.6, 1.35);
+  const mStone = M('#857e72', { tex:'stone' }), mBase = M('#5e5950', { tex:'stone' }), mPave = M('#a8a296', { tex:'stone' }), mPeb = M('#8e8676', { tex:'stone' });
+  /* fix = immer da (Grube und Schichten, sonst sähe man von weitem ein Loch im Gelände), lay = erscheint erst aus der Nähe. Lokale −x zeigt in Baurichtung (Westen). */
+  const fix = keep(new THREE.Group()); fix.position.set(X0, G, ZC); scene.add(fix);
+  const lay = new THREE.Group(); lay.position.set(X0, G, ZC); scene.add(lay);
+  { const D = -Y.floor, pit = bake(fix, mPit, [ xf(new THREE.PlaneGeometry(L, 2*HW), -L/2, Y.floor, 0, -Math.PI/2, 0, 0), xf(new THREE.PlaneGeometry(L, D), -L/2, Y.floor/2, -HW), xf(new THREE.PlaneGeometry(L, D), -L/2, Y.floor/2, HW, 0, Math.PI, 0),
+      xf(new THREE.PlaneGeometry(2*HW, D), -L, Y.floor/2, 0, 0, Math.PI/2, 0), xf(new THREE.PlaneGeometry(2*HW, D + 0.05), 0, (Y.floor + 0.05)/2, 0, 0, -Math.PI/2, 0) ]); pit.castShadow = false; }
+  const slab = (y0, y1, hw, mat) => { const m = mk(new THREE.BoxGeometry(1, y1 - y0, 2*hw).translate(-0.5, (y0 + y1)/2, 0), mat, fix); m.castShadow = false; m.scale.x = L; return m; };
+  const lid = slab(Y.floor, -0.04, HW, mLid);                  // noch nicht ausgehobener Teil: die Grasnarbe ist schon abgetragen
+  const base = slab(Y.floor, Y.base, HW, mBase), rubble = slab(Y.base, Y.gravel, HW, mRubble), sand = slab(Y.gravel, Y.sand, PW, mSand), paveB = slab(Y.sand, Y.top - 0.004, PW, mPave);
+  // Das Pflaster: gleiche Steine wie auf der Hauptstrasse, das Muster wächst vom Anschluss her
+  const cob = R.cobble, cobT = ['map', 'normalMap'].map(k => { const t = cob[k] ? cob[k].clone() : null; if (t){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; } return t; });
+  const paveM = new THREE.MeshStandardMaterial({ map:cobT[0], normalMap:cobT[1], color:cob.color, roughness:cob.roughness, metalness:0 }); if (cob.normalScale) paveM.normalScale.copy(cob.normalScale);
+  const paveT = mk(new THREE.PlaneGeometry(2*PW, 1).rotateX(-Math.PI/2).rotateY(Math.PI/2).translate(-0.5, 0, 0), paveM, fix, OV, Y.top, 0); paveT.castShadow = false; paveT.scale.x = L + OV;
+  // Randsteine der neuen Strasse (einer je Feld und Seite) und die drei Randsteine der Hauptstrasse, die an der Abzweigung weichen müssen
+  const kerbs = new THREE.InstancedMesh(part(new THREE.BoxGeometry(CW*0.975, 0.33, KW), '#b8b0a0'), VC, NC*2);
+  { const m4 = new THREE.Matrix4(); for (let i=0;i<NC;i++) for (let s=0;s<2;s++) kerbs.setMatrixAt(i*2 + s, m4.makeTranslation(-(i + 0.5)*CW, -0.015, (s ? -1 : 1)*(PW + KW/2))); }
+  kerbs.computeBoundingBox(); kerbs.computeBoundingSphere(); kerbs.receiveShadow = true; fix.add(kerbs);
+  const gap = [-1, 0, 1].map(j => mk(part(new THREE.BoxGeometry(0.22, 0.18, 1.176), '#b8b0a0'), VC, fix, -0.12, 0.06, j*1.2));
+  // Packlage: grosse, kantige Steine (einfache Formen, es sind viele)
+  const rockG = jitter(new THREE.IcosahedronGeometry(1, 1), 0.2, 1.4, 5), NR = HQ ? 300 : 200, rocks = new THREE.InstancedMesh(rockG, mStone, NR);
+  { const rr = mulberry32(533), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (let i=0;i<NR;i++){ const u = (i + rr())/NR*L, z = (rr() - 0.5)*(2*HW - 0.34), s = 0.15 + rr()*0.09, sy = 0.085 + rr()*0.03; e.set((rr() - 0.5)*0.5, rr()*TAU, (rr() - 0.5)*0.5); q.setFromEuler(e); m4.compose(v.set(-u, Y.floor + sy*0.85, z), q, sc.set(s, sy, s)); rocks.setMatrixAt(i, m4); } }
+  rocks.computeBoundingBox(); rocks.computeBoundingSphere(); rocks.castShadow = false; rocks.receiveShadow = true; lay.add(rocks);
+  // Schotter: faustgrosse Steine liegen dicht auf der zweiten Schicht
+  const NP = HQ ? 1100 : 650, pebs = new THREE.InstancedMesh(jitter(new THREE.IcosahedronGeometry(1, 0), 0.25, 1.9, 7), mPeb, NP);
+  { const rr = mulberry32(611), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+    for (let i=0;i<NP;i++){ const u = (i + rr())/NP*L, z = (rr() - 0.5)*(2*HW - 0.16), s = 0.04 + rr()*rr()*0.07; e.set(rr()*3, rr()*3, rr()*3); q.setFromEuler(e); m4.compose(v.set(-u, Y.gravel - s*0.3, z), q, sc.set(s*1.25, s*0.75, s)); pebs.setMatrixAt(i, m4); pebs.setColorAt(i, col.setScalar(0.5 + rr()*0.45)); } }
+  pebs.computeBoundingBox(); pebs.computeBoundingSphere(); pebs.castShadow = false; pebs.receiveShadow = true; lay.add(pebs);
+  // Aushub: mit jedem Stück Graben wächst der Wall auf der Nordseite
+  const heapG = jitter(new THREE.LatheGeometry([[1, 0], [0.9, 0.2], [0.72, 0.48], [0.47, 0.75], [0.2, 0.93], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 12), 0.15, 2.1, 9), NH = NC*2, heaps = new THREE.InstancedMesh(heapG, mEarth, NH), HP = [];
+  { const rr = mulberry32(77); for (let j=0;j<NH;j++) HP.push({ u:0.95 + (j + 0.5 + (rr() - 0.5)*0.5)/NH*(L - 1.2), z:-(HW + 1.6) + (rr() - 0.5)*0.5, r:0.55 + rr()*0.3, h:0.3 + rr()*0.26, ry:rr()*TAU }); }
+  const _hm = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _he = new THREE.Euler(), _hv = new THREE.Vector3(), _hs = new THREE.Vector3(); let heapL = -1;
+  const setHeaps = ld => { if (Math.abs(ld - heapL) < 1e-4) return; heapL = ld; for (let j=0;j<NH;j++){ const h = HP[j], g = Math.max(0, Math.min(1, (ld - j*L/NH)/(L/NH))), r = h.r*(0.45 + 0.55*g); _he.set(0, (h.ry % 0.6) - 0.3, 0); _hq.setFromEuler(_he); _hm.compose(_hv.set(-h.u, 0, h.z), _hq, g > 0 ? _hs.set(r*1.15, h.h*g, r*0.9) : _hs.set(0, 0, 0)); heaps.setMatrixAt(j, _hm); } heaps.instanceMatrix.needsUpdate = true; };
+  setHeaps(L); heaps.computeBoundingBox(); heaps.computeBoundingSphere(); heaps.castShadow = false; heaps.receiveShadow = true; lay.add(heaps);
+  // Pflöcke an beiden Rändern, auf der Nordseite eine Richtschnur
+  { const st = [], SU = [0.5, 3.4, 6.3, 9.2, 11.55]; for (const u of SU) for (const sd of [-1, 1]) st.push(part(new THREE.CylinderGeometry(0.02, 0.028, 0.6, 6), '#8a6a4a', -u, 0.3, sd*(HW + 0.14), sd*0.04, 0, 0.03));
+    st.push(stab(0.006, 0.006, [-SU[0], 0.5, -(HW + 0.15)], [-SU[4], 0.5, -(HW + 0.15)], '#e4d8b4', 4)); vmesh(st, lay).castShadow = false; }
+  // Vorräte am Südrand: grosse Steine, Schotter, Sand, Pflaster- und Randsteine
+  const PU = [5.4, 7.3, 9.2, 11.1], PZ = HW + 1.95;
+  { const rr = mulberry32(91), pile = []; for (let i=0;i<16;i++){ const lv = i < 9 ? 0 : i < 14 ? 1 : 2, a = rr()*TAU, d = (lv === 0 ? 0.62 : lv === 1 ? 0.36 : 0.12)*Math.sqrt(rr()) + 0.08, s = 0.17 + rr()*0.07; pile.push(part(rockG, null, -PU[0] + Math.cos(a)*d, 0.1 + lv*0.17, PZ + Math.sin(a)*d, rr(), rr()*TAU, rr(), s, s*0.6, s)); }
+    vmesh(pile, lay, false, mStone);
+    mk(heapG, mRubble, lay, -PU[1], 0, PZ).scale.set(0.9, 0.5, 0.82); mk(heapG, mSand, lay, -PU[2], 0, PZ, 0, 2.1, 0).scale.set(0.84, 0.44, 0.9);
+    const cp = []; for (let i=0;i<18;i++) cp.push(part(new THREE.BoxGeometry(0.27, 0.14, 0.27), i % 3 ? '#a39d92' : '#99938a', -PU[3] - 0.45 + (i % 3)*0.3, 0.07 + Math.floor(i/9)*0.145, PZ - 0.35 + (Math.floor(i/3) % 3)*0.3, 0, (rr() - 0.5)*0.2, 0));
+    for (let i=0;i<3;i++) cp.push(part(new THREE.BoxGeometry(CW*0.975, 0.22, 0.33), '#b8b0a0', -PU[3] + 0.1, 0.11 + (i === 2 ? 0.22 : 0), PZ + 0.75 + (i === 1 ? 0.36 : i === 2 ? 0.18 : 0), 0, 0.05*(i - 1), 0));
+    vmesh(cp, lay);
+    for (const u of PU) colliders.push({ x:X0 - u, z:ZC + PZ + (u === PU[3] ? 0.25 : 0), r:u === PU[3] ? 0.95 : 0.85 }); }
   // Werkzeuge
   const pick = () => { const g = new THREE.Group(); mk(new THREE.CylinderGeometry(0.02, 0.022, 0.9, 6), R.wood, g, 0, 0.0, 0); mk(new THREE.BoxGeometry(0.42, 0.05, 0.05), METAL.iron(), g, 0.02, 0.43, 0); return g; };
   const shovel = () => { const g = new THREE.Group(); mk(new THREE.CylinderGeometry(0.018, 0.02, 1.1, 6), R.wood, g, 0, 0.0, 0); mk(new THREE.BoxGeometry(0.22, 0.28, 0.02), METAL.iron(), g, 0, -0.66, 0.02); return g; };
-  const mkW = (o, x, z, ry) => { const p = person(scene, Object.assign({ sandals:true }, o), x, z, ry); return p; };
-  const dg = mkW({ skin:'#a87050', hair:'#2b1d12', cloth:'#a08a6a' }, X0 - 0.5, ZC + 0.6, -Math.PI/2); const tPick = fist(pick(), dg.arms[1].hand, 0.35);
-  const sc1 = mkW({ skin:'#b98260', hair:'#3a2616', cloth:'#8a6a4a' }, X0 - 0.5, ZC - 0.7, -Math.PI/2); const stone = mk(ROCK_GEOS[2], M('#8a8478', { tex:'stone' }), scene); stone.scale.set(0.22, 0.13, 0.2);
-  const gv = mkW({ skin:'#c48f6c', hair:'#5a3a22', cloth:'#9a8a6a' }, X0 - 0.5, ZC + 0.7, -Math.PI/2); const tSh = fist(shovel(), gv.arms[1].hand, 0.3);
-  const pv = mkW({ skin:'#b07a58', hair:'#2b1d12', cloth:'#8a7a5a' }, X0 - 0.5, ZC - 0.6, -Math.PI/2); const pStone = mk(new THREE.CylinderGeometry(0.16, 0.18, 0.12, 6), M('#9c968a', { tex:'stone' }), scene);
-  const rm = mkW({ skin:'#b98260', hair:'#c86a2a', cloth:'#8a6a4a' }, X0 - 0.5, ZC + 0.7, -Math.PI/2);
-  const ram = fist(new THREE.Group(), rm.arms[1].hand, 0.2); mk(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), R.wood, ram); mk(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 10), R.wood, ram, 0, -0.65, 0);
+  /* Die fünf Arbeiter. Jeder hat seinen Platz (home, bei seinem Material), geht von dort an den Anfang des Grabens, arbeitet sich Feld um Feld vor
+     und kehrt am Ende zurück. u = Meter ab der Hauptstrasse nach Westen, zl = Meter quer zur neuen Strasse (Süden positiv). */
+  const SP = 1.3, VZ = HW + 0.62, UE = (NC - 1)*CW - 0.3, plen = pts => { let s = 0; for (let i=0;i<pts.length - 1;i++) s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return s; };
+  const along = (pts, s) => { for (let i=0;i<pts.length - 1;i++){ const a = pts[i], b = pts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= d || i === pts.length - 2){ const k = d > 1e-6 ? Math.max(0, Math.min(1, s/d)) : 1; return [a[0] + (b[0] - a[0])*k, a[1] + (b[1] - a[1])*k, Math.atan2(-(b[0] - a[0]), b[1] - a[1])]; } s -= d; } return [pts[0][0], pts[0][1], 0]; };
+  const WK = [], mkW = (o, lag, side, lvl, home, opt) => { const p = person(scene, Object.assign({ sandals:true }, o), X0 - home[0], ZC + home[1], home[1] > 0 ? Math.PI : 0), sd = home[1] > 0 ? 1 : -1, vz = sd*(VZ + WK.length*0.07);
+      const kn = !!(opt && opt.kneel), u0 = kn ? -0.6 : -0.3, uE = kn ? L - 0.6 : UE;      /* der Pflasterer kniet hinter seiner Front, die anderen stehen am Anfang ihres Feldes */
+      const pin = [home, [home[0], vz], [u0 - 0.15, vz], [u0 - 0.15, side], [u0, side]], pout = opt && opt.west ? [[uE, side], [L + 0.6, side], [L + 0.6, vz], [home[0], vz], home] : [[uE, side], [uE, vz], [home[0], vz], home];
+      const w = Object.assign({ p, lag, side, lvl, home, pin, pout, tin:plen(pin)/SP, tout:plen(pout)/SP, yaw:home[1] > 0 ? Math.PI : 0 }, opt || {}); p.col = { x:0, z:0, r:0.32 }; colliders.push(p.col); WK.push(w); return w; };
+  const wDig = mkW({ skin:'#a87050', hair:'#2b1d12', cloth:'#a08a6a' }, LAG.dig, -0.65, Y.floor, [0.3, -2.5], { west:true }); fist(pick(), wDig.p.arms[1].hand, -0.3);
+  const wSto = mkW({ skin:'#b98260', hair:'#3a2616', cloth:'#8a6a4a' }, LAG.stone, 0.6, Y.stone - 0.02, [PU[0], HW + 0.95]); const stone = mk(rockG, mStone, scene); stone.scale.set(0.2, 0.12, 0.18); stone.visible = false;
+  const wGra = mkW({ skin:'#c48f6c', hair:'#5a3a22', cloth:'#9a8a6a' }, LAG.gravel, -0.7, Y.gravel, [PU[1], HW + 0.95]); fist(shovel(), wGra.p.arms[1].hand, 0.3);
+  const wRam = mkW({ skin:'#b98260', hair:'#c86a2a', cloth:'#8a6a4a' }, LAG.ram, 0.65, Y.sand, [PU[2], HW + 0.95]);
+  { const ram = fist(new THREE.Group(), wRam.p.arms[1].hand, 0.2); mk(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), R.wood, ram); mk(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 10), R.wood, ram, 0, -0.65, 0); }
+  const wPav = mkW({ skin:'#b07a58', hair:'#2b1d12', cloth:'#8a7a5a' }, LAG.pave, -0.55, Y.top, [PU[3], HW + 0.95], { kneel:true }); const pStone = mk(new THREE.BoxGeometry(0.27, 0.14, 0.27), mPave, scene); pStone.visible = false;
   // Der Vermesser mit der Groma steht dort, wo die Strasse hinführen wird
   const sx0 = X0 - L - 1.6, gr = new THREE.Group(); gr.position.set(sx0, groundH(sx0, ZC), ZC); scene.add(gr); mk(new THREE.CylinderGeometry(0.02, 0.025, 1.9, 6), R.wood, gr, 0, 0.95, 0);
   const cross = new THREE.Group(); cross.position.y = 1.9; gr.add(cross); for (const r of [0, Math.PI/2]) mk(new THREE.BoxGeometry(0.9, 0.025, 0.025), R.wood, cross, 0, 0, 0, 0, r, 0);
   for (let k=0;k<4;k++){ const a = k*Math.PI/2; mk(new THREE.CylinderGeometry(0.003, 0.003, 0.8, 3), M('#e8dcc0', { tex:null }), cross, Math.cos(a)*0.43, -0.4, Math.sin(a)*0.43); mk(new THREE.ConeGeometry(0.025, 0.06, 6).rotateX(Math.PI), R.bronze, cross, Math.cos(a)*0.43, -0.82, Math.sin(a)*0.43); }
   const sv = person(scene, { skin:'#c48f6c', hair:'#5a3a22', cloth:'#8a7a5a', sandals:true, cloak:'#6a4a3a' }, sx0 - 0.5, ZC, Math.PI/2);
-  for (const p of [dg, sc1, gv, pv, rm]) p.col = { x:0, z:0, r:0.32 }, colliders.push(p.col);
-  colliders.push({ x:sx0, z:ZC, r:0.3 }, { x:sx0 - 0.5, z:ZC, r:0.35 }, { x:X0 - 6, z:ZC - RW/2 - 1.2, r:0.9 }, { x:X0 - 3.2, z:ZC - RW/2 - 1.3, r:0.9 }, { x:X0 - 9, z:ZC - RW/2 - 1.1, r:0.9 });
-  const H = new THREE.Vector3(), Dv = new THREE.Vector3();
-  // Eine Figur arbeitet in der Zelle der Front: zuerst ein paar Schritte dorthin, dann die eigentliche Arbeit
-  const follow = (p, lag, side, c, t, work) => { const f = c/CT - lag, i = Math.max(0, Math.min(NC - 1, Math.floor(f))), k = f - Math.floor(f);
-      const active = f >= 0 && f < NC, xi = X0 - (i + 0.5)*CW, xp = X0 - (Math.max(0, i - 1) + 0.5)*CW, walk = active && i > 0 && k < 0.27;
-      let x = active ? (walk ? xp + (xi - xp)*sstep(0, 0.27, k) : xi) : (f < 0 ? X0 + 1.2 + lag*0.25 : X0 - (NC - 0.5)*CW), z = ZC + side;
-      if (!active && f < 0){ x = X0 + 1.0 + lag*0.3; }
-      p.g.position.set(x, groundH(x, z), z); p.g.rotation.y = -Math.PI/2; p.col.x = x; p.col.z = z; p.spine.rotation.set(0, 0, 0); p.hips.position.y = 0.88;
-      if (walk) walkPose(p, t*6, 1, 0.35, false); else standPose(p);
-      if (active && !walk) work(p, (k - 0.27)/0.73, t, x, z); else if (!walk){ for (const a of p.arms){ a.sh.quaternion.identity(); a.sh.rotation.set(0, 0, 0); a.el.rotation.x = -0.3; } } };
+  colliders.push({ x:sx0, z:ZC, r:0.3 }, { x:sx0 - 0.5, z:ZC, r:0.35 });
+  /* Der offene Graben hält den Besucher auf: vier dünne Schranken rund um das Stück zwischen fertigem Pflaster und noch nicht ausgehobenem Boden; die fünfte ist der Wall aus Aushub */
+  const wl = [0, 1, 2, 3, 4].map(i => { const c = { ax:1e6, az:0, bx:1e6, bz:0, r:i === 4 ? 0.5 : 0.1 }; colliders.push(c); return c; }), seg = (c, ax, az, bx, bz) => { c.ax = ax; c.az = az; c.bx = bx; c.bz = bz; };
+  const H = new THREE.Vector3(), Dv = new THREE.Vector3(), Hb = new THREE.Vector3(), boden = (p, z) => { Hb.set(0, 0.05, z); p.g.localToWorld(Hb); LEB.schau(p, Hb); };
   /* Jeder Arbeiter in seinem eigenen Takt: ein paar Hiebe, Schaufeln oder Stösse, dann kurz verschnaufen */
   const tkD = LEB.takt({ d:1/1.3, form:'schlag', zahl:[3, 6], pause:[1.0, 2.2], seed:57 }), tkG = LEB.takt({ d:1.25, zahl:[2, 5], pause:[1.0, 2.4], seed:58 }), tkR = LEB.takt({ d:1/1.4, form:'schlag', zahl:[4, 7], pause:[0.9, 2.0], seed:59 });
-  const Hb = new THREE.Vector3(), boden = (p, z) => { Hb.set(0, 0.05, z); p.g.localToWorld(Hb); LEB.schau(p, Hb); };
-  anims.push(t => { const c = ((t % T) + T) % T, len = lag => Math.max(0, Math.min(NC, c/CT - lag))*CW;
-    // Schichten der Strasse wachsen hinter den Arbeitern her
-    const ld = len(LAG.dig), ls = len(LAG.stone), lg = len(LAG.gravel), lp = len(LAG.pave), fin = c > (NC + LAG.pave)*CT, fade = fin ? 1 : 1;
-    trench.visible = ld > 0.01; trench.scale.x = Math.max(0.01, ld); gapKerb.visible = ld <= 0.01; mound.visible = ld > 0.01; mound.scale.x = Math.max(0.01, ld - Math.max(0, lp - 0.5));
-    gravel.visible = lg > 0.01; gravel.scale.x = Math.max(0.01, lg); pave.visible = lp > 0.01; pave.scale.x = Math.max(0.01, lp); for (const k of kerbs){ k.visible = pave.visible; k.scale.x = pave.scale.x; }
-    if (cobT) cobT.repeat.set(Math.max(0.01, lp)/1.6, RW/1.6);
-    for (let i=0;i<NR;i++) rocks.setMatrixAt(i, -RX[i] < ls && -RX[i] > lg - 0.2 ? RM[i] : zero); rocks.instanceMatrix.needsUpdate = true;
+  // 1. Graben ausheben mit der Spitzhacke
+  wDig.work = (p, k, t) => { tkD.bei(t, p); const up = tkD.k; boden(p, 0.9);
+    p.spine.rotation.x = 0.5 - up*0.45; p.hips.position.y = 0.84; for (const l of p.legs){ l.hip.rotation.x = -0.22; l.knee.rotation.x = 0.4; }
+    H.set(-0.05, 0.78 + up*0.8, 0.42 - up*0.3); p.g.localToWorld(H); Dv.set(0, -0.5 + up*1.45, 0.87 - up*1.15).normalize().transformDirection(p.g.matrixWorld); gripAt(p, 1, H, Dv);
+    H.addScaledVector(Dv, 0.3); ikWorld(p, 0, H); freeHand(p, 0); };
+  // 2. grosse Steine dicht an dicht ins Bett legen: zwei Steine je Feld
+  wSto.work = (p, k) => { const kk = (k*2) % 1, b = Math.sin(Math.min(1, kk*1.15)*Math.PI), sdx = k < 0.5 ? -0.22 : 0.22; p.spine.rotation.x = 0.4 + 0.5*b; p.hips.position.y = 0.88 - 0.25*b; for (const l of p.legs){ l.hip.rotation.x = -0.5*b; l.knee.rotation.x = 0.8*b; }
+    H.set(sdx*b, 0.22 + (1 - b)*0.55, 0.35 + b*0.3); p.g.localToWorld(H); stone.position.copy(H); stone.visible = kk < 0.5; boden(p, 0.7); ikWorld(p, 0, H); Dv.set(0.12, 0, 0).transformDirection(p.g.matrixWorld).multiplyScalar(0.12).add(H); ikWorld(p, 1, Dv); freeHand(p, 0); freeHand(p, 1); };
+  // 3. Schotter schaufeln und verteilen
+  wGra.work = (p, k, t) => { tkG.bei(t, p); const lift = Math.sin(tkG.phase*Math.PI); p.spine.rotation.x = 0.45 - lift*0.3; boden(p, 0.7);
+    H.set(-0.15, 0.55 + lift*0.4, 0.55 + lift*0.15); p.g.localToWorld(H); Dv.set(0, 1, -0.6 - lift*0.4).normalize().transformDirection(p.g.matrixWorld); gripAt(p, 1, H, Dv);
+    H.set(0.05, 0.85 + lift*0.3, 0.3); p.g.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); };
+  // 4. das Sandbett feststampfen
+  wRam.work = (p, k, t) => { tkR.bei(t, p); const up = tkR.k; boden(p, 0.4);
+    H.set(0, 1.0 + up*0.35, 0.4); p.g.localToWorld(H); Dv.set(0, 1, 0); gripAt(p, 1, H, Dv); H.set(0, 1.25 + up*0.35, 0.4); p.g.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); p.spine.rotation.x = 0.2; };
+  // 5. Randsteine und Pflastersteine setzen (kniend): drei Steine je Feld
+  wPav.work = (p, k) => { poseKneel(p); const kk = (k*3) % 1, b = Math.sin(Math.min(1, kk*1.2)*Math.PI), sdx = (Math.floor(k*3) - 1)*0.28; p.spine.rotation.x = 0.5 + 0.3*b;
+    H.set(sdx*b, 0.12 + (1 - b)*0.32, 0.5); p.g.localToWorld(H); pStone.position.copy(H); pStone.quaternion.copy(p.g.quaternion); pStone.visible = kk < 0.5; boden(p, 0.6);
+    for (const i of [0, 1]){ Dv.set(i ? -0.13 : 0.13, 0.05, 0).transformDirection(p.g.matrixWorld).multiplyScalar(0.14).add(H); ikWorld(p, i, Dv); freeHand(p, i); } };
+  const relax = p => { for (const a of p.arms){ a.sh.quaternion.identity(); a.sh.rotation.set(0, 0, 0); a.el.rotation.x = -0.22; } freeHand(p, 0); freeHand(p, 1); };
+  /* Höhe der Füsse: auf der Hauptstrasse, im Gelände oder unten auf der eigenen Schicht (am Grabenrand eine kurze Rampe) */
+  const yAt = (u, zl, lvl) => { const k = sstep(-0.3, 0.9, u)*(1 - sstep(L - 0.45, L + 0.1, u))*(1 - sstep(HW - 0.45, HW + 0.1, Math.abs(zl))); return 0.05*(1 - sstep(-0.05, 0.25, u))*(1 - k) + lvl*k; };
+  /* Wie weit eine Schicht schon reicht (Meter): sie wächst nur, während der Arbeiter in seinem Feld arbeitet */
+  const frontF = f => { if (f <= 0) return 0; if (f >= NC) return L; const i = Math.floor(f); return (i + sstep(i > 0 ? MOVE : 0.08, 1, f - i))*CW; }, front = (c, lag) => frontF(c/CT - lag);
+  const stepW = (w, c, t, dt) => { const p = w.p, tau = ((c - w.lag*CT + PRE) % T + T) % T - PRE, tw = NC*CT; let u, zl, yaw, mode = 0, k = 0;
+    if (tau < -w.tin || tau >= tw + w.tout){ u = w.home[0]; zl = w.home[1]; yaw = zl > 0 ? Math.PI : 0; }                       // wartet bei seinem Material und schaut zur Baustelle
+    else if (tau < 0){ [u, zl, yaw] = along(w.pin, (tau + w.tin)*SP); mode = 1; }
+    else if (tau < tw){ const f = tau/CT, i = Math.floor(f), u1 = i*CW - 0.3, u0 = Math.max(0, i - 1)*CW - 0.3, mv = i > 0 && f - i < MOVE; k = f - i; zl = w.side; yaw = -Math.PI/2;
+      if (w.kneel){ u = frontF(f) - 0.6; mode = 2; }                                                                    // der Pflasterer rutscht auf den Knien hinter seiner Front her
+      else { u = mv ? u0 + (u1 - u0)*sstep(0, MOVE, k) : u1; mode = mv ? 1 : 2; k = i > 0 ? (k - MOVE)/(1 - MOVE) : k; } }
+    else { [u, zl, yaw] = along(w.pout, (tau - tw)*SP); mode = 1; }
+    const dy = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)); w.yaw += dy*Math.min(1, (dt || 0.016)*9);
+    const x = X0 - u, z = ZC + zl; p.g.position.set(x, G + yAt(u, zl, w.lvl), z); p.g.rotation.y = w.yaw; p.col.x = x; p.col.z = z; p.spine.rotation.set(0, 0, 0); p.hips.position.y = 0.88;
+    if (mode === 1){ walkPose(p, t*6, 1, 0.35, true); freeHand(p, 0); freeHand(p, 1); }
+    else if (mode === 2){ standPose(p); w.work(p, k, t); }
+    else { standPose(p); relax(p); }
+    return mode; };
+  const span = (m, len) => { m.visible = len > 0.005; m.scale.x = Math.max(0.001, len); };
+  anims.push((t, dt) => { const c = ((t % T) + T) % T, rew = c > T_END + HOLD, s = rew ? (c - T_END - HOLD)/BACK : 0, back = (a, b) => L*(1 - sstep(a, b, s));
+    const ld = rew ? back(0.45, 1) : front(c, LAG.dig), ls = rew ? back(0.3, 0.8) : front(c, LAG.stone), lg = rew ? back(0.2, 0.7) : front(c, LAG.gravel), ln = rew ? back(0.1, 0.6) : front(c, LAG.ram), lp = rew ? back(0, 0.5) : front(c, LAG.pave);
+    // Schichten wachsen hinter den Arbeitern her
+    lid.visible = L - ld > 0.005; lid.position.x = -ld; lid.scale.x = Math.max(0.001, L - ld); span(base, ls); span(rubble, lg); span(sand, ln); span(paveB, lp);
+    paveT.visible = lp > 0.005; paveT.scale.x = lp + OV; for (const tx of cobT) if (tx) tx.repeat.set(2*PW/1.6, (lp + OV)/1.6);
+    rocks.count = Math.max(0, Math.min(NR, Math.floor(ls/L*NR))); pebs.count = Math.max(0, Math.min(NP, Math.floor(lg/L*NP))); setHeaps(ld);
+    const fp = c/CT - LAG.pave, ip = Math.floor(fp), kp = fp - ip; kerbs.count = rew ? Math.min(NC, Math.ceil(lp/CW - 0.02))*2 : fp <= 0 ? 0 : fp >= NC ? NC*2 : ip*2 + (kp > 0.08 ? 1 : 0) + (kp > 0.16 ? 1 : 0);
+    gap.forEach((m, j) => { m.visible = rew ? ld < 0.02 : c < 0.3 + 0.35*j; });
+    // Schranken um den offenen Graben
+    { const a = lp + 0.3, b = ld - 0.3; if (b - a > 0.3){ const xa = X0 - a, xb = X0 - b, zn = ZC - HW + 0.3, zs = ZC + HW - 0.3; seg(wl[0], xa, zn, xb, zn); seg(wl[1], xa, zs, xb, zs); seg(wl[2], xa, zn, xa, zs); seg(wl[3], xb, zn, xb, zs); } else for (let i=0;i<4;i++) seg(wl[i], 1e6, 0, 1e6, 0);
+      if (ld > 0.4) seg(wl[4], X0 - 0.8, ZC - HW - 1.6, X0 - 0.95 - ld/L*(L - 1.2), ZC - HW - 1.6); else seg(wl[4], 1e6, 0, 1e6, 0); }
     // Vermesser peilt über das Kreuz
     cross.rotation.y = LEB.rausch(t*0.15 + 2)*0.4; gr.updateWorldMatrix(true, false); H.set(0, 1.75, 0); gr.localToWorld(H); H.x += 0.12; ikWorld(sv, 1, H); freeHand(sv, 1); sv.arms[0].sh.rotation.set(-0.3, 0, -0.2); sv.arms[0].el.rotation.x = -1.2;
     cross.updateWorldMatrix(true, false); H.set(8, -0.2, 0); cross.localToWorld(H); LEB.schau(sv, H);   /* er peilt über das Kreuz in die Ferne */
-    // 1. Graben ausheben mit der Spitzhacke
-    follow(dg, LAG.dig, 0.7, c, t, (p, k, t2) => { tkD.bei(t2, p); const up = tkD.k; boden(p, 0.75);
-      p.spine.rotation.x = 0.35 - up*0.25; p.hips.position.y = 0.84; H.set(-0.12, 1.0 + up*0.7, 0.35 - up*0.25); p.g.localToWorld(H); Dv.set(0, 0.6 + up*0.4, 1 - up).normalize().transformDirection(p.g.matrixWorld); gripAt(p, 1, H, Dv);
-      H.set(0.05, 0.95 + up*0.6, 0.3 - up*0.2); p.g.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); });
-    // 2. grosse Steine ins Bett legen
-    follow(sc1, LAG.stone, -0.75, c, t, (p, k) => { const b = Math.sin(Math.min(1, k*1.1)*Math.PI); p.spine.rotation.x = 0.4 + 0.5*b; p.hips.position.y = 0.88 - 0.25*b; for (const l of p.legs){ l.hip.rotation.x = -0.5*b; l.knee.rotation.x = 0.8*b; }
-      H.set(0.0, 0.25 + (1 - b)*0.5, 0.35 + b*0.25); p.g.localToWorld(H); stone.position.copy(H); stone.visible = k < 0.75; ikWorld(p, 0, H); ikWorld(p, 1, H.clone().add(Dv.set(0.12, 0, 0))); freeHand(p, 0); freeHand(p, 1); });
-    // 3. Kies schaufeln und verteilen
-    follow(gv, LAG.gravel, 0.75, c, t, (p, k, t2) => { tkG.bei(t2, p); const s2 = tkG.phase, lift = Math.sin(s2*Math.PI); p.spine.rotation.x = 0.45 - lift*0.3; boden(p, 0.7);
-      H.set(-0.15, 0.55 + lift*0.4, 0.55 + lift*0.15); p.g.localToWorld(H); Dv.set(0, 1, -0.6 - lift*0.4).normalize().transformDirection(p.g.matrixWorld); gripAt(p, 1, H, Dv);
-      H.set(0.05, 0.85 + lift*0.3, 0.3); p.g.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); });
-    // 4. Pflastersteine setzen (kniend) und 5. feststampfen
-    follow(pv, LAG.pave, -0.6, c, t, (p, k) => { poseKneel(p); const b = Math.sin(Math.min(1, k*1.2)*Math.PI); p.spine.rotation.x = 0.5 + 0.3*b;
-      H.set(0.0, 0.15 + (1 - b)*0.3, 0.5); p.g.localToWorld(H); pStone.position.copy(H); pStone.visible = k < 0.8; for (const i of [0, 1]){ ikWorld(p, i, H.clone().add(Dv.set(i ? -0.12 : 0.12, 0.04, 0))); freeHand(p, i); } });
-    follow(rm, LAG.pave + 1.3, 0.7, c, t, (p, k, t2) => { tkR.bei(t2, p); const up = tkR.k; boden(p, 0.4);
-      H.set(0, 1.0 + up*0.35, 0.4); p.g.localToWorld(H); Dv.set(0, 1, 0); gripAt(p, 1, H, Dv); H.set(0, 1.25 + up*0.35, 0.4); p.g.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); p.spine.rotation.x = 0.2; });
-    if (!(c/CT - LAG.stone >= 0 && c/CT - LAG.stone < NC)) stone.visible = false; if (!(c/CT - LAG.pave >= 0 && c/CT - LAG.pave < NC)) pStone.visible = false;
+    stone.visible = pStone.visible = false;
+    for (const w of WK) stepW(w, c, t, dt);
   });
-  addHotspot('strasse', [lay], P.strasse[0], gy(P.strasse[0], P.strasse[1]) + 2.6, P.strasse[1], 2.2);
+  addHotspot('strasse', [lay, fix], P.strasse[0], gy(P.strasse[0], P.strasse[1]) + 2.6, P.strasse[1], 1.6);
 }
 
 /* ===================== DAS AMPHITHEATER ===================== */
@@ -7530,7 +7605,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[-8.2, 102.7], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[40, 62.5] };
+const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[40, 62.5] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
