@@ -335,7 +335,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig } from './figuren.js?v=4';
+import { lebendig, frisurNeu, haarfarbe } from './figuren.js?v=5';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1717,7 +1717,7 @@ function makePerson(o){
   const seed = 1 + Math.floor(rnd()*900);
   const kid = (o.scale || 1) < 0.85, fem = !!o.female || (!!o.longHair && !o.beard);
   const skinM = M(o.skin || '#b07a5a', { tex:'skin', physical:true, sheen:0.3, sheenRoughness:0.55, sheenColor:'#ffb49a' });
-  const hairM = M(o.hair || '#2b1d12', { tex:'hairD' });
+  const haarHex = haarfarbe(o.hair, seed, 'alt'), hairM = M(haarHex, { tex:'hairD', side:THREE.DoubleSide });   /* jede Figur hat ihren eigenen Ton; ohne Angabe eine zur Zeit passende Haarfarbe */
   // Fell dunkler und zotteliger, Stiefelfell nicht hellbeige (wie bei echten, getragenen Fellen)
   const furHex = toneHex(o.fur || '#6b4a2e', '#3a2618', 0.22), fur2Hex = toneHex(o.fur2 || '#a07d55', '#3e2c1e', 0.58);
   const furM = M(furHex, { tex:'furLong', side:THREE.DoubleSide });
@@ -1762,19 +1762,9 @@ function makePerson(o){
   for (const sd of [-1,1]) skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
   bake(head, skinM, skinParts);
   const face = { talk:0, brow:0, closed:0, open:0 };
-  const hairParts = [ xf(bumpy(new THREE.SphereGeometry(0.108, 30, 22, 0, TAU, 0, Math.PI*0.6), 0.16, 14, seed), 0, 0.016, -0.008, -0.56, 0, 0) ];   /* die Stirn bleibt frei, damit man die gemalten Brauen sieht */
-  if (fem || o.longHair) hairParts.push(xf(bumpy(new THREE.SphereGeometry(0.1, 24, 18), 0.2, 9, seed+2), 0, -0.11, -0.05, 0, 0, 0, 1.15, 1.95, 0.7));
-  else hairParts.push(xf(bumpy(new THREE.SphereGeometry(0.1, 24, 18), 0.2, 9, seed+2), 0, -0.035, -0.042, 0, 0, 0, 1.1, kid ? 1.05 : 1.3, 0.72));
-  if (o.beard) hairParts.push(xf(bumpy(new THREE.SphereGeometry(0.09, 26, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.22, 12, seed+3), 0, -0.022, 0.012, 0.12, 0, 0, 0.88, 1.15, 0.95));   /* der Schnauz darüber ist aufgemalt */
-  bake(head, hairM, hairParts);
-  // Lose Haarsträhnen an Hinterkopf und Seiten, bei Männern ein zotteliger Bart
-  { const hc = [], longH = fem || o.longHair, nH = Math.round((longH ? 48 : 28)*NC);
-    for (let i=0;i<nH;i++){ const th = (cr() < 0.5 ? -1 : 1)*CR(1.05, Math.PI), ph = CR(-0.15, 1.15), cp = Math.cos(ph);
-      const len = longH ? CR(0.12, 0.28) : (kid ? CR(0.04, 0.07) : CR(0.05, 0.1));
-      tuft(hc, CR(0.035, 0.06), len, 0.015, CR(0.05, 0.25), Math.sin(th)*cp*0.095, 0.02 + Math.sin(ph)*0.115, Math.cos(th)*cp*0.108 - 0.008, Math.sin(th), Math.cos(th), CR(-0.25, 0.25)); }
-    if (o.beard) for (let i=0;i<Math.round(20*NC);i++){ const th = CR(-0.95, 0.95), ph = CR(-0.95, -0.5), cp = Math.cos(ph);
-      tuft(hc, CR(0.03, 0.05), CR(0.04, 0.085), 0.01, CR(0, 0.2), Math.sin(th)*cp*0.084, -0.025 + Math.sin(ph)*0.09, Math.cos(th)*cp*0.094, Math.sin(th), Math.cos(th), CR(-0.2, 0.2)); }
-    addCards(head, hc, o.hair || '#2b1d12'); }
+  /* Frisur und Bart (figuren.js): Die Haare folgen der Kopfform und sind zur Zeit passend geschnitten – kurz, kinnlang, schulterlang, lang, geflochten oder aufgesteckt.
+     Unter einer Kopfbedeckung liegen sie flach an oder fehlen ganz, damit nichts durchsticht */
+  frisurNeu({ kopf:head, rumpf:spine, mat:hairM, wer:o, frau:fem, kind:kid, seed, zeit:'alt', fein:HQ ? 1 : 0.75 });
   // Arme
   const arms = [], legs = [];
   const armM = o.sleeves ? furM : skinM;
@@ -1809,7 +1799,7 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { kind:kid, seed, wer:o, frau:fem }); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { kind:kid, seed, wer:o, frau:fem, haar:haarHex }); return P;
 }
 const _lk = new THREE.Vector3();
 function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */

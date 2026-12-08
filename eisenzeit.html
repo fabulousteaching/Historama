@@ -343,7 +343,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig } from './figuren.js?v=4';
+import { lebendig, frisurNeu, haarfarbe, kopfputz, kopfPunkt, hutRand } from './figuren.js?v=5';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1519,18 +1519,6 @@ const LEATHERS = ['#7a4c32','#86583a','#6a4430','#8f6242'];
 const cardCache = new Map();
 function cardMat(hex){ let m = cardCache.get(hex); if (!m){ m = new THREE.MeshStandardMaterial({ map:TEX.hairCard.map, color:C(hex), alphaTest:0.35, roughness:0.92, metalness:0 }); cardCache.set(hex, m); } return m; }
 const toneHex = (hex, to, k) => '#' + C(hex).lerp(C(to), k).getHexString();
-/* Haarkappe: vom Scheitel bis zum Haaransatz (vorne hoch auf der Stirn, hinten tief im Nacken), mit kleinem Rand nach innen */
-const hairCapCache = {};
-function hairCapGeo(front, back, side, top, line){
-  const key = [front, back, side, top, line].join(); if (hairCapCache[key]) return hairCapCache[key].clone();
-  const NA = 44, NT = 14, pos = [], uv = [], idx = [];
-  for (let j=0;j<=NA;j++){ const ph = j/NA*TAU, cf = Math.cos(ph), yl = -0.08 + (cf > 0 ? line : 0.64)*cf, thMax = Math.acos(Math.max(-0.95, Math.min(0.95, yl)));
-    for (let i=0;i<=NT + 1;i++){ const lip = i > NT, th = Math.min(i, NT)/NT*thMax, k = lip ? 0.9 : 1, sx = Math.sin(th)*Math.sin(ph), sy = Math.cos(th), sz = Math.sin(th)*cf;
-      pos.push(sx*side*k, sy*top*(lip ? 1 : 1) + (lip ? 0.004 : 0), sz*(sz > 0 ? front : back)*k); uv.push(j/NA*3, Math.min(i, NT)/NT); } }
-  for (let j=0;j<NA;j++) for (let i=0;i<=NT;i++){ const a = j*(NT + 2) + i, b = a + NT + 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  hairCapCache[key] = g; return g.clone();
-}
 /* Kleidung der Metallzeiten: Kittel und Kleider aus Wolle oder Leinen, bei den Kelten oft kariert, dazu Hosen, Umhänge mit Fibeln und Schmuck aus Bronze oder Gold */
 const LINENS = ['#cbb894','#bca77f','#d3c3a0','#b39b72','#c4ab84','#a99068'];
 const WOOLS = ['#7a5a3a','#8a6a48','#6a5a44','#9a7a52','#5e5040','#a48a62'];
@@ -1605,7 +1593,7 @@ function makePerson(o){
   const seed = 1 + Math.floor(rnd()*900);
   const kid = (o.scale || 1) < 0.85, fem = !!o.female || (!!o.longHair && !o.beard);
   const skinM = M(o.skin || '#b07a5a', { tex:'skin', physical:true, sheen:0.3, sheenRoughness:0.55, sheenColor:'#ffb49a' });
-  const hairM = M(o.hair || '#2b1d12', { tex:'hairD', rep:2 });
+  const haarHex = haarfarbe(o.hair, seed, 'eisen'), hairM = M(haarHex, { tex:'hairD', rep:2, side:THREE.DoubleSide });   /* jede Figur hat ihren eigenen Ton; ohne Angabe eine zur Zeit passende Haarfarbe */
   const cr = mulberry32(seed*131 + 7), CR = (a, b) => a + (b - a)*cr(), NC = HQ ? 1 : 0.6;
   const tuft = (list, w, len, bend, tilt, x, y, z, nx, nz, roll) => list.push(xf(hairCard(w, len, bend).rotateX(-tilt), x, y, z, 0, Math.atan2(nx, nz), roll || 0));
   const addCards = (parent, list, hex) => { if (list.length){ const m = mk(twoSided(mergeGeo(list)), cardMat(hex), parent); m.receiveShadow = true; } };
@@ -1676,39 +1664,17 @@ function makePerson(o){
   for (const sd of [-1,1]) skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
   bake(head, skinM, skinParts);
   const face = { talk:0, brow:0, closed:0, open:0 };
-  // Frisur: glatte, geschlossene Haarkappe mit sauberem Haaransatz, dazu je nach Person Zopf, Knoten oder langes Haar
-  const hairParts = [ xf(hairCapGeo(0.1, 0.118, 0.095, 0.125, kid ? 0.42 : 0.47), 0, 0.004, -0.004) ];
-  const soft = (g, a, f, sd) => jitter(g, a, f, seed + sd);
-  if (o.bun){ hairParts.push(xf(soft(new THREE.SphereGeometry(0.052, 20, 14), 0.03, 4, 5), 0, 0.03, -0.128, 0, 0, 0, 1.1, 0.95, 0.8)); }
-  else if (fem || o.longHair) hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.03, 3, 2), 0, -0.1, -0.058, 0, 0, 0, 1.08, 1.8, 0.62));
-  else hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.025, 3, 2), 0, -0.03, -0.045, 0, 0, 0, 1.0, kid ? 0.95 : 1.05, 0.7));
-  if (o.braid){ const V = (x, y, z) => new THREE.Vector3(x, y, z); hairParts.push(taperTube(new THREE.CatmullRomCurve3([V(0, -0.02, -0.1), V(0, -0.14, -0.11), V(0.01, -0.28, -0.1), V(0, -0.38, -0.09)]), 16, 8, t => 0.026 - 0.01*t)); }
-  if (o.beard) hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));   /* der Schnauz darüber ist aufgemalt */
-  bake(head, hairM, hairParts.map(g => { if (g.attributes.tsway) g.deleteAttribute('tsway'); return g; }));
-  // Palla: das grosse Tuch der Römerinnen. Es ist über den Kopf gezogen (vorne fürs Gesicht offen), fällt über Schultern und Rücken
+  /* Frisur und Bart (figuren.js): Die Haare folgen der Kopfform und sind zur Zeit passend geschnitten – kurz, kinnlang, schulterlang, lang, geflochten oder aufgesteckt.
+     Unter einer Kopfbedeckung liegen sie flach an oder fehlen ganz, damit nichts durchsticht */
+  frisurNeu({ kopf:head, rumpf:spine, mat:hairM, wer:o, frau:fem, kind:kid, seed, zeit:'eisen', fein:HQ ? 1 : 0.75 });
+  // Palla: das grosse Tuch der Römerinnen. Es ist über den Kopf gezogen (der Teil am Kopf kommt weiter unten aus figuren.js), fällt über Schultern und Rücken
   // bis zu den Knien, und ein Ende liegt schräg über der Brust
   if (o.palla){ const pm = M(o.palla, { tex:'wool', rep:3, side:THREE.DoubleSide, roughness:0.95 });
-    mk(new THREE.SphereGeometry(0.142, 26, 14, Math.PI/2 + 0.95, TAU - 1.9, 0, Math.PI*0.78).scale(1.03, 1.08, 1.2), pm, head, 0, 0.014, -0.012);
     const mg = new THREE.LatheGeometry([[0.1, 0.73], [0.15, 0.67], [0.24, 0.6], [0.29, 0.5], [0.29, 0.3], [0.292, 0.05], [0.3, -0.25], [0.31, -0.5]].map(q => new THREE.Vector2(q[0], q[1])), 34, 0.9, TAU - 1.8);
     ragged(mg, -0.5, -0.44, 0.03, 7, seed + 11); mg.scale(1, 1, 0.8); mg.computeVertexNormals(); mk(mg, pm, spine);
     const band = new THREE.CylinderGeometry(0.205*wq, 0.222*wq, 0.2, 30, 1, true); band.scale(1, 1, 0.84); mk(band, pm, spine, 0, 0.36, 0.004, 0, 0, -0.55); }
-  // Römischer Helm (Galea) mit Nackenschutz, Wangenklappen und Federbusch; Lorbeerkranz
-  if (o.galea){ const hm = METAL[o.galea === true ? 'iron' : o.galea]();
-    bake(head, hm, [xf(new THREE.SphereGeometry(0.132, 28, 14, 0, TAU, 0, Math.PI*0.5).scale(1, 0.98, 1.08), 0, 0.03, -0.006, -0.08, 0, 0),
-      xf(new THREE.CylinderGeometry(0.14, 0.17, 0.05, 20, 1, true, Math.PI*0.6, Math.PI*0.8).scale(1, 1, 1.1), 0, -0.01, -0.03, 0.35, Math.PI, 0),
-      ...[-1, 1].map(sd => xf(new THREE.BoxGeometry(0.012, 0.09, 0.07), sd*0.122, -0.03, 0.03, 0, 0, sd*0.12)), xf(new THREE.BoxGeometry(0.2, 0.012, 0.03), 0, 0.065, 0.11)]);
-    const cm = M(o.crest || '#b8241c', { tex:'furLong', rep:2 });
-    if (o.crestX) mk(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 20, 1, false, 0, Math.PI).rotateZ(Math.PI/2).rotateY(Math.PI/2), cm, head, 0, 0.16, -0.01);
-    else if (o.crest !== false) mk(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 20, 1, false, 0, Math.PI).rotateZ(Math.PI/2), cm, head, 0, 0.15, -0.02); }
-  if (o.laurel){ const lv = []; for (let i=0;i<20;i++){ const a = i/20*TAU; lv.push(xf(new THREE.SphereGeometry(0.026, 6, 4), Math.sin(a)*0.112, 0.07 + Math.sin(i*2.3)*0.005, Math.cos(a)*0.118 - 0.005, 0.3, a, 0.6, 0.45, 1, 0.22)); }
-    bake(head, M(o.laurel === true ? '#4e6a2a' : o.laurel, { tex:null, roughness:0.6 }), lv); }
-  // Runde Wollmütze (Bronzezeit) oder Helm
-  if (o.hat) mk(jitter(new THREE.SphereGeometry(0.128, 28, 14, 0, TAU, 0, Math.PI*0.5), 0.015, 6, seed).scale(1, 0.82, 1.06), M(o.hat, { tex:'wool', rep:2, roughness:1 }), head, 0, 0.035, -0.008, -0.12, 0, 0);
-  if (o.helmet){ const hm = METAL[o.helmet](); mk(new THREE.SphereGeometry(0.13, 28, 14, 0, TAU, 0, Math.PI*0.52).scale(1, 0.95, 1.08), hm, head, 0, 0.03, -0.006, -0.1, 0, 0);
-    mk(new THREE.TorusGeometry(0.132, 0.008, 6, 32).rotateX(Math.PI/2).scale(1, 1, 1.08), hm, head, 0, 0.026, -0.006, -0.1, 0, 0);
-    mk(new THREE.ConeGeometry(0.018, 0.05, 10), hm, head, 0, 0.16, -0.02); }
-  // Mütze aus Fell
-  if (o.cap) mk(jitter(new THREE.SphereGeometry(0.124, 28, 16, 0, TAU, 0, Math.PI*0.52), 0.04, 5, seed), M(o.cap, { tex:'fur', sheenColor:toneHex(o.cap, '#000000', 0.5) }), head, 0, 0.022, -0.006, -0.18, 0, 0);
+  /* Kopfbedeckungen (figuren.js): Palla, römischer Helm mit Helmbusch, Lorbeerkranz, Wollmütze, Helm und Fellkappe sitzen passgenau auf Kopf und Haar */
+  kopfputz({ kopf:head, wer:o, seed, M, METAL });
   // Arme (kurze Ärmel am Kittel)
   const arms = [], legs = [];
   const armM = o.sleeves ? lthM : skinM;
@@ -1750,7 +1716,7 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { kind:kid, seed, wer:o, frau:fem }); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { kind:kid, seed, wer:o, frau:fem, haar:haarHex }); return P;
 }
 const _lk = new THREE.Vector3();
 function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
@@ -4441,12 +4407,12 @@ function buildDruid(){
   for (let i=0;i<4;i++){ const m0 = mk(jitter(new THREE.SphereGeometry(0.35, 10, 8), 0.3, 3, i), M('#8aa04a', { tex:'grain', roughness:0.8 }), oak, Math.cos(i*1.7)*1.5, 5.2 + (i%2)*0.8, Math.sin(i*1.7)*1.5); }
   const altar = flatStone(0.55, 0.4, 0.5, '#8a8478', 41); altar.position.set(0.9, 0, -0.6); g.add(altar);
   const bowl = makePot('schale', 'fired', 110); bowl.position.set(0.9, 0.5, -0.6); g.add(bowl); mk(jitter(new THREE.SphereGeometry(0.09, 10, 8), 0.3, 4, 2).scale(1, 0.5, 1), M('#6a8a3a', { tex:'grain' }), bowl, 0, 0.08, 0);
-  const druid = person(g, { skin:'#c49a7c', hair:'#e8e6e0', beard:true, cloth:'#ecebe4', leggings:'#d8d6cc', cloak:'#f2f0ea', fibula:'gold', torque:'gold', dress:true }, 0, -0.6, 0);
+  const druid = person(g, { skin:'#c49a7c', hair:'#e8e6e0', beard:'lang', frisur:'schulter', kranz:true, cloth:'#ecebe4', leggings:'#d8d6cc', cloak:'#f2f0ea', fibula:'gold', torque:'gold', dress:true }, 0, -0.6, 0);
   const staff = new THREE.Group(); mk(new THREE.CylinderGeometry(0.02, 0.026, 1.8, 7).translate(0, -0.3, 0), M('#6b4a2b', { tex:'wood' }), staff);
   mk(new THREE.SphereGeometry(0.035, 10, 8), M('#5a3b22', { tex:'wood' }), staff, 0, 0.6, 0); fist(staff, druid.arms[0].hand, 0);
   const sickle = fist(makeMetalSickle(null, 'gold'), druid.arms[1].hand, -0.065);
   // Kranz aus Eichenlaub auf dem Kopf
-  { const lv = []; for (let i=0;i<18;i++){ const a = i/18*TAU; lv.push(part(new THREE.SphereGeometry(0.028, 6, 4), i % 3 ? '#4f6a2a' : '#5e7a32', Math.sin(a)*0.112, 0.075 + Math.sin(i*2.3)*0.006, Math.cos(a)*0.118 - 0.005, 0.3, a, 0.6, 0.45, 1, 0.22)); } vmesh(lv, druid.head); }
+  { const lv = [], rf = hutRand('laurel'); for (let i=0;i<20;i++){ const a = i/20*TAU, q = kopfPunkt(a, rf(a) + 0.012 + Math.sin(i*2.3)*0.005, 0.012); lv.push(part(new THREE.SphereGeometry(0.026, 6, 4), i % 3 ? '#4f6a2a' : '#5e7a32', q.x, q.y, q.z, 0.3, a, 0.6, 0.45, 1, 0.22)); } vmesh(lv, druid.head); }   /* die Blätter liegen passgenau auf dem Haar (figuren.js) */
   // Kessel mit Zaubertrank auf einem Dreibein über dem Feuer
   const kes = new THREE.Group(); kes.position.set(-1.4, 0, -0.15); g.add(kes);
   { const w = []; for (let i=0;i<3;i++){ const a = i/3*TAU + 0.3; w.push(part(new THREE.CylinderGeometry(0.018, 0.022, 1.25, 6), '#3a3a3c', Math.cos(a)*0.24, 0.6, Math.sin(a)*0.24, -Math.sin(a)*0.38, 0, Math.cos(a)*0.38)); } vmesh(w, kes, false, METAL.iron());

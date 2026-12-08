@@ -334,7 +334,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig } from './figuren.js?v=4';
+import { lebendig, frisurNeu, haarfarbe, kopfputz } from './figuren.js?v=5';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -1469,18 +1469,6 @@ const LEATHERS = ['#7a4c32','#86583a','#6a4430','#8f6242'];
 const cardCache = new Map();
 function cardMat(hex){ let m = cardCache.get(hex); if (!m){ m = new THREE.MeshStandardMaterial({ map:TEX.hairCard.map, color:C(hex), alphaTest:0.35, roughness:0.92, metalness:0 }); cardCache.set(hex, m); } return m; }
 const toneHex = (hex, to, k) => '#' + C(hex).lerp(C(to), k).getHexString();
-/* Haarkappe: vom Scheitel bis zum Haaransatz (vorne hoch auf der Stirn, hinten tief im Nacken), mit kleinem Rand nach innen */
-const hairCapCache = {};
-function hairCapGeo(front, back, side, top, line){
-  const key = [front, back, side, top, line].join(); if (hairCapCache[key]) return hairCapCache[key].clone();
-  const NA = 44, NT = 14, pos = [], uv = [], idx = [];
-  for (let j=0;j<=NA;j++){ const ph = j/NA*TAU, cf = Math.cos(ph), yl = -0.08 + (cf > 0 ? line : 0.64)*cf, thMax = Math.acos(Math.max(-0.95, Math.min(0.95, yl)));
-    for (let i=0;i<=NT + 1;i++){ const lip = i > NT, th = Math.min(i, NT)/NT*thMax, k = lip ? 0.9 : 1, sx = Math.sin(th)*Math.sin(ph), sy = Math.cos(th), sz = Math.sin(th)*cf;
-      pos.push(sx*side*k, sy*top*(lip ? 1 : 1) + (lip ? 0.004 : 0), sz*(sz > 0 ? front : back)*k); uv.push(j/NA*3, Math.min(i, NT)/NT); } }
-  for (let j=0;j<NA;j++) for (let i=0;i<=NT;i++){ const a = j*(NT + 2) + i, b = a + NT + 2; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  hairCapCache[key] = g; return g.clone();
-}
 /* Kleidung der Jungsteinzeit: Kittel und Kleider aus Leinen, Beinlinge und Schuhe aus Leder, dazu Westen aus Ziegenfell */
 const LINENS = ['#cbb894','#bca77f','#d3c3a0','#b39b72','#c4ab84','#a99068'];
 /* Lebendigkeit aller Figuren (figuren.js): Atmen, Gewicht verlagern, Blick, Blinzeln, Mund, Mitgehen des Oberkörpers, Reaktion auf den Besucher */
@@ -1490,7 +1478,7 @@ function makePerson(o){
   const seed = 1 + Math.floor(rnd()*900);
   const kid = (o.scale || 1) < 0.85, fem = !!o.female || (!!o.longHair && !o.beard);
   const skinM = M(o.skin || '#b07a5a', { tex:'skin', physical:true, sheen:0.3, sheenRoughness:0.55, sheenColor:'#ffb49a' });
-  const hairM = M(o.hair || '#2b1d12', { tex:'hairD', rep:2 });
+  const haarHex = haarfarbe(o.hair, seed, 'jung'), hairM = M(haarHex, { tex:'hairD', rep:2, side:THREE.DoubleSide });   /* jede Figur hat ihren eigenen Ton; ohne Angabe eine zur Zeit passende Haarfarbe */
   const cr = mulberry32(seed*131 + 7), CR = (a, b) => a + (b - a)*cr(), NC = HQ ? 1 : 0.6;
   const tuft = (list, w, len, bend, tilt, x, y, z, nx, nz, roll) => list.push(xf(hairCard(w, len, bend).rotateX(-tilt), x, y, z, 0, Math.atan2(nx, nz), roll || 0));
   const addCards = (parent, list, hex) => { if (list.length){ const m = mk(twoSided(mergeGeo(list)), cardMat(hex), parent); m.receiveShadow = true; } };
@@ -1525,17 +1513,11 @@ function makePerson(o){
   for (const sd of [-1,1]) skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
   bake(head, skinM, skinParts);
   const face = { talk:0, brow:0, closed:0, open:0 };
-  // Frisur: glatte, geschlossene Haarkappe mit sauberem Haaransatz, dazu je nach Person Zopf, Knoten oder langes Haar
-  const hairParts = [ xf(hairCapGeo(0.1, 0.118, 0.095, 0.125, kid ? 0.42 : 0.47), 0, 0.004, -0.004) ];
-  const soft = (g, a, f, sd) => jitter(g, a, f, seed + sd);
-  if (o.bun){ hairParts.push(xf(soft(new THREE.SphereGeometry(0.052, 20, 14), 0.03, 4, 5), 0, 0.03, -0.128, 0, 0, 0, 1.1, 0.95, 0.8)); }
-  else if (fem || o.longHair) hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.03, 3, 2), 0, -0.1, -0.058, 0, 0, 0, 1.08, 1.8, 0.62));
-  else hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.025, 3, 2), 0, -0.03, -0.045, 0, 0, 0, 1.0, kid ? 0.95 : 1.05, 0.7));
-  if (o.braid){ const V = (x, y, z) => new THREE.Vector3(x, y, z); hairParts.push(taperTube(new THREE.CatmullRomCurve3([V(0, -0.02, -0.1), V(0, -0.14, -0.11), V(0.01, -0.28, -0.1), V(0, -0.38, -0.09)]), 16, 8, t => 0.026 - 0.01*t)); }
-  if (o.beard) hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));   /* der Schnauz darüber ist aufgemalt */
-  bake(head, hairM, hairParts.map(g => { if (g.attributes.tsway) g.deleteAttribute('tsway'); return g; }));
-  // Mütze aus Fell
-  if (o.cap) mk(jitter(new THREE.SphereGeometry(0.124, 28, 16, 0, TAU, 0, Math.PI*0.52), 0.04, 5, seed), M(o.cap, { tex:'fur', sheenColor:toneHex(o.cap, '#000000', 0.5) }), head, 0, 0.022, -0.006, -0.18, 0, 0);
+  /* Frisur und Bart (figuren.js): Die Haare folgen der Kopfform und sind zur Zeit passend geschnitten – kurz, kinnlang, schulterlang, lang, geflochten oder aufgesteckt.
+     Unter einer Kopfbedeckung liegen sie flach an oder fehlen ganz, damit nichts durchsticht */
+  frisurNeu({ kopf:head, rumpf:spine, mat:hairM, wer:o, frau:fem, kind:kid, seed, zeit:'jung', fein:HQ ? 1 : 0.75 });
+  /* Mütze aus Fell (figuren.js): sitzt passgenau auf Kopf und Haar */
+  kopfputz({ kopf:head, wer:o, seed, M });
   // Arme (kurze Ärmel am Kittel)
   const arms = [], legs = [];
   const armM = o.sleeves ? lthM : skinM;
@@ -1567,7 +1549,7 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { kind:kid, seed, wer:o, frau:fem }); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { kind:kid, seed, wer:o, frau:fem, haar:haarHex }); return P;
 }
 const _lk = new THREE.Vector3();
 function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
@@ -2861,7 +2843,7 @@ function buildGranary(){
   const g = makeGranary(GRANARY[0], GRANARY[1], 0.6);
   // Eine Bäuerin bringt einen Korb voll Getreide
   const wg = new THREE.Group(); scene.add(wg);
-  const w = makePerson({ skin:'#c08a66', hair:'#3a2414', female:true, bun:true, linen:'#d3c3a0' }); wg.add(w.root);
+  const w = makePerson({ skin:'#c08a66', hair:'#3a2414', female:true, bun:true, frisur:'dutt', linen:'#d3c3a0' }); wg.add(w.root);   /* Knoten im Nacken: der Korb sitzt auf dem Scheitel */
   const bk = makeBasket(0.2, 0.22, w.head); bk.position.set(0, 0.11, -0.01); grainFill(bk, 0.18, 0.19);
   const A = new THREE.Vector3(GRANARY[0] + Math.sin(0.6)*3.2, 0, GRANARY[1] + Math.cos(0.6)*3.2), Bp = new THREE.Vector3(GRANARY[0] - 6, 0, GRANARY[1] + 2.5), W = new THREE.Vector3();
   anims.push(t => { const c = (t*0.07) % 1, u = c < 0.4 ? sstep(0, 0.4, c) : c < 0.5 ? 1 : c < 0.9 ? 1 - sstep(0.5, 0.9, c) : 0, mv = (c < 0.4 || (c > 0.5 && c < 0.9)) ? 1 : 0;
