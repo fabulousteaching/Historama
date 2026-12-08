@@ -998,6 +998,14 @@ function mergeParts(parts){
   out.setAttribute('color', new THREE.BufferAttribute(col,3));
   return out;
 }
+/* Stab von Punkt a (Fuss) nach Punkt b (Spitze): so lehnen Stangen und Scheite sicher in die gewollte Richtung. stab() liefert ein Teil für vmesh, stange() ein eigenes Objekt mit Material */
+const _sbV = new THREE.Vector3(), _sbQ = new THREE.Quaternion(), _sbE = new THREE.Euler(), _sbUp = new THREE.Vector3(0, 1, 0);
+function stabLage(a, b){ _sbV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _sbV.length(); _sbQ.setFromUnitVectors(_sbUp, _sbV.normalize()); _sbE.setFromQuaternion(_sbQ); return L; }
+function stab(rFuss, rSpitze, a, b, hex, seg){ const L = stabLage(a, b); return part(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+function stange(rFuss, rSpitze, a, b, mat, parent, seg){ const L = stabLage(a, b); return mk(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), mat, parent, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+/* Dreibein: drei Stangen stehen aussen am Boden (Kreis rf), kreuzen sich oben in der Höhe h und ragen ein Stück (ueber) darüber hinaus. Liefert je Stange [Fuss, Spitze] */
+function dreibein(rf, h, ueber, a0){ const o = [], k = 1 + ueber/Math.hypot(rf, h), q = 0.02;
+  for (let i=0;i<3;i++){ const a = i/3*TAU + (a0 || 0), ca = Math.cos(a), sa = Math.sin(a); o.push([[ca*rf, 0, sa*rf], [ca*rf*(1 - k) - sa*q, h*k, sa*rf*(1 - k) + ca*q]]); } return o; }
 function vmesh(parts, parent, double, mat){
   // Steine bekommen das Felsmaterial, auch wenn sie mit Holz oder Knochen zusammen gebaut werden
   if (!mat){ const rocks = parts.filter(g => g.userData && g.userData.rock); if (rocks.length && rocks.length < parts.length){ vmesh(rocks, parent, false, VCR); parts = parts.filter(g => !(g.userData && g.userData.rock)); } else if (rocks.length) mat = VCR; }
@@ -2972,7 +2980,7 @@ function buildMilking(){
   // Melkerin auf einem Schemel, darunter eine Schale
   const stool = new THREE.Group(); stool.position.set(-0.8, 0, 0); g.add(stool);
   mk(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14), M('#6b4a2b', { tex:'wood' }), stool, 0, 0.27, 0);
-  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.025, 0.28, 5), M('#5e4026', { tex:'wood' }), stool, Math.cos(a)*0.1, 0.13, Math.sin(a)*0.1, Math.sin(a)*0.25, 0, -Math.cos(a)*0.25); }
+  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.025, 0.28, 5), M('#5e4026', { tex:'wood' }), stool, Math.cos(a)*0.1, 0.13, Math.sin(a)*0.1, -Math.sin(a)*0.25, 0, Math.cos(a)*0.25); }
   const p = person(g, { skin:'#c48f6c', hair:'#4a2e1a', female:true, bun:true, linen:'#cbb894', bracelet:true }, -0.8, 0, Math.PI/2);
   poseSit(p, 0.3); p.legs[0].hip.rotation.z = -0.35; p.legs[1].hip.rotation.z = 0.35;
   const bowl = makePot('schale', 'fired', 9); bowl.position.set(-0.22, 0, -0.02); bowl.scale.setScalar(0.9); g.add(bowl);
@@ -3016,7 +3024,7 @@ function buildCowMilking(cow, list){
   const rig = cow.userData.rig, U = addUdder(cow, 4, 0.11);
   const stool = new THREE.Group(); stool.position.set(-0.15, 0, -0.52); g.add(stool);
   mk(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14), M('#6b4a2b', { tex:'wood' }), stool, 0, 0.29, 0);
-  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.025, 0.3, 5), M('#5e4026', { tex:'wood' }), stool, Math.cos(a)*0.1, 0.14, Math.sin(a)*0.1, Math.sin(a)*0.25, 0, -Math.cos(a)*0.25); }
+  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.025, 0.3, 5), M('#5e4026', { tex:'wood' }), stool, Math.cos(a)*0.1, 0.14, Math.sin(a)*0.1, -Math.sin(a)*0.25, 0, Math.cos(a)*0.25); }
   const p = person(g, { skin:'#c99068', hair:'#5a3a22', female:true, bun:true, linen:'#c4ab84', bracelet:true }, -0.15, -0.52, -0.45);
   poseSit(p, 0.32); p.legs[0].hip.rotation.z = -0.3; p.legs[1].hip.rotation.z = 0.3;
   const pot = makePot('topf', 'fired', 14); pot.position.set(-0.46, 0, -0.08); pot.scale.setScalar(0.9); g.add(pot);
@@ -3444,7 +3452,10 @@ function buildClearing(){
     mk(new THREE.CylinderGeometry(r, r*1.15, 0.45, 14), [M('#d0ccc4', { tex:'bark', rep:2, roughness:1, envMapIntensity:0.4 }), logMats()[1], logMats()[1]], st, 0, 0.18, 0);
     const v = new THREE.Vector3(sx, 0, sz); g.updateWorldMatrix(true, false); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:r + 0.1 }); }
   { const pile = new THREE.Group(); pile.position.set(-1.8, 0, -2.6); g.add(pile); const tw = [];
-    for (let i=0;i<26;i++){ const a = rnd()*TAU; tw.push(part(new THREE.CylinderGeometry(0.015, 0.035, R(0.8, 1.6), 5), i % 3 ? '#4a3a2c' : '#3a2e24', Math.cos(a)*R(0, 0.5), R(0.1, 0.4), Math.sin(a)*R(0, 0.5), R(-1.4, 1.4), R(0, 3), R(-1.4, 1.4))); }
+    /* Reisighaufen: jeder Ast liegt mit dem dicken Ende am Boden und mit dem dünnen auf dem Haufen, kreuz und quer, die oberen etwas steiler. (Acht Zufallszahlen je Ast wie bisher, damit sich sonst nichts in der Welt verschiebt.) */
+    for (let i=0;i<26;i++){ const a = rnd()*TAU, L = R(0.8, 1.6), u1 = R(0, 0.5), u2 = R(0.1, 0.4), u3 = R(0, 0.5), k1 = R(-1.4, 1.4), u4 = R(0, 3), k2 = R(-1.4, 1.4);
+      const ra = L*(0.56 + u1*0.2), b = a + Math.PI + k1*0.3, rb = (L - ra)*(0.7 + u3*0.6), yb = 0.06 + i*0.012 + u2*0.1, ya = 0.012 + (u4 > 2.5 ? 0.05 : 0), d = 0.036 - i*0.0005 + k2*0.002;
+      tw.push(stab(d, 0.015, [Math.cos(a)*ra, ya, Math.sin(a)*ra], [Math.cos(b)*rb, yb, Math.sin(b)*rb], i % 3 ? '#4a3a2c' : '#3a2e24', 5)); }
     vmesh(tw, pile); const ash = ashDecal(1.3); ash.position.y = 0.03; pile.add(ash); makeFireFx(pile, 0.45, 2.5); }
   // Holzfäller mit geschliffenem Steinbeil
   const p = person(g, { skin:'#b07a58', hair:'#2b1d12', beard:true, leggings:'#5a3e28', linen:'#b39b72', pouch:true }, 0, 0, 0);
@@ -3510,8 +3521,10 @@ function buildKiln(){
   const g = grp(P.brennen[0], P.brennen[1]); faceTo(g, P.toepfern[0], P.toepfern[1]);
   { const ash = ashDecal(1.9); ash.position.y = 0.03; g.add(ash); }
   const st = []; for (let i=0;i<16;i++){ const a = i/16*TAU; st.push(part(ROCK_GEOS[i%8], FIRE_COLS[i%4], Math.cos(a)*1.3, 0.1, Math.sin(a)*1.3, i, i*2, 0, 0.24, 0.17, 0.2)); } vmesh(st, g);
-  for (let i=0;i<5;i++){ const a = i/5*TAU + 0.3, pt = makePot(i % 2 ? 'topf' : 'krug', 'fired', 50 + i); pt.position.set(Math.cos(a)*0.55, 0.02, Math.sin(a)*0.55); pt.rotation.z = 0.2; g.add(pt); }
-  const sticks = []; for (let i=0;i<12;i++){ const a = i/12*TAU; sticks.push(part(new THREE.CylinderGeometry(0.03, 0.045, 1.3, 6), i % 2 ? '#2e2118' : '#3a2a1c', Math.cos(a)*0.42, 0.45, Math.sin(a)*0.42, Math.sin(a)*0.55, 0, -Math.cos(a)*0.55)); } vmesh(sticks, g);
+  for (let i=0;i<5;i++){ const a = i/5*TAU + 0.3, pt = makePot(i % 2 ? 'topf' : 'krug', 'fired', 50 + i); pt.position.set(Math.cos(a)*0.4, 0.02, Math.sin(a)*0.4); pt.rotation.z = 0.2; g.add(pt); }
+  /* Das Brennholz steht wie ein Kegel um die Gefässe: unten aussen auf dem Boden, oben lehnen die Scheite aneinander */
+  const sticks = []; for (let i=0;i<13;i++){ const a = i/13*TAU + 0.1*Math.sin(i*2.3), rf = 0.92 + 0.06*Math.sin(i*1.7), h = 1.04 + 0.09*Math.sin(i*3.1), ts = a + 2.1, d = 0.046 + 0.008*Math.sin(i*4.3);
+    sticks.push(stab(d, d*0.7, [Math.cos(a)*rf, -0.02, Math.sin(a)*rf], [Math.cos(ts)*0.1, h, Math.sin(ts)*0.1], i % 2 ? '#2e2118' : '#3a2a1c')); } vmesh(sticks, g);
   makeFireFx(g, 0.95, 7);
   // Ein Mann legt Holz nach
   const p = person(g, { skin:'#b98260', hair:'#5a3a22', beard:true, leggings:'#5e4430', linen:'#bca77f' }, 0.2, 2.05, Math.PI);

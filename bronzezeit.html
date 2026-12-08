@@ -975,6 +975,14 @@ function mergeParts(parts){
   out.setAttribute('color', new THREE.BufferAttribute(col,3));
   return out;
 }
+/* Stab von Punkt a (Fuss) nach Punkt b (Spitze): so lehnen Stangen und Scheite sicher in die gewollte Richtung. stab() liefert ein Teil für vmesh, stange() ein eigenes Objekt mit Material */
+const _sbV = new THREE.Vector3(), _sbQ = new THREE.Quaternion(), _sbE = new THREE.Euler(), _sbUp = new THREE.Vector3(0, 1, 0);
+function stabLage(a, b){ _sbV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _sbV.length(); _sbQ.setFromUnitVectors(_sbUp, _sbV.normalize()); _sbE.setFromQuaternion(_sbQ); return L; }
+function stab(rFuss, rSpitze, a, b, hex, seg){ const L = stabLage(a, b); return part(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+function stange(rFuss, rSpitze, a, b, mat, parent, seg){ const L = stabLage(a, b); return mk(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), mat, parent, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+/* Dreibein: drei Stangen stehen aussen am Boden (Kreis rf), kreuzen sich oben in der Höhe h und ragen ein Stück (ueber) darüber hinaus. Liefert je Stange [Fuss, Spitze] */
+function dreibein(rf, h, ueber, a0){ const o = [], k = 1 + ueber/Math.hypot(rf, h), q = 0.02;
+  for (let i=0;i<3;i++){ const a = i/3*TAU + (a0 || 0), ca = Math.cos(a), sa = Math.sin(a); o.push([[ca*rf, 0, sa*rf], [ca*rf*(1 - k) - sa*q, h*k, sa*rf*(1 - k) + ca*q]]); } return o; }
 function vmesh(parts, parent, double, mat){
   // Steine bekommen das Felsmaterial, auch wenn sie mit Holz oder Knochen zusammen gebaut werden
   if (!mat){ const rocks = parts.filter(g => g.userData && g.userData.rock); if (rocks.length && rocks.length < parts.length){ vmesh(rocks, parent, false, VCR); parts = parts.filter(g => !(g.userData && g.userData.rock)); } else if (rocks.length) mat = VCR; }
@@ -3789,7 +3797,7 @@ function buildMilletPorridge(){
   { const st = []; for (let i=0;i<9;i++){ const a = i/9*TAU; st.push(part(ROCK_GEOS[i%8], FIRE_COLS[i%4], Math.cos(a)*0.42, 0.07, Math.sin(a)*0.42, i, i*2, 0, 0.14, 0.1, 0.12)); } vmesh(st, fire);
     const ash = ashDecal(0.6); ash.position.y = 0.02; fire.add(ash); makeFireFx(fire, 0.3, 1.8); }
   // Topf hängt an einem Dreibein über dem Feuer
-  const tri = []; for (let i=0;i<3;i++){ const a = i/3*TAU + 0.3; tri.push(part(new THREE.CylinderGeometry(0.025, 0.03, 1.6, 6), '#5a4028', Math.cos(a)*0.45, 0.72, Math.sin(a)*0.45, Math.sin(a)*0.32, 0, -Math.cos(a)*0.32)); } vmesh(tri, fire);
+  const tri = dreibein(0.6, 1.38, 0.16, 0.3).map(([fu, sp]) => stab(0.03, 0.022, fu, sp, '#5a4028')); vmesh(tri, fire);   /* die Stangen stehen aussen am Boden und kreuzen sich über dem Topf */
   const pot = makePot('topf', 'fired', 5); pot.position.set(0, 0.28, 0); pot.scale.setScalar(1.25); fire.add(pot);
   mk(new THREE.CylinderGeometry(0.004, 0.004, 0.75, 4), M('#4a3322', { tex:'leather' }), fire, 0, 1.0, 0);
   const brei = mk(new THREE.CircleGeometry(0.19, 18).rotateX(-Math.PI/2), M('#e2c878', { tex:'grain', roughness:0.55 }), pot, 0, 0.27, 0);
@@ -3867,7 +3875,7 @@ function buildCheese(){
   mk(jitter(new THREE.CircleGeometry(0.16, 16), 0.01, 8, 2).rotateX(-Math.PI/2), M('#f2ecda', { tex:'skin', roughness:0.6 }), mpot, 0, 0.29, 0);
   // Dreibein mit einem Tuchbeutel, aus dem die Molke in eine Schale tropft
   const tri = new THREE.Group(); tri.position.set(0.55, 0, -0.1); g.add(tri);
-  { const w = []; for (let i=0;i<3;i++){ const a = i/3*TAU; w.push(part(new THREE.CylinderGeometry(0.022, 0.028, 1.75, 6), '#5a4028', Math.cos(a)*0.42, 0.8, Math.sin(a)*0.42, Math.sin(a)*0.26, 0, -Math.cos(a)*0.26)); } vmesh(w, tri); }
+  { const w = dreibein(0.55, 1.66, 0.14, 0).map(([fu, sp]) => stab(0.028, 0.02, fu, sp, '#5a4028')); vmesh(w, tri); }
   const bag = mk(jitter(new THREE.SphereGeometry(0.16, 16, 12), 0.08, 3, 5).scale(1, 1.25, 1), M('#e8e0c8', { tex:'weave', rep:2 }), tri, 0, 1.05, 0);
   mk(new THREE.ConeGeometry(0.05, 0.16, 10).rotateX(Math.PI), M('#e8e0c8', { tex:'weave', rep:2 }), tri, 0, 1.3, 0); mk(new THREE.CylinderGeometry(0.004, 0.004, 0.35, 4), M('#4a3322', { tex:'leather' }), tri, 0, 1.5, 0);
   const bowl = makePot('schale', 'fired', 6); bowl.position.set(0, 0, 0); tri.add(bowl);

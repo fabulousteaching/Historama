@@ -1240,6 +1240,14 @@ function mergeParts(parts){
   out.setAttribute('color', new THREE.BufferAttribute(col,3));
   return out;
 }
+/* Stab von Punkt a (Fuss) nach Punkt b (Spitze): so lehnen Stangen und Scheite sicher in die gewollte Richtung. stab() liefert ein Teil für vmesh, stange() ein eigenes Objekt mit Material */
+const _sbV = new THREE.Vector3(), _sbQ = new THREE.Quaternion(), _sbE = new THREE.Euler(), _sbUp = new THREE.Vector3(0, 1, 0);
+function stabLage(a, b){ _sbV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _sbV.length(); _sbQ.setFromUnitVectors(_sbUp, _sbV.normalize()); _sbE.setFromQuaternion(_sbQ); return L; }
+function stab(rFuss, rSpitze, a, b, hex, seg){ const L = stabLage(a, b); return part(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), hex, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+function stange(rFuss, rSpitze, a, b, mat, parent, seg){ const L = stabLage(a, b); return mk(new THREE.CylinderGeometry(rSpitze, rFuss, L, seg || 6), mat, parent, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); }
+/* Dreibein: drei Stangen stehen aussen am Boden (Kreis rf), kreuzen sich oben in der Höhe h und ragen ein Stück (ueber) darüber hinaus. Liefert je Stange [Fuss, Spitze] */
+function dreibein(rf, h, ueber, a0){ const o = [], k = 1 + ueber/Math.hypot(rf, h), q = 0.02;
+  for (let i=0;i<3;i++){ const a = i/3*TAU + (a0 || 0), ca = Math.cos(a), sa = Math.sin(a); o.push([[ca*rf, 0, sa*rf], [ca*rf*(1 - k) - sa*q, h*k, sa*rf*(1 - k) + ca*q]]); } return o; }
 function vmesh(parts, parent, double, mat){
   // Steine bekommen das Felsmaterial, auch wenn sie mit Holz oder Knochen zusammen gebaut werden
   if (!mat){ const rocks = parts.filter(g => g.userData && g.userData.rock); if (rocks.length && rocks.length < parts.length){ vmesh(rocks, parent, false, VCR); parts = parts.filter(g => !(g.userData && g.userData.rock)); } else if (rocks.length) mat = VCR; }
@@ -4385,7 +4393,8 @@ function buildGateTower(){
     cseg(cx - 1.45, WZ, cx + 1.45, WZ, 0.35, GR - 0.5, GR + 3); }
   // Kessel mit heissem Pech auf einem Feuer neben der Pechnase, ein Wächter mit Schöpfkelle; ein zweiter dreht die Winde
   { const kx = cx + 1.45, kz = G.z1 - 1.75, kg = new THREE.Group(); kg.position.set(kx, GR, kz); g.add(kg);
-    for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 5), METAL.iron(), kg, Math.sin(a)*0.35, 0.48, Math.cos(a)*0.35, Math.cos(a)*0.3, 0, -Math.sin(a)*0.3); }
+    for (let i=0;i<3;i++){ const a = i/3*TAU, sa = Math.sin(a), ca = Math.cos(a); stange(0.022, 0.02, [sa*0.46, 0, ca*0.46], [sa*0.31, 0.62, ca*0.31], METAL.iron(), kg, 5); }   /* Gestell: drei Beine tragen einen Ring, in dem der Kessel sitzt */
+    mk(new THREE.TorusGeometry(0.31, 0.016, 6, 20).rotateX(Math.PI/2), METAL.iron(), kg, 0, 0.615, 0);
     mk(new THREE.SphereGeometry(0.3, 14, 10, 0, TAU, Math.PI/2, Math.PI/2), M('#2a2a2c', { tex:null, metalness:0.6, roughness:0.5, side:THREE.DoubleSide }), kg, 0, 0.62, 0);
     mk(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI/2), M('#120e0a', { tex:null, roughness:0.2 }), kg, 0, 0.55, 0);
     const ff = new THREE.Group(); ff.position.y = 0.03; kg.add(ff); makeFireFx(ff, 0.18, 2.2); addSmoke(kg, 4, 0, 0.9, 0, 0.12, '#3a3632', 1.2);
@@ -4576,7 +4585,7 @@ function buildKeep(){
     fr.push(part(new THREE.BoxGeometry(2.0, 0.45, 1.4), '#6a4a2e', -18.3, fy + 0.22, -14.4), part(new THREE.BoxGeometry(1.9, 0.18, 1.3), '#e0d6c0', -18.3, fy + 0.52, -14.4), part(new THREE.BoxGeometry(1.2, 0.1, 1.3), '#2e4a8a', -18.0, fy + 0.62, -14.4));
     fr.push(part(new THREE.BoxGeometry(0.9, 0.06, 0.6), '#7a5636', -18.6, fy + 0.75, -16.9), part(new THREE.BoxGeometry(0.08, 0.75, 0.5), '#5a3e28', -19.0, fy + 0.37, -16.9), part(new THREE.BoxGeometry(0.08, 0.75, 0.5), '#5a3e28', -18.2, fy + 0.37, -16.9));
     fr.push(part(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), '#f2ece0', -18.6, fy + 0.85, -16.9));
-    for (let i=0;i<3;i++){ const a = i/3*TAU; fr.push(part(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), '#2a2a2c', -17.0 + Math.sin(a)*0.22, fy + 0.3, -16.8 + Math.cos(a)*0.22, Math.cos(a)*0.25, 0, -Math.sin(a)*0.25)); }
+    for (let i=0;i<3;i++){ const a = i/3*TAU, sa = Math.sin(a), ca = Math.cos(a); fr.push(stab(0.02, 0.02, [-17.0 + sa*0.31, fy, -16.8 + ca*0.31], [-17.0 + sa*0.2, fy + 0.56, -16.8 + ca*0.2], '#2a2a2c', 5)); }   /* die Beine der Feuerschale spreizen unten nach aussen */
     fr.push(part(new THREE.CylinderGeometry(0.32, 0.22, 0.18, 14), '#2a2a2c', -17.0, fy + 0.62, -16.8));
     vmesh(fr, g); { const ff = new THREE.Group(); ff.position.set(-17.0, fy + 0.68, -16.8); g.add(ff); makeFireFx(ff, 0.14, 2.4, false); }
     { const fl = new THREE.Group(); fl.position.set(-18.6, fy + 0.95, -16.9); g.add(fl); makeFireFx(fl, 0.025, 0, false); }
@@ -5842,7 +5851,7 @@ function buildPlagueDoctor(){
   for (const a of doc.arms) for (const ch of a.hand.children) if (ch.isMesh) ch.material = M('#2a2420', { tex:'leather' });
   const stick = new THREE.Group(); mk(new THREE.CylinderGeometry(0.015, 0.015, 1.3, 6).translate(0, 0.3, 0), M('#3a2a1a', { tex:'wood' }), stick); fist(stick, doc.arms[0].hand, 0.1);
   const br = new THREE.Group(); br.position.set(P.pestarzt[0] - 1.6, gy(P.pestarzt[0] - 1.6, P.pestarzt[1] - 1.4), P.pestarzt[1] - 1.4); scene.add(br);
-  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.015, 0.015, 0.7, 5), METAL.iron(), br, Math.sin(a)*0.18, 0.33, Math.cos(a)*0.18, Math.cos(a)*0.3, 0, -Math.sin(a)*0.3); }
+  for (let i=0;i<3;i++){ const a = i/3*TAU, sa = Math.sin(a), ca = Math.cos(a); stange(0.016, 0.015, [sa*0.27, 0, ca*0.27], [sa*0.15, 0.64, ca*0.15], METAL.iron(), br, 5); }   /* die Beine spreizen unten nach aussen */
   mk(new THREE.CylinderGeometry(0.26, 0.16, 0.12, 14, 1, true), METAL.iron(), br, 0, 0.68, 0).material.side = THREE.DoubleSide; const ff = new THREE.Group(); ff.position.y = 0.66; br.add(ff); makeFireFx(ff, 0.08, 1.2, false);
   addSmoke(br, 6, 0, 0.9, 0, 0.5, '#a8a49a', 2.2); colliders.push({ x:br.position.x, z:br.position.z, r:0.4 });
   const wom = mPerson(g, Object.assign(burgherO(290, true), { cloth:'#5a5a4a', apron:'#e8e0cc' }), -0.6, h.d/2 + 0.6, 0);
@@ -5917,7 +5926,7 @@ function buildFarmhouse(){
   // Herdstelle in der Mitte mit Kessel; der Rauch zieht durchs Strohdach ab
   const hz = 0.2, st = []; for (let i=0;i<10;i++){ const a = i/10*TAU; st.push(part(ROCK_GEOS[i % 8], '#6e6a62', Math.cos(a)*0.55, 0.08, hz + Math.sin(a)*0.55, i, i*2, 0, 0.16, 0.1, 0.13)); } vmesh(st, g);
   { const ff = new THREE.Group(); ff.position.set(0, 0.06, hz); g.add(ff); makeFireFx(ff, 0.28, 4); }
-  for (let i=0;i<3;i++){ const a = i/3*TAU + 0.3; mk(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6), M('#4a3020', { tex:'wood' }), g, Math.cos(a)*0.55, 0.75, hz + Math.sin(a)*0.55, Math.sin(a)*0.35, 0, -Math.cos(a)*0.35); }
+  { const db = new THREE.Group(); db.position.z = hz; g.add(db); for (const [fu, sp] of dreibein(0.62, 1.52, 0.14, 0.3)) stange(0.028, 0.022, fu, sp, M('#4a3020', { tex:'wood' }), db); }   /* Dreibein: Füsse aussen am Boden, oben gekreuzt */
   const caul = new THREE.Group(); caul.position.set(0, 0.58, hz); g.add(caul); mk(new THREE.SphereGeometry(0.24, 16, 10, 0, TAU, Math.PI*0.35, Math.PI*0.65), M('#2a2826', { tex:null, metalness:0.6, roughness:0.5, side:THREE.DoubleSide }), caul);
   mk(new THREE.CircleGeometry(0.2, 16).rotateX(-Math.PI/2), M('#c8b078', { tex:'grain' }), caul, 0, 0.1, 0);
   mk(new THREE.CylinderGeometry(0.006, 0.006, 0.9, 4), METAL.iron(), g, 0, 1.1, hz);
@@ -5969,7 +5978,8 @@ function buildMeal(){
   vmesh(tb, g);
   // Kessel über dem Feuer auf dem Dreibein
   const fx = 1.8, fz = 0.6, fg = new THREE.Group(); fg.position.set(fx, 0.02, fz); g.add(fg); makeFireFx(fg, 0.22, 2.5);
-  for (let i=0;i<3;i++){ const a = i/3*TAU; mk(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6), M('#4a3020', { tex:'wood' }), fg, Math.cos(a)*0.4, 0.7, Math.sin(a)*0.4, Math.sin(a)*0.3, 0, -Math.cos(a)*0.3); }
+  for (const [fu, sp] of dreibein(0.5, 1.4, 0.12, 0)) stange(0.024, 0.019, fu, sp, M('#4a3020', { tex:'wood' }), fg);
+  mk(new THREE.CylinderGeometry(0.006, 0.006, 0.7, 4), METAL.iron(), fg, 0, 1.05, 0);   /* Kette vom Dreibein zum Kessel */
   mk(new THREE.SphereGeometry(0.2, 14, 10, 0, TAU, Math.PI*0.35, Math.PI*0.65), M('#2a2826', { tex:null, metalness:0.6, roughness:0.5, side:THREE.DoubleSide }), fg, 0, 0.55, 0);
   const fam = [[-0.5, -0.75, 0, peasantO(411, false)], [0.4, -0.75, 0, peasantO(412, true)], [-0.4, 0.75, Math.PI, peasantO(413, false, true)], [0.45, 0.75, Math.PI, peasantO(414, true, true)]].map(([x, z, ry, o]) => {
     const p = mPerson(g, o, x, z, ry); poseSit(p, 0.44 - (o.scale ? 0.12 : 0)); if (o.scale) p.g.position.y += 0.1; const sp = new THREE.Group(); mk(new THREE.CylinderGeometry(0.01, 0.012, 0.2, 5).translate(0, 0.08, 0), M('#8a6a44', { tex:'wood' }), sp); mk(new THREE.SphereGeometry(0.025, 8, 6).scale(1, 0.4, 1.3), M('#8a6a44', { tex:'wood' }), sp, 0, 0.18, 0.01); fist(sp, p.arms[0].hand, 0); return p; });
