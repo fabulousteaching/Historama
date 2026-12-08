@@ -4116,15 +4116,18 @@ function mPerson(parent, o, x, z, ry){ const p = person(parent, o, x, z, ry); dr
 /* Kleidung je nach Stand (Farben der Bauern gedeckt: Leinen, Wolle, Leder) */
 const PEASANT = ['#8a7a5a', '#7a6a4a', '#9a8a68', '#6a5e48', '#8a8068', '#a08a62'];
 const NOBLE = ['#a8242a', '#2e4a8a', '#2e6a3a', '#6a2a6a', '#c88a1a', '#1a5a6a'];
+const ledig = seed => mulberry32(seed*97 + 5)() < 0.36;   /* etwa jede dritte Frau ist ledig */
 function peasantO(seed, female, kid){ const r = mulberry32(seed*31 + 1), pick = a => a[Math.floor(r()*a.length)];
   const o = { skin:pick(['#c49a78', '#d8b090', '#b88a68', '#e0b898']), hair:pick(['#3a2616', '#6a4a2a', '#8a5a2a', '#2a1c12', '#a8783a']), cloth:pick(PEASANT), leggings:pick(['#5a4632', '#6a5a44', '#4a3a28']) };
-  if (female){ o.female = true; o.long = true; o.veil = pick(['#e8e0cc', '#d8ccb0', '#f0ebe0']); o.wimple = r() < 0.3 ? o.veil : null; o.bun = true; }
+  if (female){ o.female = true; o.long = true; o.veil = pick(['#e8e0cc', '#d8ccb0', '#f0ebe0']); o.wimple = r() < 0.3 ? o.veil : null; o.bun = true;
+    if (kid || ledig(seed)){ o.veil = o.wimple = null; o.bun = false; } }   /* Mädchen und ledige junge Frauen tragen das Haar offen oder geflochten, verheiratete Frauen bedecken es */
   else { o.beard = r() < 0.45; if (r() < 0.5) o.hood = pick(['#6a5a3a', '#5a4a34', '#7a6a4a', '#8a6a3a']); else if (r() < 0.4) o.strawhat = true; }
   if (kid){ o.scale = 0.62 + r()*0.1; o.beard = false; o.hood = null; o.barefoot = r() < 0.5; }
   return o; }
 function burgherO(seed, female){ const r = mulberry32(seed*41 + 3), pick = a => a[Math.floor(r()*a.length)];
   const o = { skin:pick(['#c49a78', '#d8b090', '#e0b898']), hair:pick(['#3a2616', '#6a4a2a', '#8a5a2a', '#a8783a', '#c8a060']), cloth:pick(['#6a3a2a', '#3a4a6a', '#5a6a3a', '#7a5a3a', '#8a6a4a', '#5a3a5a']), sleeves:true, leggings:pick(['#3a2a20', '#4a3a2a', '#2a2a3a']) };
-  if (female){ o.female = true; o.long = true; o.veil = pick(['#f2ece0', '#e8e0cc']); o.wimple = r() < 0.5 ? '#f2ece0' : null; o.bun = true; }
+  if (female){ o.female = true; o.long = true; o.veil = pick(['#f2ece0', '#e8e0cc']); o.wimple = r() < 0.5 ? '#f2ece0' : null; o.bun = true;
+    if (ledig(seed + 50)){ o.veil = o.wimple = null; o.bun = false; } }
   else { o.beard = r() < 0.4; if (r() < 0.45) o.hood = pick(['#8a2a2a', '#2a4a6a', '#4a5a2a', '#6a4a2a']); else if (r() < 0.5) o.beret = pick(['#2a2a2a', '#5a2a2a', '#2a3a5a']); }
   return o; }
 /* ===================== DIE BURG ===================== */

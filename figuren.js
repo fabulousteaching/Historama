@@ -675,7 +675,7 @@ function huelle(S){
     const x0 = lx, y0 = ly, z0 = lz, r0 = Math.hypot(x0, z0) || 1e-6, dx = x0/r0, dz = z0/r0;
     if (haengt){
       for (let h=1;h<=NH;h++){ const w = h/NH, y = y0 + (yE - y0)*w, r = r0 + S.weit(ph, w, y); setze(dx*r, y, dz*r); }
-      const r = r0 + S.weit(ph, 1, yE) - lip; setze(dx*r, yE + lip*0.35, dz*r); }
+      const rE = r0 + S.weit(ph, 1, yE), r = S.boden ? Math.min(rE - 0.002, S.boden) : rE - lip; setze(dx*r, yE + (S.boden ? 0.004 : lip*0.35), dz*r); }   /* boden: unten bis zum Hals schliessen (Bart) */
     else { /* kein Hängen: der Rand schlägt nach innen auf die Haut um */
       const th = thR + 0.035, st = Math.sin(th); schaedel(st*sph, Math.cos(th), st*cph, P); nor(P, N); P.addScaledVector(N, 0.0006);
       for (let h=1;h<=NH + 1;h++) setze(P.x, P.y, P.z); }
@@ -731,10 +731,12 @@ function bartGeo(o){ const sd = o.seed || 0, T = o.T || 0.011, L = o.lang === un
   const welle = (ph, v) => Math.cos(nL*ph*2.2 + ph0 + 0.6*Math.sin(v*4 + Math.floor(ph*3.5)*1.7));
   const seite = ph => sstep(A, A - 0.28, vonVorn(ph));
   const rand = ph => -0.097 + 0.05*sstep(0.5, A, vonVorn(ph));
-  return huelle({ phA:-A, phB:A, na:o.na || 30, nt:o.nt || 6, nh:o.nh || 5, urep:2.5, lippe:Math.min(0.01, T*0.8),
+  /* nur um das Kinn hängt der Bart frei herab; an den Wangen endet er am Kiefer auf der Haut – so steht er nirgends als Platte vom Hals ab. Unten ist er bis zum Hals geschlossen */
+  const fall = ph => o.spitz ? 1 - sstep(0.1, 0.85, vonVorn(ph)) : 1 - sstep(0.25, 1.05, vonVorn(ph));
+  return huelle({ phA:-A, phB:A, na:o.na || 30, nt:o.nt || 6, nh:o.nh || 5, urep:2.5, lippe:Math.min(0.01, T*0.8), boden:0.05,
     oben:ph => -0.07 + 0.082*sstep(0.3, 1.36, vonVorn(ph)), rand,
-    ende:ph => rand(ph) - L*(1 - sstep(0.15, 1.15, vonVorn(ph))*(o.spitz ? 1 : 0.82)) - 0.004*hash(Math.floor(ph*7 + sd)*3.3)*(zott ? 3 : 1),
-    dick:(ph, v) => 0.0022 + (T*(0.35 + 0.65*sstep(0, 0.7, v)) + T*0.2*welle(ph, v) + (zott ? T*zott*rausch2(ph*6.3 + sd, v*3.1) : 0))*seite(ph),
+    ende:ph => { const f = fall(ph); return rand(ph) - L*f - 0.004*hash(Math.floor(ph*7 + sd)*3.3)*(zott ? 3 : 1)*sstep(0.02, 0.3, f); },
+    dick:(ph, v) => 0.0022 + (T*(0.15 + 0.85*sstep(0, 0.6, v)) + T*0.2*welle(ph, v)*sstep(0, 0.4, v) + (zott ? T*zott*rausch2(ph*6.3 + sd, v*3.1)*sstep(0, 0.4, v) : 0))*seite(ph),
     weit:(ph, w) => (0.007*Math.sin(w*Math.PI) - (o.spitz ? 0.03 : 0.012)*w*w)*seite(ph) + T*0.25*welle(ph, 1 + w) }); }
 /* Haarknoten (Dutt): eine flache Kugel mit eingedrehten Strähnen */
 function duttGeo(r, flach, seed){ const g = new THREE.SphereGeometry(r, 20, 14), p = g.attributes.position, v = new THREE.Vector3();
@@ -781,12 +783,12 @@ export function hutRand(name){ const r = HUT[name] || HUT.hat; return randHut(r[
    hut   – oberhalb des Randes liegt das Haar flach unter Hut oder Helm, darunter kommt es hervor
    reif  – Krone oder Kranz sitzen auf dem Haar: nichts Hohes auf dem Scheitel */
 export function bedeckung(w){ w = w || {};
-  if (w.greathelm || w.mail || w.veil || w.beak) return { art:'voll' };
-  if (w.hood) return { art:'unter' };
-  if (w.palla) return { art:'tuch' };
-  for (const k of ['galea', 'helmet', 'kettle', 'strawhat', 'hat', 'cap', 'jester', 'beret', 'mitre']) if (w[k]) return { art:'hut', rand:HUT[k] };
-  for (const k of ['crown', 'laurel']) if (w[k]) return { art:'reif', rand:HUT[k] };
-  if (w.kranz) return { art:'reif', rand:HUT.laurel };   /* ein Kranz, den die Welt selbst baut (Eichenlaub des Druiden) */
+  for (const k of ['greathelm', 'mail', 'veil', 'beak']) if (w[k]) return { art:'voll', name:k };
+  if (w.hood) return { art:'unter', name:'hood' };
+  if (w.palla) return { art:'tuch', name:'palla' };
+  for (const k of ['galea', 'helmet', 'kettle', 'strawhat', 'hat', 'cap', 'jester', 'beret', 'mitre']) if (w[k]) return { art:'hut', rand:HUT[k], name:k };
+  for (const k of ['crown', 'laurel']) if (w[k]) return { art:'reif', rand:HUT[k], name:k };
+  if (w.kranz) return { art:'reif', rand:HUT.laurel, name:'kranz' };   /* ein Kranz, den die Welt selbst baut (Eichenlaub des Druiden) */
   return null; }
 
 /* Frisuren der Epochen. m: Männer, f: Frauen, k: Knaben, kf: Mädchen (mehrfach genannt = häufiger) */
@@ -809,7 +811,8 @@ export function haarfarbe(hex, seed, zeit){ const z = k => hash((+seed || 0)*1.3
 export function frisurNeu(K){
   const w = K.wer || {}, kind = !!K.kind, frau = !!K.frau, sd0 = (+K.seed || 0)*2.31 + 0.71, zs = k => hash(sd0 + k*4.77), vari = Math.floor(zs(50)*6), sd = vari*2.31 + 0.71, z = k => hash(sd + k*4.77), zeit = FRISUREN[K.zeit] ? K.zeit : 'jung', wq = frau ? 0.93 : 1;
   /* jede Figur wählt ihre Frisur selbst; die Form dazu gibt es in sechs Spielarten, die sich alle Figuren mit derselben Wahl teilen (spart Speicher) */
-  const bd = bedeckung(w), art = bd ? bd.art : ''; if (art === 'voll') return { stil:'verdeckt', teile:[], art };
+  const bd = bedeckung(w), art = bd ? bd.art : ''; if (K.kopf) K.kopf.userData.hut = bd ? bd.name : '';
+  if (art === 'voll'){ if (K.kopf) K.kopf.userData.frisur = 'verdeckt'; return { stil:'verdeckt', teile:[], art }; }
   const col = new THREE.Color(w.hair || '#2b1d12'), hs = {}; col.getHSL(hs, THREE.SRGBColorSpace); const grau = hs.s < 0.16 && hs.l > 0.42;
   /* auf dem Rücken und über der Brust liegt Haar nur, wenn dort nichts Dickes getragen wird */
   const frei = !!K.rumpf && !(w.cloak || w.vest || w.armor || w.palla || w.toga || w.surcoat || w.mail || w.hood || w.veil || w.cape || (w.fur && zeit === 'ma'));
@@ -882,6 +885,7 @@ export function frisurNeu(K){
   form = { kopf:kopfT.length ? (kopfT.length > 1 ? fuege(kopfT) : kopfT[0]) : null, rumpf:rumpfT.length ? (rumpfT.length > 1 ? fuege(rumpfT) : rumpfT[0]) : null }; FORMEN.set(schluessel, form); }
   const teile = [], neu = (g, eltern) => { if (!g || !eltern) return; const m = new THREE.Mesh(g, K.mat); m.castShadow = m.receiveShadow = true; m.name = 'haar'; eltern.add(m); teile.push(m); };
   neu(form.kopf, K.kopf); if (form.rumpf && K.rumpf){ const g = new THREE.Group(); g.name = 'haarRumpf'; K.rumpf.add(g); neu(form.rumpf, g); }
+  if (K.kopf) K.kopf.userData.frisur = stil + (bart ? '+bart' : '');
   return { stil, teile, art }; }
 const FORMEN = new Map();
 
