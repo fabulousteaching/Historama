@@ -348,7 +348,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig, frisurNeu, haarfarbe, kopfputz } from './figuren.js?v=5';
+import { lebendig, frisurNeu, haarfarbe, kopfputz, geoTeilen } from './figuren.js?v=6';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -773,7 +773,10 @@ function addWind(mat, amp, speed){
 /* ===================== PROZEDURALE TEXTUREN ===================== */
 const TEX = {};
 let ANISO = 4;
-function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; return c; }
+/* Solange die Oberflächen gemalt werden, liegen ihre Zeichenflächen im Arbeitsspeicher statt im Grafikspeicher: Sie werden danach ausgelesen
+   (mittlere Farbe, Höhen für das Relief), und das Zurückholen aus dem Grafikspeicher ist auf vielen Geräten sehr langsam */
+var CNV_LESEN = false;
+function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; if (CNV_LESEN) c.getContext('2d', { willReadFrequently:true }); return c; }
 function tnoiseA(x,y,px,py){ const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy, ux=fx*fx*(3-2*fx), uy=fy*fy*(3-2*fy);
   const X0=((ix%px)+px)%px, X1=(((ix+1)%px)+px)%px, Y0=((iy%py)+py)%py, Y1=(((iy+1)%py)+py)%py;
   const a=hash2(X0,Y0), b=hash2(X1,Y0), c=hash2(X0,Y1), d=hash2(X1,Y1); return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy; }
@@ -793,7 +796,7 @@ function paintField(c, f, c0, c1){ const x = c.getContext('2d'), n = c.width, m 
 function grayField(c, f, lo, hi){ const x = c.getContext('2d'), n = c.width, m = c.height, id = x.createImageData(n,m), d = id.data;
   for (let i=0;i<n*m;i++){ const v = lo + (hi-lo)*f[i], o = i*4; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255; }
   x.putImageData(id,0,0); return x; }
-function lumHeight(c){ const n=c.width, m=c.height; const d = c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
+function lumHeight(c, d){ const n=c.width, m=c.height; d = d || c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
   for (let i=0;i<n*m;i++) h[i] = (d[i*4]*0.3 + d[i*4+1]*0.59 + d[i*4+2]*0.11)/255; return h; }
 function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), id = x.createImageData(n,m), d = id.data;
   for (let j=0;j<m;j++) for (let i=0;i<n;i++){
@@ -803,13 +806,14 @@ function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), i
   }
   x.putImageData(id,0,0); return c; }
 function texFrom(c, srgb){ const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = ANISO; return t; }
-function meanLin(c){ const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
+function meanLin(c, d){ d = d || c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
   const L = v => { v/=255; return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); };
   for (let i=0;i<d.length;i+=28){ r+=L(d[i]); g+=L(d[i+1]); b+=L(d[i+2]); n++; } return new THREE.Vector3(r/n, g/n, b/n); }
 function wrapAt(n, x, y, mg, fn){ const xs=[x], ys=[y]; if (x<mg) xs.push(x+n); else if (x>n-mg) xs.push(x-n); if (y<mg) ys.push(y+n); else if (y>n-mg) ys.push(y-n); for (const a of xs) for (const b of ys) fn(a,b); }
 function setTex(name, c, srgb, nStrength, ns, rough, h){
-  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c) : null };
-  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c), c.width, c.height, nStrength), false);
+  const d = srgb || (nStrength && !h) ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : null;   /* nur einmal auslesen: Mittelwert und Höhen brauchen dieselben Daten */
+  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c, d) : null };
+  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c, d), c.width, c.height, nStrength), false);
   TEX[name] = T; return T;
 }
 function canvasTex(w, h, draw){ const c = cnv(w, h); draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -4389,7 +4393,7 @@ function makeAquila(){ const g = new THREE.Group(), gold = METAL.gold();
     mk(new THREE.ExtrudeGeometry(w, { depth:0.015, bevelEnabled:false }), gold, eg, 0, 0.1, -0.01); }
   // Rote Fahne (Vexillum) mit Inschrift
   const fl = canvasTex(128, 128, (x, W, H) => { x.fillStyle = '#a8241c'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e0b040'; x.lineWidth = 6; x.strokeRect(6, 6, W - 12, H - 12); x.fillStyle = '#f0c040'; x.font = 'bold 30px Georgia, serif'; x.textAlign = 'center'; x.fillText('LEG', W/2, 52); x.fillText('X', W/2, 92); });
-  const vx = mk(new THREE.PlaneGeometry(0.5, 0.5, 4, 1), new THREE.MeshStandardMaterial({ map:fl, side:THREE.DoubleSide, roughness:0.9 }), g, 0, 1.95, 0.0); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5).rotateZ(Math.PI/2), gold, g, 0, 2.22, 0);
+  const vx = mk(new THREE.PlaneGeometry(0.5, 0.5, 4, 1), new THREE.MeshStandardMaterial({ map:fl, side:THREE.DoubleSide, roughness:0.9 }), g, 0, 1.95, 0.0); vx.userData.lebt = true; mk(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5).rotateZ(Math.PI/2), gold, g, 0, 2.22, 0);
   return { g, vx }; }
 function buildCamp(){
   const [cx, cz] = CAMP, g = keep(grp(cx, cz));
@@ -7731,16 +7735,41 @@ function streamKept(){
   for (const o of scene.children){ if (!o.userData.keep || skip.has(o) || o.isLight || o.isSprite || o.isPoints || o.isLine) continue; collectItems(o, z.items, 0, true); }
   ZONES.push(z);
 }
-/* Was unter einem Dach steht (Möbel, Geschirr, Leute in den Häusern), sieht man von draussen kaum: es erscheint erst kurz vor der Tür. */
+/* Was unter einem Dach steht (Möbel, Geschirr, Leute in den Häusern), sieht man von draussen kaum: es erscheint erst kurz vor der Tür.
+   Gefragt ist für jedes kleine Teil: Liegt senkrecht über ihm (bis 14 m) eine einigermassen waagrechte Fläche eines grossen Bauteils?
+   Dafür werden alle solchen Flächen einmal in eine Dachkarte einsortiert (Felder von 2 m); jedes Teil prüft dann nur die wenigen Dreiecke seines Feldes.
+   (Früher lief für jedes Teil ein Strahl durch alle Dreiecke aller grossen Bauteile samt Gelände: mehrere Milliarden Prüfungen beim Laden.) */
 function classifyIndoor(){
-  const bigs = [], rc = new THREE.Raycaster(), o3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dn = new THREE.Vector3(0, -1, 0), nm = new THREE.Matrix3(), nv = new THREE.Vector3();
+  const bigs = [], nm = new THREE.Matrix3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes.position && Math.abs(o.matrixWorld.determinant()) > 1e-9){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (bs && bs.radius*o.matrixWorld.getMaxScaleOnAxis() >= 3.5 && bs.radius < 400) bigs.push(o); } });
-  // ein Dach zählt nur, wenn es wirklich über dem Teil liegt und einigermassen waagrecht ist (keine Segel, keine Mauern)
-  const roof = (x, z, hits) => { for (const h of hits){ if (Math.hypot(h.point.x - x, h.point.z - z) > 0.3 || !h.face) continue; nv.copy(h.face.normal).applyMatrix3(nm.getNormalMatrix(h.object.matrixWorld)).normalize(); if (Math.abs(nv.y) > 0.35) return true; } return false; };
+  /* Dachkarte: je Dreieck das Bauteil, die drei Eckpunkte und die Art (1 = von unten zu sehen, 2 = von oben zu sehen, 3 = beides) */
+  const CELL = 2, grid = new Map(), gross = [], tm = [], ta = [], tb = [], tc = [], tk = [];
+  // ein Dach zählt nur, wenn es einigermassen waagrecht ist (keine Segel, keine Mauern)
+  const dreieck = (mi, p, m, side, i0, i1, i2) => {
+    A.fromBufferAttribute(p, i0); B.fromBufferAttribute(p, i1); C.fromBufferAttribute(p, i2);
+    N.subVectors(B, A).cross(E.subVectors(C, A)).applyMatrix3(nm); const l = N.length(); if (l < 1e-20) return; const ny = N.y/l; if (Math.abs(ny) <= 0.35) return;
+    A.applyMatrix4(m); B.applyMatrix4(m); C.applyMatrix4(m);
+    const t = tm.length; tm.push(mi); ta.push(i0); tb.push(i1); tc.push(i2); tk.push(side === THREE.DoubleSide ? 3 : (side === THREE.BackSide ? ny > 0 : ny < 0) ? 1 : 2);
+    const x0 = Math.floor(Math.min(A.x, B.x, C.x)/CELL), x1 = Math.floor(Math.max(A.x, B.x, C.x)/CELL), z0 = Math.floor(Math.min(A.z, B.z, C.z)/CELL), z1 = Math.floor(Math.max(A.z, B.z, C.z)/CELL);
+    if ((x1 - x0 + 1)*(z1 - z0 + 1) > 900){ gross.push(t); return; }
+    for (let i=x0;i<=x1;i++) for (let j=z0;j<=z1;j++){ const k = (i + 8192)*16384 + (j + 8192), l2 = grid.get(k); if (l2) l2.push(t); else grid.set(k, [t]); } };
+  bigs.forEach((o, mi) => { const g = o.geometry, p = g.attributes.position, ix = g.index, m = o.matrixWorld, mat = o.material; if (!mat) return; nm.getNormalMatrix(m);
+    const n = ix ? ix.count : p.count, d0 = g.drawRange.start, d1 = Math.min(n, d0 + g.drawRange.count);
+    const lauf = (a, b, side) => { for (let i=a; i<b - 2; i+=3){ if (ix) dreieck(mi, p, m, side, ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); else dreieck(mi, p, m, side, i, i + 1, i + 2); } };
+    if (Array.isArray(mat)){ for (const gr of g.groups){ const gm = mat[gr.materialIndex]; if (gm) lauf(Math.max(gr.start, d0), Math.min(n, gr.start + gr.count, d1), gm.side); } }
+    else lauf(Math.max(0, d0), d1, mat.side); });
+  /* Höhe des Dreiecks t senkrecht über (x, z); gilt, wenn sie im passenden Bereich liegt: von unten gesehen ab der Mitte des Teils, von oben gesehen erst klar über ihm */
+  const dach = (t, x, z, lo1, hi1, lo2, hi2) => { const o = bigs[tm[t]], p = o.geometry.attributes.position, m = o.matrixWorld;
+    A.fromBufferAttribute(p, ta[t]).applyMatrix4(m); B.fromBufferAttribute(p, tb[t]).applyMatrix4(m); C.fromBufferAttribute(p, tc[t]).applyMatrix4(m);
+    const d = (B.z - C.z)*(A.x - C.x) + (C.x - B.x)*(A.z - C.z); if (Math.abs(d) < 1e-12) return false;
+    const u = ((B.z - C.z)*(x - C.x) + (C.x - B.x)*(z - C.z))/d, v = ((C.z - A.z)*(x - C.x) + (A.x - C.x)*(z - C.z))/d, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) return false;
+    const h = u*A.y + v*B.y + w*C.y, k = tk[t]; return ((k & 1) && h >= lo1 && h <= hi1) || ((k & 2) && h >= lo2 && h <= hi2); };
   for (const z of ZONES) for (const e of z.items){ if (e.r >= 2.6 || e.m.isInstancedMesh) continue; const w = e.m.matrixWorld.elements, x = w[12] + e.ox, y = w[13] + e.oy, zz = w[14] + e.oz;
-    o3.set(x, y + Math.min(e.r, 0.8), zz); rc.set(o3, up); rc.far = 14; let hit = roof(x, zz, rc.intersectObjects(bigs, false));
-    if (!hit){ o3.set(x, y + 14, zz); rc.set(o3, dn); rc.far = 14 - e.r - 0.3; hit = roof(x, zz, rc.intersectObjects(bigs, false)); }
+    const lo1 = y + Math.min(e.r, 0.8), hi1 = lo1 + 14, lo2 = y + e.r + 0.3, hi2 = y + 14, liste = grid.get((Math.floor(x/CELL) + 8192)*16384 + (Math.floor(zz/CELL) + 8192));
+    let hit = false;
+    if (liste) for (const t of liste) if (dach(t, x, zz, lo1, hi1, lo2, hi2)){ hit = true; break; }
+    if (!hit) for (const t of gross) if (dach(t, x, zz, lo1, hi1, lo2, hi2)){ hit = true; break; }
     if (hit){ e.D = Math.min(e.D, e.r < 0.9 ? 17 : 23); if (e.casters) e.S = 11; e.indoor = true; } }
 }
 /* Lichter: Jedes Feuer und jede Lampe hat ein eigenes Punktlicht. Gerechnet werden aber nur die nächsten: ein kleiner Vorrat echter
@@ -7830,7 +7859,10 @@ buildHarbor = zoned(buildHarbor, 1e6, [0, 0]); buildVillas = zoned(buildVillas, 
 const loadMsg = $('#loadMsg'), loadBar = $('#loadBar');
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
 const buildErrors = [];
+const GEO = {};   /* Merker für das Zusammenlegen gleicher Geometrien: geoTeilen läuft nach jedem Bauschritt (figuren.js) */
+const LADEZEIT = { bau:0, ganz:0 };   /* Millisekunden: Aufbau der Welt; alles zusammen bis zur Startkarte (seit dem Aufruf der Seite) */
 async function buildWorld(){
+  const __t0 = performance.now();
   const steps = [
     ['Farben und Oberflächen werden gemischt …', [buildTextures, buildJungTextures, buildRomanTextures, initRocks], true],
     ['Himmel und Sonnenlicht …', [buildSky, buildEnvironment, buildLights], true],
@@ -7848,17 +7880,23 @@ async function buildWorld(){
     const [msg, fns, essential] = steps[i];
     loadMsg.textContent = msg; loadBar.style.width = (i/steps.length*100) + '%'; tell({ type:'progress', p:i/steps.length, msg }); await nextFrame();
     for (const fn of fns){
+      CNV_LESEN = /Textures$/.test(fn.name || '');
       try { fn(); }
       catch(err){ console.error(err); buildErrors.push((fn.name || msg) + ': ' + (err && err.message ? err.message : err)); if (essential) throw err; }
     }
+    CNV_LESEN = false;
+    try { geoTeilen(scene, GEO); } catch(e){ console.error(e); }   /* gleiche Formen nur einmal im Speicher halten (figuren.js) */
   }
+  LADEZEIT.bau = performance.now() - __t0;
   loadBar.style.width = '100%'; await nextFrame();
 }
 const qBtn = $('#btnQuality');
 qBtn.textContent = '⚙️ Grafik: ' + QNAME;
 qBtn.setAttribute('aria-label', 'Grafikqualität wechseln, jetzt ' + QNAME);
 qBtn.addEventListener('click', () => {
-  if (!confirm(HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.')) return;
+  const sek = ms => (ms/1000).toFixed(1).replace('.', ',') + ' s';   /* die Ladezeit steht hier, damit man sie auf jedem Gerät ablesen kann */
+  const lade = LADEZEIT.ganz ? '\n\nLadezeit dieses Mal: ' + sek(LADEZEIT.ganz) + ' (davon Aufbau der Welt ' + sek(LADEZEIT.bau) + ').' : '';
+  if (!confirm((HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.') + lade)) return;
   try { localStorage.setItem(GKEY, HQ || SPAR ? 'schnell' : 'hoch'); } catch(e){}
   location.reload();
 });
@@ -7886,10 +7924,13 @@ qBtn.addEventListener('click', () => {
   if (visited.size) $('#btnStart').textContent = 'Weiter erkunden (' + visited.size + ' / ' + STATIONS.length + ') 🏛️';
   streamKept(); classifyIndoor(); poolLights(HQ ? 6 : 4); renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   try { renderer.compile(scene, camera); } catch(e){}
-  $('#loading').remove(); $('#start').classList.remove('hidden'); modal = 'start';
+  /* Die ersten Bilder entstehen noch hinter der Ladeanzeige: Dabei übersetzt das Gerät die Shader und lädt alles in den Grafikspeicher, die Seite reagiert so lange nicht.
+     Die Startkarte erscheint erst danach, damit der Knopf sofort auf Antippen reagiert */
+  modal = 'start'; loop(); await nextFrame(); await nextFrame();
+  LADEZEIT.ganz = performance.now();
+  $('#loading').remove(); $('#start').classList.remove('hidden');
   tell({ type:'ready', found:visited.size, total:STATIONS.length });
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
-  loop();
 })();
 /* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
 /* Die Spiele liegen in spiele/roemer.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */

@@ -963,3 +963,57 @@ export function kopfputz(K){ const o = K.wer || {}, M = K.M, kopf = K.kopf, sd =
   if (o.helmet){ const hm = beidseitig(K.METAL[o.helmet]()), sp = new THREE.ConeGeometry(0.017, 0.05, 10); sp.translate(0, SCH.b + 0.014 + 0.02, -0.004); neu(fuege([kopfteil('helm'), sp]), hm).name = 'helm'; }
   if (o.cap){ const c = new THREE.Color(o.cap).multiplyScalar(0.5); neu(kopfteil('pelz', { seed:sd }), M(o.cap, { tex:'fur', sheenColor:'#' + c.getHexString(), side:THREE.DoubleSide })); }
   return teile; }
+
+/* ===================== GLEICHE GEOMETRIEN NUR EINMAL =====================
+   Viele Teile einer Welt haben genau dieselbe Form (Arme, Hände, Köpfe, Balken, Krüge, Ziegel …), jedes besitzt aber seine eigene Kopie der Eckpunkte.
+   geoTeilen(wurzel, Z) sucht Teile, deren Daten Wert für Wert gleich sind, und lässt sie dieselbe Geometrie benutzen. Die überzähligen Kopien werden frei
+   und kommen gar nie in den Grafikspeicher. Das Bild bleibt genau gleich.
+   Die Welt ruft die Funktion nach jedem Bauschritt auf und gibt jedes Mal denselben Merker Z mit ({} zu Beginn): Was schon geprüft ist, wird übersprungen.
+   Nicht geteilt wird, was sich im Betrieb verformt oder eigene Angaben trägt: Linien und Punkte, Teile mit userData.fit (Röcke) oder userData.lebt,
+   Geometrien mit eigenen userData, mit veränderlichen Daten (usage) oder mit Morph-Zielen.
+   Wichtig für neue Szenen: Wer eine Geometrie nach dem Bauschritt, in dem sie entstanden ist, noch verändert (z. B. eine Fahne, die im Wind weht),
+   setzt am Teil userData.lebt = true. */
+export function geoTeilen(wurzel, Z){
+  Z = Z || {};
+  const becken = Z.becken || (Z.becken = new Map()), ziel = Z.ziel || (Z.ziel = new WeakMap()), st = Z.st || (Z.st = { laeufe:0, geo:0, eigen:0, fest:0, geteilt:0, bytes:0, ms:0 });
+  const jetzt = () => (typeof performance !== 'undefined' ? performance.now() : 0), t0 = jetzt(), festG = new Set(), weg = [];
+  const worte = a => (a.BYTES_PER_ELEMENT === 4 && !(a.byteOffset & 3)) ? new Uint32Array(a.buffer, a.byteOffset, a.length) : a;
+  const groesse = g => { let b = g.index ? g.index.array.byteLength : 0; for (const k in g.attributes) b += g.attributes[k].array.byteLength; return b; };
+  const lebt = o => !!(o.userData && (o.userData.fit || o.userData.lebt));
+  const fest = g => { if (festG.has(g) || g.isInstancedBufferGeometry || !g.attributes.position) return true;
+    for (const k in g.userData) return true; for (const k in g.morphAttributes) return true;
+    for (const k in g.attributes){ const a = g.attributes[k]; if (!a.isBufferAttribute || a.isInstancedBufferAttribute || a.isInterleavedBufferAttribute || a.usage !== 35044 || !a.array) return true; }
+    return !!g.index && (g.index.usage !== 35044 || !g.index.array); };
+  /* Kennzeichen einer Geometrie: Aufbau und zwei Prüfsummen über alle Werte. Gleiches Kennzeichen heisst «vermutlich gleich»; entschieden wird durch den Vergleich Wert für Wert */
+  const merkmal = g => { let h = 2166136261, h2 = 5381; const teil = [];
+    const rein = a => { const w = worte(a), n = w.length; for (let i=0;i<n;i++){ const v = w[i]; h = Math.imul(h ^ v, 16777619); h2 = (Math.imul(h2, 33) + v) | 0; } };
+    for (const k of Object.keys(g.attributes).sort()){ const a = g.attributes[k]; teil.push(k + a.itemSize + (a.normalized ? 'n' : '') + a.array.constructor.name + a.array.length); rein(a.array); }
+    if (g.index){ teil.push('i' + g.index.array.constructor.name + g.index.array.length); rein(g.index.array); }
+    return teil.join('|') + '|' + (h >>> 0) + '|' + (h2 >>> 0); };
+  const gleichF = (a, b) => { if (a.constructor !== b.constructor || a.length !== b.length) return false; const x = worte(a), y = worte(b); for (let i=0, n=x.length;i<n;i++) if (x[i] !== y[i]) return false; return true; };
+  const kugel = g => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere; }, kasten = g => { if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; };
+  const gleich = (a, b) => { const ka = Object.keys(a.attributes); if (ka.length !== Object.keys(b.attributes).length || !a.index !== !b.index) return false;
+    for (const k of ka){ const p = a.attributes[k], q = b.attributes[k]; if (!q || p.itemSize !== q.itemSize || p.normalized !== q.normalized || !gleichF(p.array, q.array)) return false; }
+    if (a.index && !gleichF(a.index.array, b.index.array)) return false;
+    if (a.drawRange.start !== b.drawRange.start || a.drawRange.count !== b.drawRange.count || a.groups.length !== b.groups.length) return false;
+    for (let i=0;i<a.groups.length;i++){ const p = a.groups[i], q = b.groups[i]; if (p.start !== q.start || p.count !== q.count || p.materialIndex !== q.materialIndex) return false; }
+    /* von Hand vergrösserte Hüllen (gegen falsches Ausblenden) bleiben erhalten: geteilt wird nur bei gleicher Hülle */
+    if (a.boundingSphere || b.boundingSphere){ const p = kugel(a), q = kugel(b); if (Math.abs(p.radius - q.radius) > 1e-6 || p.center.distanceToSquared(q.center) > 1e-12) return false; }
+    if (a.boundingBox || b.boundingBox){ const p = kasten(a), q = kasten(b); if (p.min.distanceToSquared(q.min) > 1e-12 || p.max.distanceToSquared(q.max) > 1e-12) return false; }
+    return true; };
+  wurzel.traverse(o => { if (o.geometry && lebt(o)) festG.add(o.geometry); });
+  wurzel.traverse(o => { const g = o.geometry; if (!g || !o.isMesh || o.isSkinnedMesh || !g.isBufferGeometry) return;
+    let z = ziel.get(g);
+    if (z === undefined){ st.geo++;
+      if (fest(g)){ z = g; st.fest++; }
+      else { const m = merkmal(g), liste = becken.get(m); z = null;
+        if (liste){ for (const k of liste) if (gleich(k, g)){ z = k; break; } if (!z) liste.push(g); } else becken.set(m, [g]);
+        if (z){ st.geteilt++; st.bytes += groesse(g); weg.push(g); if (Z.merk){ Z.merk.weg.push(g); Z.merk.vorbild.add(z); Z.merk.zeichen.set(g, m); Z.merk.zeichen.set(z, m); } }
+        else { z = g; st.eigen++; } }
+      ziel.set(g, z); }
+    if (z !== g) o.geometry = z; });
+  for (const g of weg) g.dispose();
+  if (Z.merk) Z.merk.merkmal = merkmal;   /* nur für die Prüfwerkzeuge */
+  st.laeufe++; st.ms += Math.round(jetzt() - t0);
+  return st;
+}

@@ -348,7 +348,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig, frisurNeu, haarfarbe, kopfputz, kopfteil, kopfPunkt, reifGeo, mitraGeo, hutRand } from './figuren.js?v=5';
+import { lebendig, frisurNeu, haarfarbe, kopfputz, kopfteil, kopfPunkt, reifGeo, mitraGeo, hutRand, geoTeilen } from './figuren.js?v=6';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -910,7 +910,10 @@ function addWind(mat, amp, speed){
 /* ===================== PROZEDURALE TEXTUREN ===================== */
 const TEX = {};
 let ANISO = 4;
-function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; return c; }
+/* Solange die Oberflächen gemalt werden, liegen ihre Zeichenflächen im Arbeitsspeicher statt im Grafikspeicher: Sie werden danach ausgelesen
+   (mittlere Farbe, Höhen für das Relief), und das Zurückholen aus dem Grafikspeicher ist auf vielen Geräten sehr langsam */
+var CNV_LESEN = false;
+function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; if (CNV_LESEN) c.getContext('2d', { willReadFrequently:true }); return c; }
 function tnoiseA(x,y,px,py){ const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy, ux=fx*fx*(3-2*fx), uy=fy*fy*(3-2*fy);
   const X0=((ix%px)+px)%px, X1=(((ix+1)%px)+px)%px, Y0=((iy%py)+py)%py, Y1=(((iy+1)%py)+py)%py;
   const a=hash2(X0,Y0), b=hash2(X1,Y0), c=hash2(X0,Y1), d=hash2(X1,Y1); return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy; }
@@ -930,7 +933,7 @@ function paintField(c, f, c0, c1){ const x = c.getContext('2d'), n = c.width, m 
 function grayField(c, f, lo, hi){ const x = c.getContext('2d'), n = c.width, m = c.height, id = x.createImageData(n,m), d = id.data;
   for (let i=0;i<n*m;i++){ const v = lo + (hi-lo)*f[i], o = i*4; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255; }
   x.putImageData(id,0,0); return x; }
-function lumHeight(c){ const n=c.width, m=c.height; const d = c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
+function lumHeight(c, d){ const n=c.width, m=c.height; d = d || c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
   for (let i=0;i<n*m;i++) h[i] = (d[i*4]*0.3 + d[i*4+1]*0.59 + d[i*4+2]*0.11)/255; return h; }
 function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), id = x.createImageData(n,m), d = id.data;
   for (let j=0;j<m;j++) for (let i=0;i<n;i++){
@@ -940,13 +943,14 @@ function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), i
   }
   x.putImageData(id,0,0); return c; }
 function texFrom(c, srgb){ const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = ANISO; return t; }
-function meanLin(c){ const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
+function meanLin(c, d){ d = d || c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
   const L = v => { v/=255; return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); };
   for (let i=0;i<d.length;i+=28){ r+=L(d[i]); g+=L(d[i+1]); b+=L(d[i+2]); n++; } return new THREE.Vector3(r/n, g/n, b/n); }
 function wrapAt(n, x, y, mg, fn){ const xs=[x], ys=[y]; if (x<mg) xs.push(x+n); else if (x>n-mg) xs.push(x-n); if (y<mg) ys.push(y+n); else if (y>n-mg) ys.push(y-n); for (const a of xs) for (const b of ys) fn(a,b); }
 function setTex(name, c, srgb, nStrength, ns, rough, h){
-  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c) : null };
-  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c), c.width, c.height, nStrength), false);
+  const d = srgb || (nStrength && !h) ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : null;   /* nur einmal auslesen: Mittelwert und Höhen brauchen dieselben Daten */
+  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c, d) : null };
+  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c, d), c.width, c.height, nStrength), false);
   TEX[name] = T; return T;
 }
 function canvasTex(w, h, draw){ const c = cnv(w, h); draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -4525,7 +4529,7 @@ function buildWatchTower(){
     anims.push(t => { gd.arms[0].sh.rotation.set(-1.35, 0, -0.25); gd.arms[1].sh.rotation.set(-1.4, 0, 0.35); gd.arms[0].el.rotation.x = -0.35; gd.arms[1].el.rotation.x = -0.5; gd.g.rotation.y = LEB.rausch(t*0.045 + 7)*0.55; });   /* er sucht den Graben ab: mal hierhin, mal dorthin, nicht im Gleichmass */
     ccirc(-5.5, 23.9, 0.4, TOP - 0.5, TOP + 3);
     const pole = []; pole.push(part(new THREE.CylinderGeometry(0.05, 0.06, 4.0, 8), '#5a3e28', x1 - 0.9, TOP + 2.0, z0 + 0.9)); vmesh(pole, g);
-    const fl = mk(new THREE.PlaneGeometry(1.4, 0.9, 6, 1), M('#a8242a', { tex:'wool', side:THREE.DoubleSide }), g, x1 - 0.9 - 0.72, TOP + 3.5, z0 + 0.9); const fp = fl.geometry.attributes.position, fx0 = Float32Array.from(fp.array);
+    const fl = mk(new THREE.PlaneGeometry(1.4, 0.9, 6, 1), M('#a8242a', { tex:'wool', side:THREE.DoubleSide }), g, x1 - 0.9 - 0.72, TOP + 3.5, z0 + 0.9); fl.userData.lebt = true; const fp = fl.geometry.attributes.position, fx0 = Float32Array.from(fp.array);
     anims.push(t => { for (let i=0;i<fp.count;i++){ const x = fx0[i*3]; fp.setZ(i, Math.sin(t*4 + x*3)*0.12*(x + 0.7)); } fp.needsUpdate = true; });
     ccirc(x1 - 0.9, z0 + 0.9, 0.2, TOP - 0.5, TOP + 3); }
   cbFlush(gs); keep(gs);
@@ -5021,7 +5025,7 @@ function buildPalas(){
     vmesh(sb, g); wbox(g, 1.0, 0.55, 0.5, M('#7a5232', { tex:'plank' }), 15.2, fy2, iz1 - 0.4, 0, 0.8);
     cbox4(12.8, 16.3, iz0, iz0 + 2.1, 0.1, P2 - 0.5, P2 + 3); cbox4(12.85, 13.55, -12.75, -12.05, 0.05, P2 - 0.5, P2 + 2); cbox4(14.7, 15.7, iz1 - 0.65, iz1, 0.05, P2 - 0.5, P2 + 2);
     const mg = mPerson(g, Object.assign(peasantO(143, true), { apron:'#e8e0cc', cloth:'#7a6a5a' }), 14.5, iz0 + 2.6, Math.PI); mg.g.position.y = fy2;
-    const blk = mk(new THREE.PlaneGeometry(1.2, 0.8, 6, 1), M('#2e4a8a', { tex:'wool', side:THREE.DoubleSide }), g, 14.5, fy2 + 1.2, iz0 + 2.15); const bp = blk.geometry.attributes.position, b0 = Float32Array.from(bp.array);
+    const blk = mk(new THREE.PlaneGeometry(1.2, 0.8, 6, 1), M('#2e4a8a', { tex:'wool', side:THREE.DoubleSide }), g, 14.5, fy2 + 1.2, iz0 + 2.15); blk.userData.lebt = true; const bp = blk.geometry.attributes.position, b0 = Float32Array.from(bp.array);
     /* Die Decke ausschütteln: langsam anheben, mit einem Ruck nach unten schlagen; nach ein paar Schlägen hängt sie einen Augenblick still */
     const tkB = LEB.takt({ d:1.5, form:'schlag', zahl:[3, 6], pause:[1.6, 3.2], seed:25 });
     anims.push(t => { tkB.bei(t, mg); const k = tkB.k*2 - 1, wel = k*(1 - tkB.ruhe); for (let i=0;i<bp.count;i++){ const x = b0[i*3]; bp.setZ(i, wel*0.15*Math.sin(x*3 + t*6)); } bp.needsUpdate = true; blk.position.y = fy2 + 1.15 + k*0.1;
@@ -6222,7 +6226,7 @@ function buildTourney(){
   [[25, 59.0, '#a8242a', '#f2ece0'], [34.6, 59.4, '#2e6a3a', '#e8c040'], [43.5, 59.6, '#2e4a8a', '#f2ece0'], [51.4, 59.4, '#6a2a6a', '#e8c040'], [60.2, 59.0, '#c88a1a', '#2a2a2a']].forEach(([x, z, c1, c2], i) => buildTent(x, z, c1, c2, i));
   // Fahnenstangen an den Ecken
   for (const [x, z, c] of [[fx0, fz0, '#a8242a'], [fx1, fz0, '#2e4a8a'], [fx0, fz1, '#2e4a8a'], [fx1, fz1, '#a8242a']]){ const g = grp(x, z); mk(new THREE.CylinderGeometry(0.05, 0.06, 6, 8).translate(0, 3, 0), M('#5a3e28', { tex:'wood' }), g);
-    const fl = mk(new THREE.PlaneGeometry(1.4, 0.8, 6, 1), M(c, { tex:'wool', rep:2, side:THREE.DoubleSide }), g, 0.72, 5.5, 0); const fp = fl.geometry.attributes.position, fb = Float32Array.from(fp.array);
+    const fl = mk(new THREE.PlaneGeometry(1.4, 0.8, 6, 1), M(c, { tex:'wool', rep:2, side:THREE.DoubleSide }), g, 0.72, 5.5, 0); fl.userData.lebt = true; const fp = fl.geometry.attributes.position, fb = Float32Array.from(fp.array);
     anims.push(t => { for (let i=0;i<fp.count;i++){ const u = (fb[i*3] + 0.7)/1.4; fp.setZ(i, Math.sin(t*4 + u*5 + x)*0.15*u); } fp.needsUpdate = true; }); keep(g); }
   addHotspot('adel', [lord.root, lady.root], P.adel[0], gy(P.adel[0], P.adel[1]) + 3.0, P.adel[1], 0);
   // Ein Herold mit Fanfare am Eingang
@@ -7439,7 +7443,10 @@ buildPyramid = zoned(buildPyramid, 60, PYRAMID); buildTownsfolk = zoned(buildTow
 const loadMsg = $('#loadMsg'), loadBar = $('#loadBar');
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
 const buildErrors = [];
+const GEO = {};   /* Merker für das Zusammenlegen gleicher Geometrien: geoTeilen läuft nach jedem Bauschritt (figuren.js) */
+const LADEZEIT = { bau:0, ganz:0 };   /* Millisekunden: Aufbau der Welt; alles zusammen bis zur Startkarte (seit dem Aufruf der Seite) */
 async function buildWorld(){
+  const __t0 = performance.now();
   const steps = [
     ['Farben und Oberflächen werden gemischt …', [buildTextures, buildJungTextures, buildMedievalTextures, buildTownTextures, initRocks], true],
     ['Himmel und Sonnenlicht …', [buildSky, buildEnvironment, buildLights], true],
@@ -7457,17 +7464,23 @@ async function buildWorld(){
     const [msg, fns, essential] = steps[i];
     loadMsg.textContent = msg; loadBar.style.width = (i/steps.length*100) + '%'; tell({ type:'progress', p:i/steps.length, msg }); await nextFrame();
     for (const fn of fns){
+      CNV_LESEN = /Textures$/.test(fn.name || '');
       try { fn(); }
       catch(err){ console.error(err); buildErrors.push((fn.name || msg) + ': ' + (err && err.message ? err.message : err)); if (essential) throw err; }
     }
+    CNV_LESEN = false;
+    try { geoTeilen(scene, GEO); } catch(e){ console.error(e); }   /* gleiche Formen nur einmal im Speicher halten (figuren.js) */
   }
+  LADEZEIT.bau = performance.now() - __t0;
   loadBar.style.width = '100%'; await nextFrame();
 }
 const qBtn = $('#btnQuality');
 qBtn.textContent = '⚙️ Grafik: ' + QNAME;
 qBtn.setAttribute('aria-label', 'Grafikqualität wechseln, jetzt ' + QNAME);
 qBtn.addEventListener('click', () => {
-  if (!confirm(HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.')) return;
+  const sek = ms => (ms/1000).toFixed(1).replace('.', ',') + ' s';   /* die Ladezeit steht hier, damit man sie auf jedem Gerät ablesen kann */
+  const lade = LADEZEIT.ganz ? '\n\nLadezeit dieses Mal: ' + sek(LADEZEIT.ganz) + ' (davon Aufbau der Welt ' + sek(LADEZEIT.bau) + ').' : '';
+  if (!confirm((HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.') + lade)) return;
   try { localStorage.setItem(GKEY, HQ || SPAR ? 'schnell' : 'hoch'); } catch(e){}
   location.reload();
 });
@@ -7494,10 +7507,13 @@ qBtn.addEventListener('click', () => {
   }
   if (visited.size) $('#btnStart').textContent = 'Weiter erkunden (' + visited.size + ' / ' + STATIONS.length + ') 🏰';
   try { renderer.compile(scene, camera); } catch(e){}
-  $('#loading').remove(); $('#start').classList.remove('hidden'); modal = 'start';
+  /* Die ersten Bilder entstehen noch hinter der Ladeanzeige: Dabei übersetzt das Gerät die Shader und lädt alles in den Grafikspeicher, die Seite reagiert so lange nicht.
+     Die Startkarte erscheint erst danach, damit der Knopf sofort auf Antippen reagiert */
+  modal = 'start'; loop(); await nextFrame(); await nextFrame();
+  LADEZEIT.ganz = performance.now();
+  $('#loading').remove(); $('#start').classList.remove('hidden');
   tell({ type:'ready', found:visited.size, total:STATIONS.length });
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
-  loop();
 })();
 /* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
 /* Die Spiele liegen in spiele/mittel.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
