@@ -374,6 +374,8 @@ export function lebendig(W){
     for (let i=0;i<2;i++){ const a = s.arm[i], A = P.arms[i]; a.q.copy(A.sh.quaternion); a.e = A.el.rotation.x; a.frei = 0; a.w = 0; a.an = false; a.akt = 0; a.neu = true;
       if (a.nH === undefined){ a.nH = A.hand.children.length; a.nE = A.el.children.length; a.nS = A.sh.children.length; } } }
   function abschalten(s){ s.an = false; s.geste = null; s.halt = false; gesichtRuhe(s); }
+  /* Weit weg vom Besucher bewegt sich das Gesicht nicht – aber wer schläft, hat auch dort die Augen zu */
+  function gesichtFern(s){ const ge = s.ges; if (ge.stein || ge.fest) return; const z = Math.max(klemm(+(s.P.face && s.P.face.closed) || 0, 0, 1), ge.lidB); if (z !== ge.lid){ ge.lid = z; ge.u.gAuge.value.x = z; } }
   /* Gesicht ohne Mimik (weit weg vom Besucher): Augen offen – oder geschlossen, wenn die Szene es so will –, Mund zu, die Grundstimmung der Figur */
   function gesichtRuhe(s){ const ge = s.ges; if (!ge || ge.stein || ge.fest) return; const f = s.P.face || {}; ge.nah = false; ge.lid = Math.max(klemm(+f.closed || 0, 0, 1), ge.lidB); ge.bx = ge.by = ge.heb = ge.auf = ge.rund = 0; ge.neig = ge.neigB; ge.lach = ge.laune;
     ge.u.gAuge.value.set(ge.lid, 0, 0, ge.laune*0.5); ge.u.gMund.value.set(0, ge.laune, 0, 1); ge.u.gBraue.value.set(0, ge.neigB, 0, 0); }
@@ -402,7 +404,7 @@ export function lebendig(W){
       if (!s.an && ((bild + s.n) % 12)) continue;
       const m = P.root.matrixWorld.elements, px = m[12], py = m[13], pz = m[14];
       const dx = cam.x - px, dz = cam.z - pz, d = Math.hypot(dx, dz);
-      if (ruht || d > (s.an ? 26 : 24) || Math.abs(cam.y - py) > 16 || !sichtbar(P)){ if (s.an) abschalten(s); continue; }
+      if (ruht || d > (s.an ? 26 : 24) || Math.abs(cam.y - py) > 16 || !sichtbar(P)){ if (s.an) abschalten(s); else if (s.ges) gesichtFern(s); continue; }
       if (!s.an) anschalten(s);
       s.d = d;
       const sr = P.spine.rotation, hr = P.head.rotation, face = P.face || {};
@@ -616,7 +618,7 @@ export function lebendig(W){
         hr.y += (klemm(Math.atan2(_z.x, _z.z), -1.1, 1.1) - hr.y)*0.1; hr.x += (klemm(Math.atan2(-_z.y, Math.hypot(_z.x, _z.z)), -0.6, 0.85) - hr.x)*0.1; s.fernKopf = true; } return true; },
     sag(P, sek){ const s = P.leb; if (s) s.sagT = sek || 1.5; },
     nick(P, n){ const s = P.leb; if (s && s.nick < 0){ s.nick = 0; s.nickN = n || 1; } },
-    starr(P, ja){ const s = P.leb; if (!s) return; s.aus = ja !== false; if (s.aus && s.an){ vorEine(s); abschalten(s); } },
+    starr(P, ja){ const s = P.leb; if (!s) return; s.aus = ja !== false; if (s.aus){ if (s.an){ vorEine(s); abschalten(s); } else gesichtRuhe(s); } },
     /* stein(P, mat): die Figur ist eine Statue aus diesem Material – ihr Gesicht ist nicht bunt gemalt, sondern mit dunkleren Linien eingeritzt */
     stein(P, mat){ const s = P.leb, ge = s && s.ges; if (!ge) return; ge.stein = true; const u = ge.u, c = (mat && mat.color ? mat.color.clone() : new THREE.Color(0.5, 0.5, 0.5)).multiplyScalar(0.36);
       ge.mesh.material = ge.mat; ge.mat.roughness = mat && mat.roughness !== undefined ? mat.roughness : 0.6; ge.mat.metalness = mat && mat.metalness ? mat.metalness : 0;
