@@ -339,7 +339,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig, frisurNeu, haarfarbe, kopfputz } from './figuren.js?v=5';
+import { lebendig, frisurNeu, haarfarbe, kopfputz, geoTeilen } from './figuren.js?v=6';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -668,7 +668,10 @@ function addWind(mat, amp, speed){
 /* ===================== PROZEDURALE TEXTUREN ===================== */
 const TEX = {};
 let ANISO = 4;
-function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; return c; }
+/* Solange die Oberflächen gemalt werden, liegen ihre Zeichenflächen im Arbeitsspeicher statt im Grafikspeicher: Sie werden danach ausgelesen
+   (mittlere Farbe, Höhen für das Relief), und das Zurückholen aus dem Grafikspeicher ist auf vielen Geräten sehr langsam */
+var CNV_LESEN = false;
+function cnv(n, m){ const c = document.createElement('canvas'); c.width = n; c.height = m || n; if (CNV_LESEN) c.getContext('2d', { willReadFrequently:true }); return c; }
 function tnoiseA(x,y,px,py){ const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy, ux=fx*fx*(3-2*fx), uy=fy*fy*(3-2*fy);
   const X0=((ix%px)+px)%px, X1=(((ix+1)%px)+px)%px, Y0=((iy%py)+py)%py, Y1=(((iy+1)%py)+py)%py;
   const a=hash2(X0,Y0), b=hash2(X1,Y0), c=hash2(X0,Y1), d=hash2(X1,Y1); return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy; }
@@ -688,7 +691,7 @@ function paintField(c, f, c0, c1){ const x = c.getContext('2d'), n = c.width, m 
 function grayField(c, f, lo, hi){ const x = c.getContext('2d'), n = c.width, m = c.height, id = x.createImageData(n,m), d = id.data;
   for (let i=0;i<n*m;i++){ const v = lo + (hi-lo)*f[i], o = i*4; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255; }
   x.putImageData(id,0,0); return x; }
-function lumHeight(c){ const n=c.width, m=c.height; const d = c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
+function lumHeight(c, d){ const n=c.width, m=c.height; d = d || c.getContext('2d').getImageData(0,0,n,m).data; const h = new Float32Array(n*m);
   for (let i=0;i<n*m;i++) h[i] = (d[i*4]*0.3 + d[i*4+1]*0.59 + d[i*4+2]*0.11)/255; return h; }
 function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), id = x.createImageData(n,m), d = id.data;
   for (let j=0;j<m;j++) for (let i=0;i<n;i++){
@@ -698,13 +701,14 @@ function normalCanvas(h, n, m, s){ const c = cnv(n,m), x = c.getContext('2d'), i
   }
   x.putImageData(id,0,0); return c; }
 function texFrom(c, srgb){ const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = ANISO; return t; }
-function meanLin(c){ const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
+function meanLin(c, d){ d = d || c.getContext('2d').getImageData(0,0,c.width,c.height).data; let r=0,g=0,b=0,n=0;
   const L = v => { v/=255; return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); };
   for (let i=0;i<d.length;i+=28){ r+=L(d[i]); g+=L(d[i+1]); b+=L(d[i+2]); n++; } return new THREE.Vector3(r/n, g/n, b/n); }
 function wrapAt(n, x, y, mg, fn){ const xs=[x], ys=[y]; if (x<mg) xs.push(x+n); else if (x>n-mg) xs.push(x-n); if (y<mg) ys.push(y+n); else if (y>n-mg) ys.push(y-n); for (const a of xs) for (const b of ys) fn(a,b); }
 function setTex(name, c, srgb, nStrength, ns, rough, h){
-  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c) : null };
-  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c), c.width, c.height, nStrength), false);
+  const d = srgb || (nStrength && !h) ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : null;   /* nur einmal auslesen: Mittelwert und Höhen brauchen dieselben Daten */
+  const T = { map:texFrom(c, srgb), normal:null, ns:ns || 1, rough:rough === undefined ? 0.85 : rough, mean: srgb ? meanLin(c, d) : null };
+  if (nStrength) T.normal = texFrom(normalCanvas(h || lumHeight(c, d), c.width, c.height, nStrength), false);
   TEX[name] = T; return T;
 }
 function canvasTex(w, h, draw){ const c = cnv(w, h); draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -2207,7 +2211,7 @@ function wachsTeile(){
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeBoundingSphere(); g.computeBoundingBox();   /* aus der fertigen Form: gilt für jeden Bauzustand */
-    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; parent.add(m);
+    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.lebt = true; parent.add(m);
     let letzt = null;
     const setze = tau => { let neu = false;
       for (const T of teile){ if (letzt !== null && ((tau <= T.tmin && letzt <= T.tmin) || (tau >= T.tmax && letzt >= T.tmax))) continue; neu = true;
@@ -4492,7 +4496,10 @@ buildAxeGrinding = zoned(buildAxeGrinding); buildClearing = zoned(buildClearing,
 const loadMsg = $('#loadMsg'), loadBar = $('#loadBar');
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
 const buildErrors = [];
+const GEO = {};   /* Merker für das Zusammenlegen gleicher Geometrien: geoTeilen läuft nach jedem Bauschritt (figuren.js) */
+const LADEZEIT = { bau:0, ganz:0 };   /* Millisekunden: Aufbau der Welt; alles zusammen bis zur Startkarte (seit dem Aufruf der Seite) */
 async function buildWorld(){
+  const __t0 = performance.now();
   const steps = [
     ['Farben und Oberflächen werden gemischt …', [buildTextures, buildJungTextures, initRocks], true],
     ['Himmel und Sonnenlicht …', [buildSky, buildEnvironment, buildLights], true],
@@ -4507,17 +4514,23 @@ async function buildWorld(){
     const [msg, fns, essential] = steps[i];
     loadMsg.textContent = msg; loadBar.style.width = (i/steps.length*100) + '%'; tell({ type:'progress', p:i/steps.length, msg }); await nextFrame();
     for (const fn of fns){
+      CNV_LESEN = /Textures$/.test(fn.name || '');
       try { fn(); }
       catch(err){ console.error(err); buildErrors.push((fn.name || msg) + ': ' + (err && err.message ? err.message : err)); if (essential) throw err; }
     }
+    CNV_LESEN = false;
+    try { geoTeilen(scene, GEO); } catch(e){ console.error(e); }   /* gleiche Formen nur einmal im Speicher halten (figuren.js) */
   }
+  LADEZEIT.bau = performance.now() - __t0;
   loadBar.style.width = '100%'; await nextFrame();
 }
 const qBtn = $('#btnQuality');
 qBtn.textContent = '⚙️ Grafik: ' + QNAME;
 qBtn.setAttribute('aria-label', 'Grafikqualität wechseln, jetzt ' + QNAME);
 qBtn.addEventListener('click', () => {
-  if (!confirm(HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.')) return;
+  const sek = ms => (ms/1000).toFixed(1).replace('.', ',') + ' s';   /* die Ladezeit steht hier, damit man sie auf jedem Gerät ablesen kann */
+  const lade = LADEZEIT.ganz ? '\n\nLadezeit dieses Mal: ' + sek(LADEZEIT.ganz) + ' (davon Aufbau der Welt ' + sek(LADEZEIT.bau) + ').' : '';
+  if (!confirm((HQ ? 'Auf schnelle Grafik umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : SPAR ? 'Auf schnelle Grafik umschalten? Sie sieht besser aus, braucht aber mehr Speicher. Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.' : 'Auf hohe Grafikqualität umschalten? Die Seite lädt dafür neu. Dein Fortschritt bleibt gespeichert.') + lade)) return;
   try { localStorage.setItem(GKEY, HQ || SPAR ? 'schnell' : 'hoch'); } catch(e){}
   location.reload();
 });
@@ -4544,10 +4557,13 @@ qBtn.addEventListener('click', () => {
   }
   if (visited.size) $('#btnStart').textContent = 'Weiter erkunden (' + visited.size + ' / ' + STATIONS.length + ') 🌾';
   try { renderer.compile(scene, camera); } catch(e){}
-  $('#loading').remove(); $('#start').classList.remove('hidden'); modal = 'start';
+  /* Die ersten Bilder entstehen noch hinter der Ladeanzeige: Dabei übersetzt das Gerät die Shader und lädt alles in den Grafikspeicher, die Seite reagiert so lange nicht.
+     Die Startkarte erscheint erst danach, damit der Knopf sofort auf Antippen reagiert */
+  modal = 'start'; loop(); await nextFrame(); await nextFrame();
+  LADEZEIT.ganz = performance.now();
+  $('#loading').remove(); $('#start').classList.remove('hidden');
   tell({ type:'ready', found:visited.size, total:STATIONS.length });
   setTimeout(() => $('#btnStart').focus({ preventScroll:true }), 50);
-  loop();
 })();
 /* ===================== MITMACH-SPIELE IN DER 3D-WELT ===================== */
 /* Die Spiele liegen in spiele/jung.js, das Gerüst in spiele/kern.js. Hier werden ihnen die Bausteine der Welt übergeben. */
