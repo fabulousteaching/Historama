@@ -2154,42 +2154,122 @@ function makeLonghouse(h, opt){
 }
 
 /* ===================== BAUSTELLE ===================== */
+/* Das Haus auf der Baustelle wächst im Zeitraffer: Gerüst, Flechtwerk, Lehm, Strohdach. Steht es fertig da, wird es rasch wieder abgebaut,
+   und der Bau beginnt von vorne. BAUZEIT nennt das Ende jeder Bauphase in Sekunden, dann wie lange das fertige Haus steht und wann die Runde endet. */
+const BAUZEIT = { geruest:30, flecht:60, lehm:90, dach:135, halt:145, runde:150 };
+function bauUhr(t){ const R = BAUZEIT.runde, tc = ((t % R) + R) % R;
+  return { tc, tau: tc < BAUZEIT.halt ? Math.min(tc, BAUZEIT.dach) : BAUZEIT.dach*(1 - sstep(0, 1, (tc - BAUZEIT.halt)/(R - BAUZEIT.halt))) }; }
+/* Wachsende Bauteile eines Materials als ein einziges Objekt. Jedes Teil wächst von seinem Fuss aus entlang einer Achse: Eckpunkte jenseits der
+   Wachstumsgrenze werden an die Grenze zurückgeholt, die Textur wandert mit (sie wird nicht gedehnt). Vor Baubeginn liegt ein Teil gefaltet an seinem Fuss.
+     teil(geo, fuss, ax, A, zeit, o)   geo: fertige Form in den Koordinaten des Hauses · fuss, ax: von dort und in diese Richtung wächst das Teil · A: volle Länge
+                                       zeit: [t0, t1] oder (x, y, z) => [t0, t1] je Eckpunkt · o: { a0, rmax, duv, heim, punkt, stufen, anteil }
+     bau(mat, parent) -> { mesh, setze(tau) } */
+function wachsTeile(){
+  const teile = []; let n = 0, mitFarbe = false, mitUV = false;
+  const teil = (geo, fuss, ax, A, zeit, o) => { if (geo.index) geo = geo.toNonIndexed(); if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (geo.attributes.color) mitFarbe = true; if (geo.attributes.uv) mitUV = true;
+    teile.push({ geo, fuss, ax, A, zeit, o:o || {}, v0:n, n:geo.attributes.position.count }); n += geo.attributes.position.count; };
+  const bau = (mat, parent) => {
+    const pos = new Float32Array(n*3), P0 = new Float32Array(n*3), H = new Float32Array(n*3), nor = new Float32Array(n*3), a0 = new Float32Array(n), rmax = new Float32Array(n), t0 = new Float32Array(n), td = new Float32Array(n),
+      uv = mitUV ? new Float32Array(n*2) : null, U0 = mitUV ? new Float32Array(n*2) : null, DU = mitUV ? new Float32Array(n*2) : null, col = mitFarbe ? new Float32Array(n*3).fill(1) : null;
+    for (const T of teile){ const ga = T.geo.attributes, p = ga.position.array, o = T.o, v0 = T.v0, c = T.n; let tmin = 1e9, tmax = -1e9;
+      P0.set(p.subarray(0, c*3), v0*3); nor.set(ga.normal.array.subarray(0, c*3), v0*3);
+      if (ga.uv) U0.set(ga.uv.array.subarray(0, c*2), v0*2); if (ga.color) col.set(ga.color.array.subarray(0, c*3), v0*3);
+      for (let i=0;i<c;i++){ const x = p[i*3], y = p[i*3 + 1], z = p[i*3 + 2], k = v0 + i, j = k*3;
+        a0[k] = o.a0 ? o.a0[i] : Math.max(0, (x - T.fuss[0])*T.ax[0] + (y - T.fuss[1])*T.ax[1] + (z - T.fuss[2])*T.ax[2]); rmax[k] = o.rmax ? o.rmax[i] : a0[k];
+        const zt = typeof T.zeit === 'function' ? T.zeit(x, y, z) : T.zeit; t0[k] = zt[0]; td[k] = Math.max(0.001, zt[1] - zt[0]); tmin = Math.min(tmin, zt[0]); tmax = Math.max(tmax, zt[1]);
+        if (o.duv){ DU[k*2] = o.duv[i*2]; DU[k*2 + 1] = o.duv[i*2 + 1]; }
+        if (o.heim){ H[j] = o.heim[i*3]; H[j + 1] = o.heim[i*3 + 1]; H[j + 2] = o.heim[i*3 + 2]; }
+        else if (o.punkt){ H[j] = T.fuss[0]; H[j + 1] = T.fuss[1]; H[j + 2] = T.fuss[2]; }
+        else { H[j] = x - T.ax[0]*rmax[k]; H[j + 1] = y - T.ax[1]*rmax[k]; H[j + 2] = z - T.ax[2]*rmax[k]; } }
+      T.tmin = tmin; T.tmax = tmax; T.geo = null; }
+    pos.set(P0); if (uv) uv.set(U0);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeBoundingSphere(); g.computeBoundingBox();   /* aus der fertigen Form: gilt für jeden Bauzustand */
+    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; parent.add(m);
+    let letzt = null;
+    const setze = tau => { let neu = false;
+      for (const T of teile){ if (letzt !== null && ((tau <= T.tmin && letzt <= T.tmin) || (tau >= T.tmax && letzt >= T.tmax))) continue; neu = true;
+        const ax = T.ax, K = T.o.stufen || 0, rho = T.o.anteil || 0.3, A = T.A;
+        for (let k = T.v0, e = T.v0 + T.n; k < e; k++){ const j = k*3; let q = (tau - t0[k])/td[k];
+          if (q <= 0){ pos[j] = H[j]; pos[j + 1] = H[j + 1]; pos[j + 2] = H[j + 2]; continue; }
+          if (q >= 1) q = 1; else if (K){ const kk = q*K, c = Math.floor(kk); q = (c + sstep(0, rho, kk - c))/K; }   /* stufen: in Lagen wachsen (Strohdach) */
+          let r = a0[k] - A*q; if (r < 0) r = 0; else if (r > rmax[k]) r = rmax[k];
+          pos[j] = P0[j] - ax[0]*r; pos[j + 1] = P0[j + 1] - ax[1]*r; pos[j + 2] = P0[j + 2] - ax[2]*r;
+          if (uv){ uv[k*2] = U0[k*2] - DU[k*2]*r; uv[k*2 + 1] = U0[k*2 + 1] - DU[k*2 + 1]*r; } } }
+      letzt = tau; if (neu){ g.attributes.position.needsUpdate = true; if (uv) g.attributes.uv.needsUpdate = true; } };
+    return { mesh:m, setze };
+  };
+  return { teil, bau };
+}
 function makeHouseFrame(h){
   const HMt = houseMats(), D = houseDims(h.L, h.W), g = new THREE.Group(); g.position.set(h.cx, groundH(h.cx, h.cz) - 0.06, h.cz); g.rotation.y = h.yaw; scene.add(g);
   const rr = mulberry32(h.seed*13 + 1), RR = (a, b) => a + (b - a)*rr();
-  const wood = [], pitchA = Math.atan2(D.rise, D.run);
-  // Pfosten, Wandbalken, Querbalken, Firstbalken mit Firstpfosten
-  for (const sd of [-1, 1]) for (let z = -D.L/2; z <= D.L/2 + 0.01; z += D.L/Math.round(D.L/1.5)) wood.push(part(new THREE.CylinderGeometry(0.1, 0.12, D.wallH + 0.25, 7), '#6b4a2b', sd*D.W/2, (D.wallH + 0.25)/2 - 0.05, z, RR(-0.03, 0.03), 0, RR(-0.03, 0.03)));
-  for (const sd of [-1, 1]) wood.push(part(new THREE.CylinderGeometry(0.09, 0.09, D.L + 0.4, 7), '#6b4a2b', sd*D.W/2, D.wallH + 0.15, 0, Math.PI/2, 0, 0));
-  for (let z = -D.L/2; z <= D.L/2 + 0.01; z += D.L/2) wood.push(part(new THREE.CylinderGeometry(0.08, 0.08, D.W + 0.3, 7), '#6b4a2b', 0, D.wallH + 0.2, z, 0, 0, Math.PI/2));
-  for (let z = -D.L/2; z <= D.L/2 + 0.01; z += D.L/2) wood.push(part(new THREE.CylinderGeometry(0.12, 0.14, D.ridgeY - 0.2, 7), '#6b4a2b', 0, (D.ridgeY - 0.2)/2, z));
-  wood.push(part(new THREE.CylinderGeometry(0.1, 0.1, D.L + 0.8, 7), '#6b4a2b', 0, D.ridgeY - 0.25, 0, Math.PI/2, 0, 0));
-  // Rafen von der Traufe zum First
-  for (let z = -D.L/2; z <= D.L/2 + 0.01; z += 1.2) for (const sd of [-1, 1]){ const len = D.sl - 0.2, cy = D.eaveY + Math.sin(pitchA)*len/2;
-    wood.push(part(new THREE.CylinderGeometry(0.045, 0.055, len, 6), '#7a5634', sd*(D.run - Math.cos(pitchA)*len/2), cy, z, 0, 0, sd*(Math.PI/2 - pitchA))); }
-  // Dachlatten auf einer Seite, dort beginnt schon das Strohdach
-  for (let s = 0.4; s < D.sl - 0.3; s += 0.38){ const x = -D.run + Math.cos(pitchA)*s, y = D.eaveY + Math.sin(pitchA)*s; wood.push(part(new THREE.CylinderGeometry(0.025, 0.025, D.L + 0.6, 5), '#8a6a42', x, y + 0.06, 0, Math.PI/2, 0, 0)); }
-  vmesh(wood, g);
-  { const r = mk(roofSlope(D, D.L*0.42, -1, h.seed, 0, 0.62), HMt.thatch, g, 0, 0, -D.L*0.29); r.castShadow = r.receiveShadow = true; }
-  // Linke Wand: geflochten, hinten schon mit Lehm verstrichen
-  const wl = mk(wallGeo(D.L, D.wallH), HMt.wattle, g, -D.W/2, 0, 0, 0, -Math.PI/2, 0); wl.castShadow = true;
-  { const dg = wallGeo(D.L*0.45, 1.05), p = dg.attributes.position; for (let i=0;i<p.count;i++) if (p.getY(i) > 0.9) p.setY(i, 0.9 + Math.sin(p.getX(i)*3)*0.12); mk(dg, HMt.daub, g, -D.W/2 - 0.03, 0, -D.L*0.27, 0, -Math.PI/2, 0); }
-  // Rechte Wand: senkrechte Staken, unten erst wenige Reihen geflochten
-  const stakes = []; for (let z = -D.L/2 + 0.12; z < D.L/2; z += 0.26) stakes.push(part(new THREE.CylinderGeometry(0.018, 0.022, D.wallH, 5), '#7a5a38', D.W/2, D.wallH/2, z, 0, 0, RR(-0.03, 0.03)));
-  for (let x = -D.W/2 + 0.2; x < D.W/2; x += 0.28) stakes.push(part(new THREE.CylinderGeometry(0.018, 0.022, D.wallH, 5), '#7a5a38', x, D.wallH/2, -D.L/2));
-  vmesh(stakes, g);
-  { const wg = wallGeo(D.L, 0.7); mk(wg, HMt.wattle, g, D.W/2 + 0.01, 0, 0, 0, Math.PI/2, 0); }
-  { const s = new THREE.Shape(); s.moveTo(-D.W/2, 0); s.lineTo(D.W/2, 0); s.lineTo(D.W/2, 1.2); s.lineTo(-D.W/2, 1.2); s.closePath(); mk(scaleUV(new THREE.ShapeGeometry(s), 1/2.4, 1/2.4), HMt.wattle, g, 0, 0, -D.L/2 - 0.01, 0, Math.PI, 0); }
+  const Z = BAUZEIT, L2 = D.L/2, W2 = D.W/2, pA = Math.atan2(D.rise, D.run), cA = Math.cos(pA), sA = Math.sin(pA), RL = D.L + 1.2, k01 = x => Math.min(1, Math.max(0, x));
+  const giebel = x => D.wallH + (D.apex - D.wallH)*(1 - k01(Math.abs(x)/W2));   /* Oberkante der Giebelwand */
+  const ord = (x, z) => 0.8*k01((z + L2)/D.L) + 0.2*k01((x + W2)/D.W);          /* Reihenfolge 0 … 1: hinten beginnt die Arbeit, vorne endet sie */
+  const stamm = (S, rF, rS, a, b, hex, seg, t0, t1) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz); const sg = stab(rF, rS, a, b, hex, seg); sg.deleteAttribute('uv'); S.teil(sg, a, [dx/len, dy/len, dz/len], len, [t0, t1], { punkt:true }); };
+  /* ---- 1 Gerüst: Wandpfosten, Firstpfosten, Längsbalken, Querbalken, Firstbalken, Türpfosten, Rafen, Dachlatten ---- */
+  const holz = wachsTeile(), nz = Math.round(D.L/1.5), nr = Math.round(D.L/1.2), zF = [-L2, -0.4, L2 - 2.4];
+  for (let i=0;i<=nz;i++) for (const sd of [-1, 1]){ const z = -L2 + i*D.L/nz, t = 0.5 + i*1.1 + (sd > 0 ? 0.45 : 0); stamm(holz, 0.12, 0.1, [sd*W2, -0.05, z], [sd*W2 + RR(-0.05, 0.05), D.wallH + 0.2, z + RR(-0.05, 0.05)], '#6b4a2b', 7, t, t + 1.6); }
+  zF.forEach((z, i) => stamm(holz, 0.14, 0.12, [0, 0, z], [0, D.ridgeY - 0.2, z], '#6b4a2b', 7, 3 + i*3, 6 + i*3));
+  for (const sd of [-1, 1]) stamm(holz, 0.09, 0.09, [sd*W2, D.wallH + 0.15, -L2 - 0.2], [sd*W2, D.wallH + 0.15, L2 + 0.2], '#6b4a2b', 7, 11 + (sd > 0 ? 0.5 : 0), 15 + (sd > 0 ? 0.5 : 0));
+  [...zF, L2].forEach((z, i) => stamm(holz, 0.08, 0.08, [-W2 - 0.02, D.wallH + 0.1, z], [W2 + 0.02, D.wallH + 0.1, z], '#6b4a2b', 7, 13 + i*1.2, 14.6 + i*1.2));   /* enden an der Wand, damit sie nicht aus dem Strohdach ragen */
+  stamm(holz, 0.1, 0.1, [0, D.ridgeY - 0.25, -L2 - 0.4], [0, D.ridgeY - 0.25, L2 + 0.4], '#6b4a2b', 7, 13, 18);
+  for (const sd of [-1, 1]) stamm(holz, 0.1, 0.09, [sd*0.7, -0.03, L2 + 0.05], [sd*0.7, D.wallH + 0.2, L2 + 0.05], '#5a3b22', 7, 16, 18);
+  /* Rafen und Dachlatten liegen etwas unter der Dachfläche: so ruhen die Rafen auf Längsbalken und Firstbalken, und das Stroh deckt sie später ganz zu */
+  const dach = (sd, s, tief) => [sd*(D.run - cA*s - sA*tief), D.eaveY + sA*s - cA*tief];
+  for (let i=0;i<=nr;i++) for (const sd of [-1, 1]){ const z = -L2 + i*D.L/nr, t = 16.5 + i*0.6 + (sd > 0 ? 0.25 : 0), a = dach(sd, 0, 0.2), b = dach(sd, D.sl - 0.35, 0.2); stamm(holz, 0.055, 0.045, [a[0], a[1], z], [b[0], b[1], z], '#7a5634', 6, t, t + 1.2); }
+  { let k = 0; for (let s = 0.4; s < D.sl - 0.45; s += 0.38, k++) for (const sd of [-1, 1]){ const q = dach(sd, s, 0.125), t = 22.5 + k*0.4 + (sd > 0 ? 0.2 : 0); stamm(holz, 0.025, 0.025, [q[0], q[1], -L2 - 0.3], [q[0], q[1], L2 + 0.3], '#8a6a42', 5, t, t + 2.0); } }
+  /* ---- 2 Flechtwerk: zuerst die senkrechten Staken, dann wachsen die Ruten von unten nach oben ---- */
+  const stak = wachsTeile(), tStak = (x, z) => Z.geruest + ord(x, z)*5, tFlecht = (x, z) => Z.geruest + 5 + ord(x, z)*10, tLehm = (x, z) => Z.flecht + 1.9 + ord(x, z)*12 + 0.9*Math.sin(x*1.9 + z*2.3), dFlecht = 14, dLehm = 15;
+  for (const sd of [-1, 1]) for (let z = -L2 + 0.12; z < L2; z += 0.26){ const t = tStak(sd*W2, z); stamm(stak, 0.022, 0.018, [sd*W2, 0, z], [sd*W2, D.wallH, z + RR(-0.03, 0.03)], '#7a5a38', 5, t, t + 1.5); }
+  for (const sz of [-1, 1]) for (let x = -W2 + 0.2; x < W2; x += 0.28) if (sz < 0 || Math.abs(x) > 0.66){ const t = tStak(x, sz*L2); stamm(stak, 0.022, 0.018, [x, 0, sz*L2], [x + RR(-0.03, 0.03), giebel(x) - 0.04, sz*L2], '#7a5a38', 5, t, t + 1.5); }
+  /* Wand aus senkrechten Streifen von a nach b (so herum, dass die Aussenseite stimmt): Oberkante top(x), Unterkante bot(x) (Türöffnung) */
+  const wandGeo = (a, b, off, n, top, bot) => { const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz), ux = dx/len, uz = dz/len, nx = -uz, nzz = ux, pos = [], nor = [], uv = [], a0 = [], rm = [], duv = [];
+    const ecke = (s, y, yb) => { pos.push(a[0] + ux*s + nx*off, y, a[1] + uz*s + nzz*off); nor.push(nx, 0, nzz); uv.push(s/2.4, y/2.4); a0.push(y); rm.push(y - yb); duv.push(0, 1/2.4); };
+    for (let i=0;i<n;i++){ const s0 = i/n*len, s1 = (i + 1)/n*len, yb = bot ? bot(a[0] + ux*(s0 + s1)/2) : 0, y0 = top(a[0] + ux*s0), y1 = top(a[0] + ux*s1);
+      ecke(s0, yb, yb); ecke(s1, yb, yb); ecke(s1, y1, yb); ecke(s0, yb, yb); ecke(s1, y1, yb); ecke(s0, y0, yb); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return { geo, o:{ a0, rmax:rm, duv } }; };
+  const WAENDE = [ [[-W2, -L2], [-W2, L2], 32, () => D.wallH, null, D.wallH], [[W2, L2], [W2, -L2], 32, () => D.wallH, null, D.wallH],
+    [[W2, -L2], [-W2, -L2], 20, giebel, null, D.apex], [[-W2, L2], [W2, L2], 20, giebel, x => Math.abs(x) < 0.6 ? 1.95 : 0, D.apex] ];
+  const wandBau = (mat, off, zeitF, dauer) => { const S = wachsTeile(); for (const [a, b, n, top, bot, A] of WAENDE){ const w = wandGeo(a, b, off, n, top, bot); S.teil(w.geo, [0, 0, 0], [0, 1, 0], A, (x, y, z) => { const t = zeitF(x, z); return [t, t + dauer]; }, w.o); } return S.bau(mat, g); };
+  /* ---- 4 Strohdach: Lage um Lage von der Traufe zum First, jede Lage von hinten nach vorne; zuletzt der First ---- */
+  const stroh = wachsTeile(), nl = Math.max(6, Math.round(RL*1.2)), ns = Math.max(5, Math.round(D.sl*1.5)), LAGEN = 6, lagD = 6.2;
+  for (const sd of [-1, 1]){ const gi = slabGeo(RL, D.sl, D.th, nl, ns, h.seed + (sd > 0 ? 9 : 0), 0.08), pi = gi.attributes.position.array, ob = j => pi[(j*(ns + 1) + ns)*3 + 1], trauf = j => pi[j*(ns + 1)*3 + 1];
+    const kp = [], kn = [], ku = [];   /* Stirnseite am oberen Rand: sie wandert mit der Deckung nach oben */
+    for (let j=0;j<nl;j++){ const z0 = -RL/2 + j/nl*RL, z1 = z0 + RL/nl; for (const [z, y, v] of [[z1, ob(j + 1) - D.th, 0.25], [z0, ob(j) - D.th, 0.25], [z0, ob(j), 0], [z1, ob(j + 1) - D.th, 0.25], [z0, ob(j), 0], [z1, ob(j + 1), 0]]){ kp.push(D.sl, y, z); kn.push(1, 0, 0); ku.push(z/1.5, v); } }
+    const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(kn, 3)); kg.setAttribute('uv', new THREE.Float32BufferAttribute(ku, 2));
+    const all = mergeGeo([gi, kg]), p = all.attributes.position.array, u = all.attributes.uv.array, c = all.attributes.position.count, a0 = new Float32Array(c), duv = new Float32Array(c*2), heim = new Float32Array(c*3);
+    for (let i=0;i<c;i++){ const s = p[i*3], z = p[i*3 + 2], j = Math.round((z + RL/2)/RL*nl); a0[i] = s; heim[i*3 + 1] = trauf(j); heim[i*3 + 2] = z;
+      if (Math.abs(u[i*2 + 1] - s/1.15) < 1e-4) duv[i*2 + 1] = 1/1.15; else if (Math.abs(u[i*2] - s/1.15) < 1e-4) duv[i*2] = 1/1.15; }
+    const m4 = new THREE.Matrix4().makeRotationZ(pA); m4.setPosition(-D.run, D.eaveY, 0); if (sd > 0) m4.premultiply(new THREE.Matrix4().makeRotationY(Math.PI));
+    all.applyMatrix4(m4); { const v = new THREE.Vector3(); for (let i=0;i<c;i++){ v.set(heim[i*3], heim[i*3 + 1], heim[i*3 + 2]).applyMatrix4(m4); heim[i*3] = v.x; heim[i*3 + 1] = v.y; heim[i*3 + 2] = v.z; } }
+    const T0 = Z.lehm + (sd > 0 ? 1.2 : 0);
+    stroh.teil(all, [0, 0, 0], [sd < 0 ? cA : -cA, sA, 0], D.sl, (x, y, z) => { const t = T0 + 0.8*lagD*k01((z + RL/2)/RL); return [t, t + LAGEN*lagD]; }, { a0, rmax:a0, duv, heim, stufen:LAGEN, anteil:0.32 }); }
+  { const len = RL + 0.1, fg = new THREE.CylinderGeometry(0.3, 0.3, len, 12, 1).rotateX(Math.PI/2); scaleUV(fg, 3, RL/1.5); fg.translate(0, D.ridgeY - 0.06, 0);
+    const ng = fg.toNonIndexed(), nn = ng.attributes.normal.array, c = ng.attributes.position.count, duv = new Float32Array(c*2); for (let i=0;i<c;i++) if (Math.abs(nn[i*3 + 2]) < 0.9) duv[i*2 + 1] = RL/1.5/len;
+    stroh.teil(ng, [0, D.ridgeY - 0.06, -len/2], [0, 0, 1], len, [Z.dach - 5.5, Z.dach - 2], { punkt:true, duv }); }
+  /* zum Schluss das aufgerollte Fell über der Tür */
+  const fell = wachsTeile(); fell.teil(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 10).rotateZ(Math.PI/2).translate(0, 1.99, L2 + 0.15), [-0.65, 1.99, L2 + 0.15], [1, 0, 0], 1.3, [Z.dach - 2, Z.dach - 0.8], { punkt:true });
+  const alle = [holz.bau(VC, g), stak.bau(VC, g), wandBau(HMt.wattle, 0, tFlecht, dFlecht), wandBau(HMt.daub, 0.03, tLehm, dLehm), stroh.bau(HMt.thatch, g), fell.bau(HMt.curtain, g)];
   // Baumaterial: Haselruten, Strohbündel, Lehmgrube
   const mat = [];
   for (let i=0;i<22;i++) mat.push(part(new THREE.CylinderGeometry(0.015, 0.02, 2.6, 4), '#7a5a38', D.W/2 + 1.6 + RR(-0.3, 0.3), 0.05 + Math.floor(i/8)*0.04, D.L/2 - 1.2 + RR(-0.4, 0.4), Math.PI/2, RR(-0.1, 0.1), 0));
+  /* beim Stroh liegen auch Stangen für das Gerüst und ein Bund Ruten bereit: dort holt der Träger das Material */
+  for (let i=0;i<5;i++) mat.push(part(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 6), '#6b4a2b', -W2 - 2.8 - (i % 3)*0.13 - (i > 2 ? 0.065 : 0), 0.07 + (i > 2 ? 0.11 : 0), L2 - 0.6 + RR(-0.15, 0.15), Math.PI/2, RR(-0.04, 0.04), 0));
+  for (let i=0;i<10;i++) mat.push(part(new THREE.CylinderGeometry(0.012, 0.016, 2.0, 4), '#7a5a38', -W2 - 3.45 + RR(-0.08, 0.08), 0.04 + (i % 3)*0.025, L2 - 0.7 + RR(-0.1, 0.1), Math.PI/2, RR(-0.05, 0.05), 0));
   vmesh(mat, g);
   for (let i=0;i<6;i++){ const b = new THREE.CylinderGeometry(0.16, 0.2, 1.3, 10).rotateZ(Math.PI/2); scaleUV(b, 1, 1); mk(b, HMt.thatch, g, -D.W/2 - 1.8 + (i%3)*0.36, 0.18 + Math.floor(i/3)*0.3, D.L/2 - 0.4, 0, RR(-0.15, 0.15), 0); }
   const pit = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ color:C('#6a5034'), roughness:0.55, metalness:0 })); pit.position.set(D.W/2 + 2.2, 0.07, -1.5); g.add(pit);
   mk(bumpy(new THREE.SphereGeometry(0.35, 12, 8), 0.3, 3, 4).scale(1, 0.5, 1), HMt.daub, g, D.W/2 + 2.4, 0.12, -1.3);
-  for (const sd of [-1, 1]) wallSeg(g, sd*(D.W/2 + 0.02), -D.L/2, sd*(D.W/2 + 0.02), D.L/2, 0.14);
-  wallSeg(g, -D.W/2, -D.L/2 - 0.02, D.W/2, -D.L/2 - 0.02, 0.14);
-  return { g, D };
+  /* Wände und Dachkante wie beim fertigen Haus (man kommt nur durch die Tür hinein); dazu die beiden Firstpfosten im Innern */
+  houseColliders(g, D, true);
+  { const v = new THREE.Vector3(); g.updateWorldMatrix(true, false); for (const z of zF.slice(1)){ v.set(0, 0, z); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r:0.18 }); } }
+  return { g, D, setze: tau => { for (const a of alle) a.setze(tau); },
+    flechtH: (x, z, tau) => D.wallH*k01((tau - tFlecht(x, z))/dFlecht), lehmH: (x, z, tau) => D.wallH*k01((tau - tLehm(x, z))/dLehm) };
 }
 
 /* ===================== SPEICHER AUF STELZEN ===================== */
@@ -3203,39 +3283,72 @@ function buildLonghouses(){
 
 /* ===================== EIN HAUS ENTSTEHT ===================== */
 function buildConstruction(){
-  const H3 = HOUSES[2], f = makeHouseFrame(H3), g = f.g, D = f.D, HMt = houseMats();
-  // Eine Frau streicht Lehm auf das Flechtwerk
-  const w = person(g, { skin:'#b98260', hair:'#3a2414', female:true, bun:true, linen:'#b39b72' }, -D.W/2 - 0.55, 0.4, Math.PI/2);
+  const H3 = HOUSES[2], f = makeHouseFrame(H3), g = f.g, D = f.D, HMt = houseMats(), Z = BAUZEIT, W2 = D.W/2, L2 = D.L/2;
+  anims.push(t => f.setze(bauUhr(t).tau));   /* das Haus wächst; ist es fertig, beginnt der Bau von vorne */
+  const Wv = new THREE.Vector3(), Hv = new THREE.Vector3(), kl = (x, a, b) => Math.min(b, Math.max(a, x));
+  const stell = (p, o, ry) => { p.g.position.set(o[0], localGround(g, o[0], o[1]), o[1]); p.g.rotation.y = angLerp(p.g.rotation.y, ry, 0.15); };
+  /* von einem Platz zum anderen gehen (k = 0 … 1) */
+  const geh = (p, von, nach, k, t) => { const x = von[0] + (nach[0] - von[0])*k, z = von[1] + (nach[1] - von[1])*k; p.g.position.set(x, localGround(g, x, z), z);
+    p.g.rotation.y = angLerp(p.g.rotation.y, Math.atan2(nach[0] - von[0], nach[1] - von[1]), 0.15); walkPose(p, t, 5, 0.3, true); };
+  // Eine Frau knetet am Lehmhaufen den Lehm. Sind die Wände geflochten, streicht sie ihn auf das Flechtwerk
+  const hf = [-W2 - 3.9, 1.7], wKnie = [-W2 - 3.2, 1.7], wWand = [-W2 - 0.55, 0.4], hfY = localGround(g, hf[0], hf[1]);
+  mk(bumpy(new THREE.SphereGeometry(0.45, 14, 9), 0.25, 3, 6).scale(1, 0.4, 1), HMt.daub, g, hf[0], hfY + 0.08, hf[1]);
+  { const wp = makePot('topf', 'fired', 9); wp.position.set(hf[0] + 0.2, localGround(g, hf[0] + 0.2, hf[1] - 0.85), hf[1] - 0.85); g.add(wp); }
+  const w = person(g, { skin:'#b98260', hair:'#3a2414', female:true, bun:true, linen:'#b39b72' }, wKnie[0], wKnie[1], -Math.PI/2);
   const lump = mk(bumpy(new THREE.SphereGeometry(0.07, 10, 8), 0.3, 4, 2), HMt.daub, w.arms[0].hand, 0, -0.09, 0.02);
-  const Wv = new THREE.Vector3();
-  /* Lehm verstreichen: ein paar Kreise, kurz absetzen, dann eine Reihe höher oder tiefer weiter (die Hand gleitet hin, sie springt nicht) */
-  const tkL = LEB.takt({ d:TAU/2.2, form:'kreis', zahl:[3, 6], pause:[1.0, 2.4], seed:13 }); let reihe = 0;
-  anims.push((t, dt) => { tkL.bei(t, w); const a = tkL.k*TAU, ziel = Math.floor(tkL.nr/4) % 3; reihe += (ziel - reihe)*Math.min(1, (dt || 0.016)*2.5); const k = reihe;
-    Wv.set(-D.W/2 - 0.06, 0.75 + k*0.2 + Math.sin(a)*0.12, 0.25 + Math.cos(a)*0.18); g.localToWorld(Wv); ikWorld(w, 1, Wv);
-    w.arms[0].sh.rotation.set(-0.7, 0, -0.15); w.arms[0].el.rotation.x = -1.0; w.spine.rotation.x = 0.12; LEB.schau(w, Wv); });
-  // Ein Mann trägt Strohbündel zum Dach
+  /* Lehm verstreichen: ein paar Kreise, kurz absetzen, dann weiter – immer dort, wo der Lehm an der Wand gerade endet. Kneten: mit beiden Händen in den Haufen drücken */
+  const tkL = LEB.takt({ d:TAU/2.2, form:'kreis', zahl:[3, 6], pause:[1.0, 2.4], seed:13 }), tkK = LEB.takt({ d:1.6, form:'zug', hin:0.55, zahl:[3, 6], pause:[1.0, 2.2], seed:15 });
+  anims.push(t => { const { tc, tau } = bauUhr(t), gd = 4, hin = Z.flecht - gd, weg = Z.lehm - gd;
+    if (tc >= hin && tc < Z.flecht){ lump.visible = true; geh(w, wKnie, wWand, sstep(0, 1, (tc - hin)/gd), t); return; }
+    if (tc >= weg && tc < Z.lehm){ lump.visible = false; geh(w, wWand, wKnie, sstep(0, 1, (tc - weg)/gd), t); return; }
+    if (tc >= Z.flecht && tc < weg){ lump.visible = true; standPose(w); stell(w, wWand, Math.PI/2); tkL.bei(t, w); const a = tkL.k*TAU, y = kl(f.lehmH(-W2, 0.25, tau) + 0.1, 0.55, 1.3);
+      Wv.set(-W2 - 0.06, y + Math.sin(a)*0.12, 0.25 + Math.cos(a)*0.18); g.localToWorld(Wv); ikWorld(w, 1, Wv);
+      w.arms[0].sh.rotation.set(-0.7, 0, -0.15); w.arms[0].el.rotation.x = -1.0; w.spine.rotation.x = 0.12; LEB.schau(w, Wv); return; }
+    lump.visible = false; stell(w, wKnie, -Math.PI/2); poseKneel(w); tkK.bei(t, w); const k = tkK.k; w.spine.rotation.x = 0.5 + k*0.1 - tkK.ruhe*0.22;
+    for (const i of [0, 1]){ Wv.set(hf[0] + 0.3, hfY + 0.31 - k*0.08, hf[1] + (i ? 0.15 : -0.15)); g.localToWorld(Wv); ikWorld(w, i, Wv); }
+    Wv.set(hf[0] + 0.2, hfY + 0.2, hf[1]); g.localToWorld(Wv); LEB.schau(w, Wv); });
+  // Ein Mann trägt das Baumaterial herbei: Stangen für das Gerüst, Ruten für das Flechtwerk, Lehm im Korb, Strohbündel für das Dach
   const m = person(g, { skin:'#b07a58', hair:'#2b1d12', beard:true, leggings:'#5a3e28', linen:'#bca77f', pouch:true }, 0, 0, 0);
-  const bundle = new THREE.Group(); m.spine.add(bundle); bundle.position.set(0, 0.58, -0.05);
-  { const b = new THREE.CylinderGeometry(0.15, 0.19, 1.2, 10).rotateZ(Math.PI/2); mk(b, HMt.thatch, bundle); }
-  const A = new THREE.Vector3(-D.W/2 - 2.0, 0, D.L/2 - 0.4), B = new THREE.Vector3(-D.run - 0.45, 0, -0.2), Hv = new THREE.Vector3();
-  anims.push(t => { const c = (t*0.08) % 1, u = c < 0.35 ? sstep(0, 0.35, c) : c < 0.55 ? 1 : c < 0.9 ? 1 - sstep(0.55, 0.9, c) : 0, mv = (c < 0.35 || (c > 0.55 && c < 0.9)) ? 1 : 0;
-    m.g.position.lerpVectors(A, B, u); m.g.position.y = localGround(g, m.g.position.x, m.g.position.z);
-    const to = c < 0.45 || c > 0.9 ? Math.atan2(B.x - A.x, B.z - A.z) : Math.atan2(A.x - B.x, A.z - B.z), lift = c > 0.38 && c < 0.55 ? Math.sin((c - 0.38)/0.17*Math.PI) : 0;
+  const last = new THREE.Group(); m.spine.add(last); last.position.set(0, 0.58, -0.05);
+  const ruten = new THREE.Group(); last.add(ruten); { const l = []; for (let i=0;i<14;i++){ const a = i*2.4, r = i < 4 ? 0.035 : 0.075; l.push(part(new THREE.CylinderGeometry(0.017, 0.022, 2.1 + (i % 3)*0.12, 5), i % 2 ? '#7a5a38' : '#8a6a42', (i % 3 - 1)*0.05, Math.sin(a)*r, Math.cos(a)*r, 0, 0, Math.PI/2)); }
+    for (const x of [-0.5, 0.5]) l.push(part(new THREE.CylinderGeometry(0.105, 0.105, 0.03, 10), '#b3a07c', x, 0, 0, 0, 0, Math.PI/2)); vmesh(l, ruten); }   /* ein dickes Bund, mit Bast zusammengebunden */
+  const dinge = [mk(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 7).rotateZ(Math.PI/2), M('#6b4a2b', { tex:'wood' }), last), ruten, null, mk(new THREE.CylinderGeometry(0.15, 0.19, 1.2, 10).rotateZ(Math.PI/2), HMt.thatch, last)];
+  const korb = makeBasket(0.2, 0.22, m.spine); korb.position.set(0, 0.16, 0.3); const lehmK = mk(bumpy(new THREE.SphereGeometry(0.17, 10, 8), 0.25, 4, 5).scale(1, 0.55, 1), HMt.daub, korb, 0, 0.2, 0);
+  const A = new THREE.Vector3(-W2 - 2.1, 0, L2 - 0.4), B = new THREE.Vector3(-D.run - 0.85, 0, -1.0), AL = new THREE.Vector3(hf[0] + 0.35, 0, hf[1] + 1.05), GANG = 15, stoff = s => s < Z.geruest ? 0 : s < Z.flecht ? 1 : s < Z.lehm ? 2 : 3;
+  const start = n => n*GANG < Z.dach && stoff(n*GANG + 0.01) === 2 ? AL : A;   /* den Lehm holt er am Lehmhaufen, alles andere beim Stapel */
+  anims.push(t => { const { tc } = bauUhr(t), baut = tc < Z.dach, nr = Math.floor(tc/GANG), c = baut ? (tc % GANG)/GANG : 0.93, tn = (nr + (c > 0.95 ? 1 : 0))*GANG + 0.01, art = baut && tn < Z.dach ? stoff(tn) : -1;   /* art: was er gerade trägt */
+    const u = c < 0.35 ? sstep(0, 0.35, c) : c < 0.55 ? 1 : c < 0.9 ? 1 - sstep(0.55, 0.9, c) : 0, mv = (c < 0.35 || (c > 0.55 && c < 0.9)) ? 1 : 0, S0 = c < 0.45 ? start(nr) : start(nr + 1);   /* hin vom Platz dieses Gangs, zurück zum Platz des nächsten */
+    m.g.position.lerpVectors(S0, B, u); m.g.position.y = localGround(g, m.g.position.x, m.g.position.z);
+    const to = c < 0.45 || c > 0.9 ? Math.atan2(B.x - S0.x, B.z - S0.z) : Math.atan2(S0.x - B.x, S0.z - B.z), lift = c > 0.38 && c < 0.55 ? Math.sin((c - 0.38)/0.17*Math.PI) : 0, hoch = art === 0 || art === 3 ? lift : 0;
     m.g.rotation.y = angLerp(m.g.rotation.y, c > 0.36 && c < 0.55 ? Math.PI/2 : to, 0.08);
     if (mv) walkPose(m, t, 5, 0.32, false); else standPose(m);
-    bundle.visible = c < 0.5 || c > 0.95;
-    bundle.position.set(0, 0.58 + lift*0.5, -0.05 + lift*0.25);
-    for (const i of [0, 1]){ Hv.set(i ? 0.25 : -0.25, 0.6 + lift*0.5, 0.05 + lift*0.25); m.spine.localToWorld(Hv); if (bundle.visible) ikWorld(m, i, Hv); else { m.arms[i].sh.quaternion.identity(); m.arms[i].sh.rotation.set(Math.sin(t*5)*0.3*mv*(i ? 1 : -1), 0, i ? 0.08 : -0.08); m.arms[i].el.rotation.x = -0.2; } }
+    const schulter = art >= 0 && art !== 2 && (c < 0.5 || c > 0.95); dinge.forEach((d, i) => { if (d) d.visible = schulter && i === art; });
+    last.position.set(0, 0.58 + hoch*0.5, -0.05 + hoch*0.25);
+    korb.visible = art === 2; lehmK.visible = c < 0.47 || c > 0.95; korb.rotation.x = art === 2 ? lift*1.1 : 0;   /* den Korb an der Wand auskippen */
+    for (const i of [0, 1]){
+      if (schulter){ Hv.set(i ? 0.25 : -0.25, 0.6 + hoch*0.5, 0.05 + hoch*0.25); m.spine.localToWorld(Hv); ikWorld(m, i, Hv); }
+      else if (art === 2){ Hv.set(i ? 0.21 : -0.21, 0.3, 0.3); m.spine.localToWorld(Hv); ikWorld(m, i, Hv); }
+      else { m.arms[i].sh.quaternion.identity(); m.arms[i].sh.rotation.set(Math.sin(t*5)*0.3*mv*(i ? 1 : -1), 0, i ? 0.08 : -0.08); m.arms[i].el.rotation.x = -0.2; } }
+    if (!baut){ Hv.set(0, D.ridgeY - 1.5, 0); g.localToWorld(Hv); LEB.schau(m, Hv); }   /* das Haus steht: er schaut es sich an */
   });
-  // Ein Junge flicht Haselruten zwischen die Staken
-  const b = person(g, { scale:0.78, skin:'#c99068', hair:'#5a3a22', linen:'#c4ab84', barefoot:true }, D.W/2 + 0.5, -0.8, -Math.PI/2);
+  // Ein Junge sucht am Stapel Haselruten aus und flicht sie zwischen die Staken
+  const bWand = [W2 + 0.5, -0.8], bStapel = [W2 + 2.25, 4.4];
+  const b = person(g, { scale:0.78, skin:'#c99068', hair:'#5a3a22', linen:'#c4ab84', barefoot:true }, bStapel[0], bStapel[1], -Math.PI/2);
   const rod = new THREE.Group(); b.arms[1].hand.add(rod); mk(new THREE.CylinderGeometry(0.008, 0.012, 1.4, 5).rotateX(Math.PI/2), M('#7a5a38', { tex:'wood' }), rod, 0, -0.08, 0.3);
-  /* Rute einflechten: hin, zurück, ein paar Mal, dann die Rute zurechtrücken */
-  const tkJ = LEB.takt({ d:TAU/1.4, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.2, 2.6], seed:14 });
-  anims.push(t => { tkJ.bei(t, b); const s = tkJ.k*2 - 1;
-    Wv.set(D.W/2 + 0.08, 0.72, -0.8 + s*0.35); g.localToWorld(Wv); ikWorld(b, 1, Wv);
-    Wv.set(D.W/2 + 0.08, 0.7, -0.8 + s*0.35 - 0.3); g.localToWorld(Wv); ikWorld(b, 0, Wv);
-    rod.rotation.y = s*0.3; b.spine.rotation.x = 0.25; LEB.schau(b, Wv); });
+  /* Rute einflechten: hin, zurück, ein paar Mal, dann die Rute zurechtrücken – immer auf der Höhe, bis zu der die Wand schon geflochten ist. Am Stapel: Ruten aussuchen */
+  const tkJ = LEB.takt({ d:TAU/1.4, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.2, 2.6], seed:14 }), tkS = LEB.takt({ d:2.4, form:'zug', hin:0.5, zahl:[2, 4], pause:[1.4, 3.0], seed:16 });
+  anims.push(t => { const { tc, tau } = bauUhr(t), gd = 4.5, a0 = Z.geruest, a1 = a0 + gd, e0 = Z.flecht - 3, e1 = e0 + gd;
+    if (tc >= a0 && tc < a1){ rod.rotation.y = 0; geh(b, bStapel, bWand, sstep(0, 1, (tc - a0)/gd), t); return; }
+    if (tc >= e0 && tc < e1){ rod.rotation.y = 0; geh(b, bWand, bStapel, sstep(0, 1, (tc - e0)/gd), t); return; }
+    if (tc >= a1 && tc < e0){ standPose(b); stell(b, bWand, -Math.PI/2); tkJ.bei(t, b); const s = tkJ.k*2 - 1, y = kl(f.flechtH(W2, -0.8, tau) + 0.05, 0.42, 1.0);
+      Wv.set(W2 + 0.08, y, -0.8 + s*0.35); g.localToWorld(Wv); ikWorld(b, 1, Wv);
+      Wv.set(W2 + 0.08, y - 0.02, -0.8 + s*0.35 - 0.3); g.localToWorld(Wv); ikWorld(b, 0, Wv);
+      rod.rotation.y = s*0.3; b.spine.rotation.x = 0.25; LEB.schau(b, Wv); return; }
+    stell(b, bStapel, -Math.PI/2); poseKneel(b); tkS.bei(t, b); const k = tkS.k; rod.rotation.y = 0.2 - k*0.3; b.spine.rotation.x = 0.45 - tkS.ruhe*0.2;
+    Wv.set(W2 + 1.85, 0.16, bStapel[1] - 0.2); g.localToWorld(Wv); ikWorld(b, 0, Wv);
+    Wv.set(W2 + 1.82, 0.2 + k*0.16, bStapel[1] + 0.18 + k*0.15); g.localToWorld(Wv); ikWorld(b, 1, Wv); LEB.schau(b, Wv); });
+  /* Lehmhaufen mit der Frau und der Rutenstapel mit dem Jungen sind Hindernisse */
+  { const v = new THREE.Vector3(); g.updateWorldMatrix(true, false); for (const [x, z, r] of [[hf[0] + 0.35, hf[1], 0.8], [W2 + 1.9, bStapel[1], 0.75]]){ v.set(x, 0, z); g.localToWorld(v); colliders.push({ x:v.x, z:v.z, r }); } }
   SPIEL.szene.hausbau = { g, D, H3 };
   addHotspot('hausbau', [g], P.hausbau[0], gy(P.hausbau[0], P.hausbau[1]) + 6.6, P.hausbau[1], 0);
   hotspots.hausbau.snapZoom = 0.85;
