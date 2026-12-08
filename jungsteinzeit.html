@@ -334,7 +334,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig } from './figuren.js?v=3';
+import { lebendig } from './figuren.js?v=4';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -615,6 +615,7 @@ let patchesOff = false;
 function disablePatches(){
   if (patchesOff) return; patchesOff = true;
   for (const m of PATCHED){ m.onBeforeCompile = function(){}; m.customProgramCacheKey = () => 'plain'; m.needsUpdate = true; }
+  try { LEB.einfach(); } catch(e){}   /* die gemalten Gesichter werden zu festen Bildern */
   console.warn('Jungsteinzeit: vereinfachte Darstellung aktiv (Shader-Problem).');
 }
 function cloneMat(m){ const c = m.clone(); const ps = PATCHES.get(m); if (ps) ps.forEach(p => patch(c, p)); return c; }
@@ -1481,7 +1482,6 @@ function makePerson(o){
   const seed = 1 + Math.floor(rnd()*900);
   const kid = (o.scale || 1) < 0.85, fem = !!o.female || (!!o.longHair && !o.beard);
   const skinM = M(o.skin || '#b07a5a', { tex:'skin', physical:true, sheen:0.3, sheenRoughness:0.55, sheenColor:'#ffb49a' });
-  const lipM = M('#8f5444', { tex:'skin', roughness:0.42 });
   const hairM = M(o.hair || '#2b1d12', { tex:'hairD', rep:2 });
   const cr = mulberry32(seed*131 + 7), CR = (a, b) => a + (b - a)*cr(), NC = HQ ? 1 : 0.6;
   const tuft = (list, w, len, bend, tilt, x, y, z, nx, nz, roll) => list.push(xf(hairCard(w, len, bend).rotateX(-tilt), x, y, z, 0, Math.atan2(nx, nz), roll || 0));
@@ -1492,7 +1492,6 @@ function makePerson(o){
   const legM = kid || (fem && !o.leggings) ? skinM : M(o.leggings || '#6a4a32', { tex:'leather' });
   const shoeM = M(o.shoes || '#4e3626', { tex:'leather', roughness:0.8 });
   const beltM = M('#4a3322', { tex:'leather' });
-  const eyeM = M('#e2d9cc', { tex:null, roughness:0.2 }), irisM = M('#22140b', { tex:null, roughness:0.08 });
   const root = new THREE.Group(), hips = new THREE.Group(), spine = new THREE.Group();
   hips.position.y = 0.88; root.add(hips); hips.add(spine);
   const wq = fem ? 0.93 : 1;
@@ -1513,33 +1512,19 @@ function makePerson(o){
   mk(new THREE.CapsuleGeometry(0.048, 0.07, 4, 14), skinM, spine, 0, 0.665, 0.005);
   // Kopf (vereinfachtes Gesicht)
   const head = new THREE.Group(); head.name = 'kopf'; head.position.y = 0.8; spine.add(head);
-  const skinParts = [ headGeo(),
-    xf(new THREE.CapsuleGeometry(0.0115, 0.062, 4, 10), 0, 0.03, 0.083, 0, 0, Math.PI/2),
-    xf(new THREE.SphereGeometry(0.016, 14, 10), 0, -0.002, 0.088, 0.2, 0, 0, 0.85, 1.9, 1.15),
-    xf(new THREE.SphereGeometry(0.016, 14, 10), 0, -0.025, 0.099, 0, 0, 0, 1.25, 0.9, 1.0),
-    xf(new THREE.SphereGeometry(0.03, 14, 10), 0, -0.088, 0.072, 0, 0, 0, 1.2, 0.75, 0.9) ];
-  for (const sd of [-1,1]){
-    skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
-    skinParts.push(xf(new THREE.SphereGeometry(0.0128, 14, 8, 0, TAU, 0, Math.PI*0.48), sd*0.031, 0.0145, 0.079, 0.35, 0, 0));
-    skinParts.push(xf(new THREE.SphereGeometry(0.026, 12, 10), sd*0.048, -0.012, 0.07, 0, 0, 0, 1.0, 0.75, 0.6));
-  }
+  /* Der Kopf ist glatt: nichts steht aus dem Gesicht heraus. Augen, Brauen, Nase und Mund sind aufgemalt und bewegen sich (figuren.js); geformt sind nur die Ohren */
+  const skinParts = [ headGeo() ];
+  for (const sd of [-1,1]) skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
   bake(head, skinM, skinParts);
-  bake(head, eyeM, [-1,1].map(sd => xf(new THREE.SphereGeometry(0.0118, 14, 10), sd*0.031, 0.012, 0.077)));
-  bake(head, irisM, [-1,1].map(sd => xf(new THREE.SphereGeometry(0.0066, 12, 8), sd*0.031, 0.012, 0.0868, 0, 0, 0, 1, 1, 0.6)));
-  if (!o.beard) bake(head, lipM, [ xf(new THREE.CapsuleGeometry(0.0062, 0.024, 4, 8), 0, -0.049, 0.088, 0, 0, Math.PI/2) ]);
   const face = { talk:0, brow:0, closed:0, open:0 };
   // Frisur: glatte, geschlossene Haarkappe mit sauberem Haaransatz, dazu je nach Person Zopf, Knoten oder langes Haar
   const hairParts = [ xf(hairCapGeo(0.1, 0.118, 0.095, 0.125, kid ? 0.42 : 0.47), 0, 0.004, -0.004) ];
-  for (const sd of [-1,1]) hairParts.push(xf(new THREE.CapsuleGeometry(0.0036, 0.026, 3, 6), sd*0.032, 0.034, 0.091, 0, 0, Math.PI/2 + sd*0.12));
   const soft = (g, a, f, sd) => jitter(g, a, f, seed + sd);
   if (o.bun){ hairParts.push(xf(soft(new THREE.SphereGeometry(0.052, 20, 14), 0.03, 4, 5), 0, 0.03, -0.128, 0, 0, 0, 1.1, 0.95, 0.8)); }
   else if (fem || o.longHair) hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.03, 3, 2), 0, -0.1, -0.058, 0, 0, 0, 1.08, 1.8, 0.62));
   else hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.025, 3, 2), 0, -0.03, -0.045, 0, 0, 0, 1.0, kid ? 0.95 : 1.05, 0.7));
   if (o.braid){ const V = (x, y, z) => new THREE.Vector3(x, y, z); hairParts.push(taperTube(new THREE.CatmullRomCurve3([V(0, -0.02, -0.1), V(0, -0.14, -0.11), V(0.01, -0.28, -0.1), V(0, -0.38, -0.09)]), 16, 8, t => 0.026 - 0.01*t)); }
-  if (o.beard){
-    hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));
-    hairParts.push(xf(new THREE.CapsuleGeometry(0.008, 0.032, 4, 10), 0, -0.037, 0.095, 0, 0, Math.PI/2));
-  }
+  if (o.beard) hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));   /* der Schnauz darüber ist aufgemalt */
   bake(head, hairM, hairParts.map(g => { if (g.attributes.tsway) g.deleteAttribute('tsway'); return g; }));
   // Mütze aus Fell
   if (o.cap) mk(jitter(new THREE.SphereGeometry(0.124, 28, 16, 0, TAU, 0, Math.PI*0.52), 0.04, 5, seed), M(o.cap, { tex:'fur', sheenColor:toneHex(o.cap, '#000000', 0.5) }), head, 0, 0.022, -0.006, -0.18, 0, 0);
@@ -1574,7 +1559,7 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { haut:skinM, kind:kid, seed }); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; LEB.neu(P, { kind:kid, seed, wer:o, frau:fem }); return P;
 }
 const _lk = new THREE.Vector3();
 function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */

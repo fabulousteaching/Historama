@@ -343,7 +343,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { lebendig } from './figuren.js?v=3';
+import { lebendig } from './figuren.js?v=4';
 window.__lagerModule = true; clearTimeout(window.__lagerTimer);
 (function(){
 'use strict';
@@ -720,6 +720,7 @@ let patchesOff = false;
 function disablePatches(){
   if (patchesOff) return; patchesOff = true;
   for (const m of PATCHED){ m.onBeforeCompile = function(){}; m.customProgramCacheKey = () => 'plain'; m.needsUpdate = true; }
+  try { LEB.einfach(); } catch(e){}   /* die gemalten Gesichter werden zu festen Bildern */
   console.warn('Römerzeit: vereinfachte Darstellung aktiv (Shader-Problem).');
 }
 function cloneMat(m){ const c = m.clone(); const ps = PATCHES.get(m); if (ps) ps.forEach(p => patch(c, p)); return c; }
@@ -1699,7 +1700,6 @@ function makePerson(o){
   const seed = 1 + Math.floor(rnd()*900);
   const kid = (o.scale || 1) < 0.85, fem = !!o.female || (!!o.longHair && !o.beard);
   const skinM = M(o.skin || '#b07a5a', { tex:'skin', physical:true, sheen:0.3, sheenRoughness:0.55, sheenColor:'#ffb49a' });
-  const lipM = M('#8f5444', { tex:'skin', roughness:0.42 });
   const hairM = M(o.hair || '#2b1d12', { tex:'hairD', rep:2 });
   const cr = mulberry32(seed*131 + 7), CR = (a, b) => a + (b - a)*cr(), NC = HQ ? 1 : 0.6;
   const tuft = (list, w, len, bend, tilt, x, y, z, nx, nz, roll) => list.push(xf(hairCard(w, len, bend).rotateX(-tilt), x, y, z, 0, Math.atan2(nx, nz), roll || 0));
@@ -1711,7 +1711,6 @@ function makePerson(o){
   const legM = o.trousers ? fabricMat(o.trousers, 3) : o.bath || kid || (fem && !o.leggings) || (o.sandals && !o.leggings) ? skinM : M(o.leggings || '#6a4a32', { tex:'leather' });   // Römer in Sandalen: nackte Beine
   const shoeM = M(o.shoes || '#4e3626', { tex:'leather', roughness:0.8 });
   const beltM = M('#4a3322', { tex:'leather' });
-  const eyeM = M('#e2d9cc', { tex:null, roughness:0.2 }), irisM = M('#22140b', { tex:null, roughness:0.08 });
   const root = new THREE.Group(), hips = new THREE.Group(), spine = new THREE.Group();
   hips.position.y = 0.88; root.add(hips); hips.add(spine);
   const wq = fem ? 0.93 : 1;
@@ -1767,35 +1766,19 @@ function makePerson(o){
     for (const sd of [-1, 1]) mk(new THREE.SphereGeometry(0.017, 10, 8), tm, spine, sd*0.018, 0.665, 0.074); }
   // Kopf (vereinfachtes Gesicht)
   const head = new THREE.Group(); head.name = 'kopf'; head.position.y = 0.8; spine.add(head);
-  const skinParts = [ headGeo(),
-    xf(new THREE.CapsuleGeometry(0.0115, 0.062, 4, 10), 0, 0.03, 0.083, 0, 0, Math.PI/2),
-    xf(new THREE.SphereGeometry(0.016, 14, 10), 0, -0.002, 0.088, 0.2, 0, 0, 0.85, 1.9, 1.15),
-    xf(new THREE.SphereGeometry(0.016, 14, 10), 0, -0.025, 0.099, 0, 0, 0, 1.25, 0.9, 1.0),
-    xf(new THREE.SphereGeometry(0.03, 14, 10), 0, -0.088, 0.072, 0, 0, 0, 1.2, 0.75, 0.9) ];
-  for (const sd of [-1,1]){
-    skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
-    skinParts.push(xf(new THREE.SphereGeometry(0.0128, 14, 8, 0, TAU, 0, Math.PI*0.48), sd*0.031, 0.0145, 0.079, 0.35, 0, 0));
-    skinParts.push(xf(new THREE.SphereGeometry(0.026, 12, 10), sd*0.048, -0.012, 0.07, 0, 0, 0, 1.0, 0.75, 0.6));
-  }
+  /* Der Kopf ist glatt: nichts steht aus dem Gesicht heraus. Augen, Brauen, Nase und Mund sind aufgemalt und bewegen sich (figuren.js); geformt sind nur die Ohren */
+  const skinParts = [ headGeo() ];
+  for (const sd of [-1,1]) skinParts.push(xf(new THREE.SphereGeometry(0.021, 12, 10), sd*0.086, 0.0, -0.004, 0, sd*0.3, 0, 0.38, 1.0, 0.7));
   bake(head, skinM, skinParts);
-  bake(head, eyeM, [-1,1].map(sd => xf(new THREE.SphereGeometry(0.0118, 14, 10), sd*0.031, 0.012, 0.077)));
-  bake(head, irisM, [-1,1].map(sd => xf(new THREE.SphereGeometry(0.0066, 12, 8), sd*0.031, 0.012, 0.0868, 0, 0, 0, 1, 1, 0.6)));
-  if (!o.beard) bake(head, lipM, [ xf(new THREE.CapsuleGeometry(0.0062, 0.024, 4, 8), 0, -0.049, 0.088, 0, 0, Math.PI/2) ]);
   const face = { talk:0, brow:0, closed:0, open:0 };
   // Frisur: glatte, geschlossene Haarkappe mit sauberem Haaransatz, dazu je nach Person Zopf, Knoten oder langes Haar
   const hairParts = [ xf(hairCapGeo(0.1, 0.118, 0.095, 0.125, kid ? 0.42 : 0.47), 0, 0.004, -0.004) ];
-  for (const sd of [-1,1]) hairParts.push(xf(new THREE.CapsuleGeometry(0.0036, 0.026, 3, 6), sd*0.032, 0.034, 0.091, 0, 0, Math.PI/2 + sd*0.12));
   const soft = (g, a, f, sd) => jitter(g, a, f, seed + sd);
   if (o.bun){ hairParts.push(xf(soft(new THREE.SphereGeometry(0.052, 20, 14), 0.03, 4, 5), 0, 0.03, -0.128, 0, 0, 0, 1.1, 0.95, 0.8)); }
   else if (fem || o.longHair) hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.03, 3, 2), 0, -0.1, -0.058, 0, 0, 0, 1.08, 1.8, 0.62));
   else hairParts.push(xf(soft(new THREE.SphereGeometry(0.1, 28, 20), 0.025, 3, 2), 0, -0.03, -0.045, 0, 0, 0, 1.0, kid ? 0.95 : 1.05, 0.7));
   if (o.braid){ const V = (x, y, z) => new THREE.Vector3(x, y, z); hairParts.push(taperTube(new THREE.CatmullRomCurve3([V(0, -0.02, -0.1), V(0, -0.14, -0.11), V(0.01, -0.28, -0.1), V(0, -0.38, -0.09)]), 16, 8, t => 0.026 - 0.01*t)); }
-  if (o.mustache && !o.beard){ for (const sd of [-1, 1]){ const V = (x, y, z) => new THREE.Vector3(x, y, z);
-      hairParts.push(taperTube(new THREE.CatmullRomCurve3([V(0, -0.034, 0.1), V(sd*0.026, -0.04, 0.094), V(sd*0.04, -0.062, 0.084), V(sd*0.042, -0.088, 0.074)]), 10, 6, t => 0.009 - 0.005*t)); } }
-  if (o.beard){
-    hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));
-    hairParts.push(xf(new THREE.CapsuleGeometry(0.008, 0.032, 4, 10), 0, -0.037, 0.095, 0, 0, Math.PI/2));
-  }
+  if (o.beard) hairParts.push(xf(soft(new THREE.SphereGeometry(0.09, 28, 18, 0, TAU, Math.PI*0.64, Math.PI*0.36), 0.04, 5, 3), 0, -0.022, 0.012, 0.12, 0, 0, 0.9, 1.08, 0.97));   /* der Schnauz darüber ist aufgemalt */
   bake(head, hairM, hairParts.map(g => { if (g.attributes.tsway) g.deleteAttribute('tsway'); return g; }));
   // Palla: das grosse Tuch der Römerinnen. Es ist über den Kopf gezogen (vorne fürs Gesicht offen), fällt über Schultern und Rücken
   // bis zu den Knien, und ein Ende liegt schräg über der Brust
@@ -1862,7 +1845,7 @@ function makePerson(o){
     legs.push({ hip, knee });
   }
   root.scale.setScalar(o.scale || 1);
-  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { haut:skinM, kind:kid, seed }); return P;
+  const P = { root, hips, spine, head, legs, arms, skirt, face }; registerSkirt(P); LEB.neu(P, { kind:kid, seed, wer:o, frau:fem }); return P;
 }
 const _lk = new THREE.Vector3();
 function lookAtW(p, w, k){ if (LEB.schau(p, w)) return;   /* den Blick führt figuren.js: dazu kommen Aufschauen, Pausen und der Blick zum Besucher */
@@ -3698,7 +3681,7 @@ function rectWall(w, h, depth, holes){ const s = new THREE.Shape(); s.moveTo(-w/
 /* Figur zur Statue machen (Marmor oder Bronze) */
 /* Figur zur Statue machen: alles in Stein oder Gold. Beidseitig, sonst verschwindet die Vorderseite der Gewänder (sie sind innen offen) */
 function toStatue(p, mat){ if (mat.side !== THREE.DoubleSide){ if (!mat.userData.ds){ mat.userData.ds = mat.clone(); mat.userData.ds.side = THREE.DoubleSide; } mat = mat.userData.ds; }
-  p.root.traverse(o => { if (o.isMesh && o.material && !(o.material.metalness > 0.5 && mat.metalness < 0.5)) o.material = mat; }); LEB.starr(p); return p; }
+  p.root.traverse(o => { if (o.isMesh && o.material && !(o.material.metalness > 0.5 && mat.metalness < 0.5)) o.material = mat; }); LEB.starr(p); LEB.stein(p, mat); return p; }   /* das Gesicht: feine dunklere Linien wie eingeritzt */
 /* Inschrift in römischen Grossbuchstaben (CanvasTexture auf Stein) */
 function inscriptionTex(lines, w, h, bg){ return canvasTex(w, h, (x, W, H) => { x.fillStyle = bg || '#d8d0c0'; x.fillRect(0, 0, W, H); const r = mulberry32(509);
   for (let i=0;i<W*H/40;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)'; x.fillRect(r()*W, r()*H, 2, 2); }
@@ -4061,7 +4044,7 @@ function buildCaesar(){
   { const cz = makePerson({ skin:'#888', hair:'#888', cloth:'#888', laurel:true }), bu = new THREE.Group(); bu.position.y = 1.45; bu.scale.setScalar(1.15); bg.add(bu);
     const chest = lathe([[0.001, 0], [0.17, 0], [0.2, 0.06], [0.23, 0.2], [0.2, 0.28], [0.12, 0.33], [0.055, 0.36], [0.05, 0.43], [0.001, 0.43]], 28); chest.scale(1, 1, 0.68); mk(chest, mar, bu);
     const fold = new THREE.TorusGeometry(0.2, 0.035, 8, 20, Math.PI*0.9); mk(fold, mar, bu, 0.02, 0.2, 0.0, Math.PI/2 + 0.3, 0, -0.9);
-    const hd = cz.head; hd.parent.remove(hd); bu.add(hd); hd.position.set(0, 0.5, 0); hd.traverse(o => { if (o.isMesh) o.material = mar; }); }
+    const hd = cz.head; hd.parent.remove(hd); bu.add(hd); hd.position.set(0, 0.5, 0); hd.traverse(o => { if (o.isMesh) o.material = mar; }); LEB.stein(cz, mar); }
   // Ein Vater erzählt seinem Sohn vom grossen Caesar
   const fa = person(scene, { skin:'#c48f6c', hair:'#3a2616', toga:'#f0ece2', cloth:'#e8e0d0', sandals:true }, 3.6, -11.0, Math.PI/2 + 0.6);
   const so = person(scene, { scale:0.72, skin:'#d0996e', hair:'#3a2616', cloth:'#c8b890', toga:'#f0ece2', togaStripe:'#8a1a3a', sandals:true }, 3.9, -12.1, Math.PI/2 + 0.2);
