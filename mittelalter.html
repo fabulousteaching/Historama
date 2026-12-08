@@ -4075,7 +4075,8 @@ function dressUp(p, o){
   if (o.kettle){ const hm = METAL.iron(); mk(kopfteil('glocke', { y:0.048, ab:0.015 }), hm, hd); mk(new THREE.CylinderGeometry(0.113, 0.2, 0.03, 28), hm, hd, 0, 0.04, -0.007); }
   if (o.crown){ const gm = M('#e0b040', { tex:null, metalness:1.0, roughness:0.25, envMapIntensity:1.4, side:THREE.DoubleSide }), rf = hutRand('crown');
     mk(reifGeo({ rand:[0.064, 0.054, 0.046], hoch:0.036, ab:0.0105, aus:0.007, zacken:8, zh:0.04 }), gm, hd);
-    for (let i=0;i<8;i++){ const a = (i + 0.5)/8*TAU, q = kopfPunkt(a, rf(a) + 0.017, 0.014); mk(new THREE.SphereGeometry(0.008, 8, 6), i % 2 ? M('#b81e2a', { tex:null, roughness:0.2 }) : M('#2a4ab8', { tex:null, roughness:0.2 }), hd, q.x, q.y, q.z); } }
+    for (let i=0;i<8;i++){ const a = i/8*TAU, q = kopfPunkt(a, rf(a), 0.0105), r = Math.hypot(q.x, q.z), k = (r + 0.0055)/r;   /* Edelsteine: je einer unter jeder Zacke, aussen auf dem Reif */
+      mk(new THREE.SphereGeometry(0.0095, 10, 8), i % 2 ? M('#d8243a', { tex:null, roughness:0.25 }) : M('#2e62d8', { tex:null, roughness:0.25 }), hd, q.x*k, q.y + 0.017, q.z*k); } }
   if (o.mitre){ mk(mitraGeo(), M(o.mitre, { tex:'weave', rep:2, roughness:0.8, side:THREE.DoubleSide }), hd);
     mk(reifGeo({ rand:[0.062, 0.052, 0.044], hoch:0.024, ab:0.0165, aus:0 }), M('#e0b040', { tex:null, metalness:1.0, roughness:0.25, envMapIntensity:1.4, side:THREE.DoubleSide }), hd); }
   if (o.hood){ const hm = clothM(o.hood); mk(kopfteil('kapuze', { seed:hsd }), hm, hd);
@@ -5639,7 +5640,7 @@ function buildMuenster(){
   for (const sd of [-1, 1]) for (let i=0;i<=nW;i++) colliders.push({ x:Mu.x0 + i*bay, z:(sd > 0 ? Mu.z1 : Mu.z0) - sd*0.7, r:0.5 });   // Wandpfeiler innen
   seg(Mu.tx0 - 0.5, Mu.z0 + 0.3, Mu.tx0 - 0.5, cz - 1.7, 0.3); seg(Mu.tx0 - 0.5, cz + 1.7, Mu.tx0 - 0.5, Mu.z1 - 0.3, 0.3);   // Vorsprünge an der Turmfront neben dem Portal
   // Menschen beten im Münster, ein Priester am Altar
-  const pr = mPerson(g, { skin:'#d8b090', hair:'#a8a29a', cloth:'#f2ece0', long:true, sleeves:true, cloak:'#6a2a6a', leggings:'#2a2a2a' }, ccx - 1.2, cz, -Math.PI/2);
+  const pr = mPerson(g, { skin:'#d8b090', hair:'#a8a29a', tonsure:true, cloth:'#f2ece0', long:true, sleeves:true, cloak:'#6a2a6a', leggings:'#2a2a2a' }, ccx - 1.2, cz, -Math.PI/2);   /* Geistliche trugen eine Tonsur */
   const fol = [[69, -54.0], [70.2, -56.2], [68.0, -56.6]].map(([x, z], i) => { const p = mPerson(g, i === 1 ? peasantO(265, true) : burgherO(266 + i, i === 2), x, z, Math.PI/2); if (i !== 1){ p.hips.position.y = 0.38; for (const l of p.legs){ l.hip.rotation.x = -0.1; l.knee.rotation.x = 1.6; } } return p; });
   for (const p of [pr, ...fol]) p.g.position.y = 0;
   fol.forEach(p => colliders.push({ x:p.g.position.x, z:p.g.position.z, r:0.35 }));
