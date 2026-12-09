@@ -3612,7 +3612,7 @@ function makeCrow(){ const g = new THREE.Group(), m = M('#18181c', { tex:null, r
 
 const DECKS = [];
 /* Begehbare Flächen über dem Boden (Böden, Stufen); { fn } rechnet die Höhe selbst aus (oder null). Eine Rampe { ramp:{ axis:'x'|'z', a0, a1, y0, y1 } } steigt gleichmässig an: so klettert man Leitern hinauf. */
-function onDeck(x, z){ for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; } if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1){ if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); return r.y0 + (r.y1 - r.y0)*u; } return d.y; } } return null; }
+function onDeck(x, z){ for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; } if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1){   /* die Kanten gehören dazu: zwischen zwei Flächen, die aneinanderstossen, bleibt so kein Spalt */ if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); return r.y0 + (r.y1 - r.y0)*u; } return d.y; } } return null; }
 function onRamp(x, z){ for (const d of DECKS) if (d.ramp && !d.ramp.stairs && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) return true; return false; }
 function makeGate(rc, lz){
   const HMt = houseMats(), [gx0, gz0] = rcW(rc, rc.hw + 0.25, lz), gate = new THREE.Group(); gate.position.set(gx0, groundH(gx0, gz0), gz0); gate.rotation.y = rc.yaw + Math.PI/2 + 0.05; scene.add(gate);
@@ -6041,16 +6041,17 @@ function buildThermen(){
     mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), bigW, g, (PO.x0 + PO.x1)/2, FL - 0.16, 0).renderOrder = 2;
     for (const [ax, az, bx, bz] of [[PO.x0, PO.z0, PO.x1, PO.z0], [PO.x0, PO.z1, PO.x1, PO.z1], [PO.x0, PO.z0, PO.x0, PO.z1], [PO.x1, PO.z0, PO.x1, PO.z1]]) wallSeg(g, ax, az, bx, bz, 0.15); }
   // ---- Aussenmauern, Eingang mit Inschrift
-  { const west = archWall(D*2, WH, 0.4, [[0, 1.2, FL + 3.0, FL]]); mk(west, R.plaster, g, -W, 0, 0, 0, Math.PI/2, 0).castShadow = true;
+  { const west = archWall(D*2, WH, 0.4, [[0, 1.2, FL + 3.0, FL - 0.03]]);   /* der Mauersockel in der Tür liegt knapp unter dem Boden: auf gleicher Höhe würden die beiden Flächen flimmern */ mk(west, R.plaster, g, -W, 0, 0, 0, Math.PI/2, 0).castShadow = true;
     for (const sz of [-1, 1]) wbox(g, W*2 + 0.4, WH, 0.4, R.plaster, 0, 0, sz*D, 0, 2);
     wbox(g, 0.4, WH, D*2, R.plaster, W, 0, 0, 0, 2);
     for (const sz of [-1, 1]) wbox(g, W*2 + 0.44, 0.9, 0.02, R.red, 0, 0.3, sz*(D + 0.21), 0, 2);
     const ins = mk(new THREE.PlaneGeometry(3.2, 0.7), new THREE.MeshStandardMaterial({ map:inscriptionTex(['THERMAE'], 512, 112), roughness:0.8 }), g, -W - 0.21, FL + 3.55, 0, 0, -Math.PI/2, 0);
     for (const sz of [-1, 1]){ column(g, -W - 0.6, FL, sz*1.75, 3.6, 0.22); }
     wbox(g, 0.9, 0.35, 4.2, R.marble, -W - 0.55, FL + 3.6, 0, 0, 1);
-    // Stufen hinauf zum Eingang
-    for (let k=0;k<4;k++) wbox(g, 0.3, FL*(k + 1)/4, 3.0, R.marble, -W - 1.35 + k*0.3, 0, 0, 0, 1);
-    for (let k=0;k<4;k++) DECKS.push({ x0:wx(-W - 1.5 + k*0.3), x1:wx(-W - 1.2 + k*0.3), z0:wz(-1.5), z1:wz(1.5), y:g0 + FL*(k + 1)/4 });
+    // Stufen hinauf zum Eingang. Die oberste reicht als Schwelle aus Marmor durch die Tür bis an das Mosaik:
+    // so bleibt weder im Boden noch in der begehbaren Fläche eine Lücke (sonst sackt der Blick in der Tür ab).
+    for (let k=0;k<4;k++) wbox(g, k === 3 ? 0.6 : 0.3, FL*(k + 1)/4, 3.0, R.marble, -W - 1.35 + k*0.3 + (k === 3 ? 0.15 : 0), 0, 0, 0, 1);
+    for (let k=0;k<4;k++) DECKS.push({ x0:wx(-W - 1.5 + k*0.3), x1:wx(-W - 1.2 + k*0.3 + (k === 3 ? 0.32 : 0.01)), z0:wz(-1.5), z1:wz(1.5), y:g0 + FL*(k + 1)/4 });
     wallSeg(g, -W - 1.5, -1.5, -W, -1.5, 0.15); wallSeg(g, -W - 1.5, 1.5, -W, 1.5, 0.15);
     for (const sz of [-1, 1]) colliders.push({ x:wx(-W - 0.6), z:wz(sz*1.75), r:0.3 }); }
   // Innen: bemalte Wände der Halle (mit Aussparungen für den Eingang, den Bogen ins Warmbad und die Tür zur Treppe)
@@ -6078,7 +6079,7 @@ function buildThermen(){
       s.root.position.set(x, TY + th + 0.3, z); s.root.rotation.y = ry; s.root.scale.setScalar(0.9); g.add(s.root); wbox(g, 0.5, 0.3, 0.5, R.marble, x, TY + th, z, 0, 1);
       s.arms[1].sh.rotation.set(-0.5, 0, 0.25); s.arms[1].el.rotation.x = -0.6; } }
   // ---- Trennwand zum Ostflügel: ein breiter Bogen mit Stufe ins Warmbad; ganz im Süden die Tür zur Treppe, die in den Heizraum hinunterführt
-  { const sep = archWall(D*2, WH, 0.35, [[-ZA, 1.1, F2 + 2.6, F2], [-(ZD + ZD1)/2, (ZD1 - ZD)/2, FL + 2.9, FL]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
+  { const sep = archWall(D*2, WH, 0.35, [[-ZA, 1.1, F2 + 2.6, F2], [-(ZD + ZD1)/2, (ZD1 - ZD)/2, FL + 2.9, FL - 0.03]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
     wallSeg(g, SX, -D, SX, ZA - 1.1, 0.18); wallSeg(g, SX, ZA + 1.1, SX, ZD, 0.18);
     wbox(g, 0.4, (FL + F2)/2, 2.2, R.marble, SX - 0.4, 0, ZA, 0, 1);
     DECKS.push({ x0:wx(SX - 0.6), x1:wx(SX - 0.2), z0:wz(ZA - 1.1), z1:wz(ZA + 1.1), y:g0 + (FL + F2)/2 });
