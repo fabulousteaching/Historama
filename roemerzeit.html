@@ -5086,7 +5086,7 @@ function buildInsulaHouse(){
   const W = 8, D = 10, G0 = 3.4, F = 2.8;
   // Erdgeschoss aus Ziegeln mit drei Läden, darüber verputzte Stockwerke, oben ein Geschoss aus Holz
   const front = archWall(W, G0, 0.4, [[-2.6, 1.0, 2.7], [0, 1.0, 2.7], [2.6, 1.0, 2.7]]); mk(front, R.brick, g, 0, 0, D/2 - 0.2);
-  wbox(g, W, G0, 0.4, R.brick, 0, 0, -D/2 + 0.2, 0, 2); for (const sx of [-1, 1]) wbox(g, 0.4, G0, D, R.brick, sx*(W/2 - 0.2), 0, 0, 0, 2);
+  wbox(g, W, G0, 0.4, R.brick, 0, 0, -D/2 + 0.2, 0, 2); for (const sx of [-1, 1]) wbox(g, 0.4, G0, D - 0.8, R.brick, sx*(W/2 - 0.2), 0, 0, 0, 2);   /* die Seitenmauern stehen zwischen Front und Rückwand: an den Ecken überdeckt sich nichts (sonst flimmern dort die Ziegel) */
   for (const sx of [-1.3, 1.3]) wbox(g, 0.25, G0, 2.6, R.brick, sx, 0, D/2 - 1.5, 0, 2);
   wbox(g, W - 0.8, 0.06, 2.6, R.dark, 0, 0.02, D/2 - 1.5, 0, 2); wbox(g, W - 0.8, 0.1, 2.6, R.wood, 0, G0 - 0.12, D/2 - 1.5, 0, 2); wbox(g, W - 0.8, G0, 0.2, R.plaster, 0, 0, D/2 - 2.9, 0, 2);
   for (let f=0; f<3; f++){ const y = G0 + f*F, top = f === 2, mat = top ? R.wood : (f ? R.plaster : R.ochre);
@@ -6035,15 +6035,20 @@ function buildThermen(){
   // Das grosse Becken: Marmorkante, Stufen hinunter, grünes Wasser
   const bigW = greenPoolMat();
   { const bot = mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), M('#9aa894', { tex:'plaster' }), g, (PO.x0 + PO.x1)/2, 0.04, 0); bot.receiveShadow = true;
-    for (const [x0, x1, z0, z1] of [[PO.x0, PO.x1, PO.z0 - 0.3, PO.z0], [PO.x0, PO.x1, PO.z1, PO.z1 + 0.3], [PO.x0 - 0.3, PO.x0, PO.z0 - 0.3, PO.z1 + 0.3], [PO.x1, PO.x1 + 0.3, PO.z0 - 0.3, PO.z1 + 0.3]])
+    // Die Marmorkante reicht LI weit ins Becken hinein und kleidet so die Wände aus. Läge ihre Innenseite genau auf der Mauer
+    // unter dem Mosaik, wären dort zwei Flächen am selben Ort: Bei jeder Bewegung flimmert dann die Beckenwand (Marmor und Quader wechseln sich ab).
+    // Die Längsseiten laufen durch, die Schmalseiten liegen dazwischen: Auch oben auf der Kante überdeckt sich nichts.
+    const LI = 0.03;
+    for (const [x0, x1, z0, z1] of [[PO.x0 + LI, PO.x1 - LI, PO.z0 - 0.3, PO.z0 + LI], [PO.x0 + LI, PO.x1 - LI, PO.z1 - LI, PO.z1 + 0.3], [PO.x0 - 0.3, PO.x0 + LI, PO.z0 - 0.3, PO.z1 + 0.3], [PO.x1 - LI, PO.x1 + 0.3, PO.z0 - 0.3, PO.z1 + 0.3]])
       wbox(g, x1 - x0, FL + 0.12, z1 - z0, R.marble, (x0 + x1)/2, 0, (z0 + z1)/2, 0, 1);
     for (let k=0;k<3;k++) wbox(g, PO.x1 - PO.x0, FL*(k + 1)/4, 0.35, R.marble, (PO.x0 + PO.x1)/2, 0, PO.z1 - 0.18 - (2 - k)*0.35, 0, 1);
     mk(new THREE.PlaneGeometry(PO.x1 - PO.x0, PO.z1 - PO.z0).rotateX(-Math.PI/2), bigW, g, (PO.x0 + PO.x1)/2, FL - 0.16, 0).renderOrder = 2;
     for (const [ax, az, bx, bz] of [[PO.x0, PO.z0, PO.x1, PO.z0], [PO.x0, PO.z1, PO.x1, PO.z1], [PO.x0, PO.z0, PO.x0, PO.z1], [PO.x1, PO.z0, PO.x1, PO.z1]]) wallSeg(g, ax, az, bx, bz, 0.15); }
-  // ---- Aussenmauern, Eingang mit Inschrift
-  { const west = archWall(D*2, WH, 0.4, [[0, 1.2, FL + 3.0, FL - 0.03]]);   /* der Mauersockel in der Tür liegt knapp unter dem Boden: auf gleicher Höhe würden die beiden Flächen flimmern */ mk(west, R.plaster, g, -W, 0, 0, 0, Math.PI/2, 0).castShadow = true;
+  // ---- Aussenmauern, Eingang mit Inschrift. Die Mauern im Westen und Osten enden an den Längsmauern (Länge D*2 - 0.4):
+  //      Würden sie bis in die Ecken reichen, lägen dort die Aussenflächen zweier Mauern aufeinander und flimmerten.
+  { const west = archWall(D*2 - 0.4, WH, 0.4, [[0, 1.2, FL + 3.0, FL - 0.03]]);   /* der Mauersockel in der Tür liegt knapp unter dem Boden: auf gleicher Höhe würden die beiden Flächen flimmern */ mk(west, R.plaster, g, -W, 0, 0, 0, Math.PI/2, 0).castShadow = true;
     for (const sz of [-1, 1]) wbox(g, W*2 + 0.4, WH, 0.4, R.plaster, 0, 0, sz*D, 0, 2);
-    wbox(g, 0.4, WH, D*2, R.plaster, W, 0, 0, 0, 2);
+    wbox(g, 0.4, WH, D*2 - 0.4, R.plaster, W, 0, 0, 0, 2);
     for (const sz of [-1, 1]) wbox(g, W*2 + 0.44, 0.9, 0.02, R.red, 0, 0.3, sz*(D + 0.21), 0, 2);
     const ins = mk(new THREE.PlaneGeometry(3.2, 0.7), new THREE.MeshStandardMaterial({ map:inscriptionTex(['THERMAE'], 512, 112), roughness:0.8 }), g, -W - 0.21, FL + 3.55, 0, 0, -Math.PI/2, 0);
     for (const sz of [-1, 1]){ column(g, -W - 0.6, FL, sz*1.75, 3.6, 0.22); }
@@ -6079,7 +6084,8 @@ function buildThermen(){
       s.root.position.set(x, TY + th + 0.3, z); s.root.rotation.y = ry; s.root.scale.setScalar(0.9); g.add(s.root); wbox(g, 0.5, 0.3, 0.5, R.marble, x, TY + th, z, 0, 1);
       s.arms[1].sh.rotation.set(-0.5, 0, 0.25); s.arms[1].el.rotation.x = -0.6; } }
   // ---- Trennwand zum Ostflügel: ein breiter Bogen mit Stufe ins Warmbad; ganz im Süden die Tür zur Treppe, die in den Heizraum hinunterführt
-  { const sep = archWall(D*2, WH, 0.35, [[-ZA, 1.1, F2 + 2.6, F2], [-(ZD + ZD1)/2, (ZD1 - ZD)/2, FL + 2.9, FL - 0.03]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
+  //      (ihre Öffnung reicht 10 cm in die Südmauer hinein: sonst läge die Laibung genau auf der Mauer und flimmerte)
+  { const sep = archWall(D*2, WH, 0.35, [[-ZA, 1.1, F2 + 2.6, F2], [-(ZD + ZD1 + 0.1)/2, (ZD1 + 0.1 - ZD)/2, FL + 2.9, FL - 0.03]]); mk(sep, R.plaster, g, SX, 0, 0, 0, Math.PI/2, 0).castShadow = true;
     wallSeg(g, SX, -D, SX, ZA - 1.1, 0.18); wallSeg(g, SX, ZA + 1.1, SX, ZD, 0.18);
     wbox(g, 0.4, (FL + F2)/2, 2.2, R.marble, SX - 0.4, 0, ZA, 0, 1);
     DECKS.push({ x0:wx(SX - 0.6), x1:wx(SX - 0.2), z0:wz(ZA - 1.1), z1:wz(ZA + 1.1), y:g0 + (FL + F2)/2 });
