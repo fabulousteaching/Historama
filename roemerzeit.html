@@ -1328,7 +1328,7 @@ const THERMEN = [17.7, -16.6];                        // Thermen: Halle mit gros
 const LATRINE = [16, -28];                            // öffentliche Toilette (offen nach Süden)
 const LACUS = [-16.5, -27.2];                         // öffentlicher Brunnen
 const TEMPLE2 = rect(64, -29, 10, 8);                 // grosser Tempelbezirk mit Säulenhalle
-const AMPHI = { x:67, z:62, rx:14, rz:10.5 };         // Amphitheater in der Südost-Ecke der Stadt
+const AMPHI = { x:74.25, z:50, rx:19.75, rz:26, ax:8.75, az:15, W:11 };   // Amphitheater im Südosten der Stadt: Mitte, halbe Achsen aussen (rx, rz) und der Arena (ax, az), Breite der Ränge
 const HARBOR = rect(106.5, 0, 8.5, 40);               // Hafen mit Lagerhallen zwischen Mauer und Fluss
 const AQUA = { x0:-176, x1:-101.5, z:-29, y0:9.6, y1:7.2 }; // Aquädukt von den Hügeln im Westen bis vor die Stadtmauer
 const CAMP = [-42, -106];                             // Legionslager vor dem Nordtor
@@ -1348,11 +1348,11 @@ const PATHS = [
 ];
 /* Gepflasterte Strassen (Breite): das Raster, die Gassen der Altstadt und die Ausfallstrassen */
 const STREETS = (() => { const S = [];
-  for (const x of GX){ if (x === 0) continue; const z1 = (x === 52 || x === 76) ? 43 : 80; S.push([[x, -80], [x, z1], 4]); }
+  for (const x of GX){ if (x === 0) continue; const z1 = x === 52 ? 63 : x === 76 ? 23 : 80; S.push([[x, -80], [x, z1], 4]); }
   S.push([[0, -80], [0, -37], 4.2], [[0, 80], [0, -1.2], 4.2]);
   for (const z of GZ){ if (z === 1) continue;
     if (z === -19) S.push([[-98, z], [-27, z], 4], [[27, z], [98, z], 4]);
-    else if (z === 61) S.push([[-98, z], [48, z], 4]);
+    else if (z === 61 || z === 41) S.push([[-98, z], [54, z], 4]);
     else S.push([[-98, z], [98, z], 4]); }
   S.push([[-98, 1], [112, 1], 3.6]);
   S.push([[9, -24.8], [9, -0.8], 2.6], [[-9, -24], [-9, 13], 2.6], [[-27, -24], [-5.2, -24], 2.6], [[5.2, -24.8], [27, -24.8], 2.2]);
@@ -1372,7 +1372,6 @@ function limesDitchMask(x, z){ const lz = Math.abs(z - LIMES.z - LD_Z); if (lz >
    Für die Füsse liegt der Boden dort um TH_PIT_D tiefer; aus dem sichtbaren Gelände wird das Rechteck genau ausgeschnitten (terrainCut). */
 const TH_PIT = { x0:2.475, x1:6.9, z0:0.6, z1:6.7, y:-0.95 }, TH_PIT_D = 1.3;
 function thermPit(x, z){ const lx = x - THERMEN[0], lz = z - THERMEN[1]; return lx > TH_PIT.x0 && lx < TH_PIT.x1 && lz > TH_PIT.z0 && lz < TH_PIT.z1 ? 1 : 0; }
-function amphiE(x, z){ return Math.hypot((x - AMPHI.x)/AMPHI.rx, (z - AMPHI.z)/AMPHI.rz); }
 /* Die Baustelle der neuen Strasse liegt auf einer eingeebneten Fläche auf der Höhe der Hauptstrasse; ringsum läuft sie weich ins Gelände aus */
 let RW_LVL = null;
 function groundH(x, z){ const h = groundRaw(x, z), R = ROADWORK, dx = Math.max(R.x0 - R.len - 2.4 - x, 0, x - R.x0 - 0.3), dz = Math.max(Math.abs(z - R.zc) - R.hw - 2.6, 0);
@@ -1385,6 +1384,8 @@ function groundRaw(x,z){
   let h = (fbm(x*0.03+11.3, z*0.03+4.7, 4) - 0.5) * 0.6;
   h *= 0.2 + 0.8*sstep(0, 14, rectD(CITY, x, z));
   h += 0.25;
+  // Unter dem Amphitheater ist der Boden ganz eben
+  { const aw = amphiW(x, z); if (aw < 15) h += (0.25 - h)*(1 - sstep(12, 15, aw)); }
   // Das Forum liegt eine Stufe höher
   h += 0.12*(1 - sstep(-0.25, 0, rectD(FORUM, x, z)));
   // Der Graben vor dem Limes
@@ -1411,7 +1412,7 @@ const P = {
   romulus:[111, 60], gruendung:[100.6, -57.5], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
   toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[9.6, -3.6], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
-  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[50.6, 62.5],
+  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[68.5, 50],
   aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.56, -15.6], latrine:[16, -24.2]
 };
 const START = { x:0, z:104, yaw:0 };
@@ -1498,7 +1499,7 @@ function terrainSample(x, z, y, ny, out, w){
   // Festgetretener Boden in der Stadt, im Lager und auf dem Übungsplatz, Sand in der Arena
   const townK = (1 - sstep(-1, 3 + n*2, cityD))*(0.75 + 0.2*n), harborK = 1 - sstep(-0.5, 1.5, rectD(HARBOR, x, z));
   const drillK = (1 - sstep(-0.5, 1.5, rectD(DRILL, x, z)))*0.9, campK = (1 - sstep(6, 10, Math.hypot(x - CAMP[0], z - CAMP[1])))*0.8;
-  const arenaK = 1 - sstep(0.62, 0.7, amphiE(x, z));
+  const arenaK = 1 - sstep(-0.3, 0.5, amphiW(x, z));
   const rwK = (1 - sstep(0.5, 2.4 + n*1.4, roadworkD(x, z)))*0.92;   /* rund um die Strassenbaustelle ist der Boden aufgewühlt */
   const ldK = limesDitchMask(x, z), dk = Math.max(pathK*0.9, townK, drillK, campK, harborK, ldK, rwK);
   const fK = 1 - sstep(-0.3, 0.3, rectD(FIELD, x, z));
@@ -3538,8 +3539,8 @@ function makeCrow(){ const g = new THREE.Group(), m = M('#18181c', { tex:null, r
   return { g, hd }; }
 
 const DECKS = [];
-/* Begehbare Flächen über dem Boden (Böden, Stufen). Eine Rampe { ramp:{ axis:'x'|'z', a0, a1, y0, y1 } } steigt gleichmässig an: so klettert man Leitern hinauf. */
-function onDeck(x, z){ for (const d of DECKS){ if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1){ if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); return r.y0 + (r.y1 - r.y0)*u; } return d.y; } } return null; }
+/* Begehbare Flächen über dem Boden (Böden, Stufen); { fn } rechnet die Höhe selbst aus (oder null). Eine Rampe { ramp:{ axis:'x'|'z', a0, a1, y0, y1 } } steigt gleichmässig an: so klettert man Leitern hinauf. */
+function onDeck(x, z){ for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; } if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1){ if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); return r.y0 + (r.y1 - r.y0)*u; } return d.y; } } return null; }
 function onRamp(x, z){ for (const d of DECKS) if (d.ramp && !d.ramp.stairs && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) return true; return false; }
 function makeGate(rc, lz){
   const HMt = houseMats(), [gx0, gz0] = rcW(rc, rc.hw + 0.25, lz), gate = new THREE.Group(); gate.position.set(gx0, groundH(gx0, gz0), gz0); gate.rotation.y = rc.yaw + Math.PI/2 + 0.05; scene.add(gate);
@@ -5196,10 +5197,89 @@ function buildRoadWorks(){
 }
 
 /* ===================== DAS AMPHITHEATER ===================== */
-function arcadeTex(){ return canvasTex(256, 256, (x, W, H) => { x.fillStyle = '#d8ccb0'; x.fillRect(0, 0, W, H); const r = mulberry32(631);
-  for (let i=0;i<5000;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)'; x.fillRect(r()*W, r()*H, 2, 2); }
-  for (const [y0, h] of [[30, 100], [150, 90]]){ x.fillStyle = '#2a2420'; x.beginPath(); x.moveTo(70, y0 + h); x.lineTo(70, y0 + 46); x.arc(128, y0 + 46, 58, Math.PI, 0); x.lineTo(186, y0 + h); x.closePath(); x.fill();
-    x.fillStyle = 'rgba(0,0,0,0.15)'; x.fillRect(0, y0 + h, W, 8); x.fillStyle = '#e4dac0'; x.fillRect(16, y0 - 6, 24, h + 6); x.fillRect(216, y0 - 6, 24, h + 6); } }); }
+/* Vorbild ist das Kolosseum in Rom, stark verkleinert: aussen drei Stockwerke mit Bögen und darüber die Attika mit den Masten für das Sonnensegel.
+   Man betritt den Bau wie ein Zuschauer: durch ein Tor, eine Treppe hinauf und hinaus auf den Umgang zwischen den Rängen.
+   Gebaut wird mit zwei Zahlen: w = Abstand von der Arenamauer nach aussen (0 bis AMPHI.W), a = Winkel um die Mitte. Für festes a ist das eine gerade Linie. */
+function amphiW(x, z){ const A = AMPHI, dx = Math.abs(x - A.x), dz = Math.abs(z - A.z); if (dx > A.rx + 30 || dz > A.rz + 30) return 99;
+  let lo = -A.ax + 0.01, hi = 45; for (let i=0;i<22;i++){ const w = (lo + hi)/2, u = dx/(A.ax + w), v = dz/(A.az + w); if (u*u + v*v > 1) lo = w; else hi = w; } return (lo + hi)/2; }
+function amPt(w, a){ return [AMPHI.x + (AMPHI.ax + w)*Math.cos(a), AMPHI.z + (AMPHI.az + w)*Math.sin(a)]; }
+function amN(w, a){ const ex = (AMPHI.az + w)*Math.cos(a), ez = (AMPHI.ax + w)*Math.sin(a), l = Math.hypot(ex, ez); return [ex/l, ez/l]; }   // nach aussen
+/* Masse des Querschnitts (Höhen über dem Boden der Arena) */
+const AMK = { NB:48, POD:2.3, BRU:3.05, WEG0:2.35, WEG1:4.25, WEGY:3.56, TD:0.7, TH:0.42,
+  R1:{ w:4.25, y:4.70, n:4 },        // Ränge der Ritter
+  R2:{ w:7.05, y:6.90, n:3 },        // Ränge der Bürger
+  GAL:{ w:9.15, y:8.50 },            // Galerie unter dem Säulengang
+  WI:10.5, ST:3.3, TOP:12.0, TOR:1.3, TR0:4.5, TR1:9.5 };
+/* Bogenlänge am Aussenrand: at(s) = Winkel bei der Länge s, len(a) = Länge beim Winkel a */
+const AMT = (() => { const A = AMPHI, n = 2400, L = [0]; let px = A.rx, pz = 0;
+  for (let i=1;i<=n;i++){ const a = i/n*TAU, x = A.rx*Math.cos(a), z = A.rz*Math.sin(a); L.push(L[i - 1] + Math.hypot(x - px, z - pz)); px = x; pz = z; }
+  const total = L[n];
+  const at = s => { s = ((s % total) + total) % total; let lo = 0, hi = n; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (L[m] <= s) lo = m; else hi = m; } return (lo + (s - L[lo])/(L[hi] - L[lo]))/n*TAU; };
+  const len = a => { const f = (((a % TAU) + TAU) % TAU)/TAU*n, i = Math.min(n - 1, Math.floor(f)); return L[i] + (L[i + 1] - L[i])*(f - i); };
+  return { total, at, len, bay:i => at(i*total/AMK.NB), edge:i => at((i - 0.5)*total/AMK.NB) }; })();
+/* Die Tore in den Rängen: im Westen (vom Vorplatz) und im Norden geht man hinein; die übrigen sind mit einem Gatter geschlossen */
+const AMG = [[24, true], [36, true], [12, false], [0, false], [6, false], [18, false], [30, false], [42, false]].map(([bay, open]) => { const a = AMT.bay(bay), ca = Math.cos(a), sa = Math.sin(a);
+  return { bay, open, a, ca, sa, bx:AMPHI.x + AMPHI.ax*ca, bz:AMPHI.z + AMPHI.az*sa, da:AMK.TOR/((AMPHI.ax + AMK.WEG1)*sa*sa + (AMPHI.az + AMK.WEG1)*ca*ca) }; });
+function amDa(a, b){ return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); }
+function amGateAt(a, extra){ for (const g of AMG) if (amDa(a, g.a) < g.da + (extra || 0)) return g; return null; }
+/* Lage in einem Tor: d = Abstand von der Arenamauer entlang des Ganges, t = seitlich */
+function amGateLocal(g, x, z){ const dx = x - g.bx, dz = z - g.bz; return [dx*g.ca + dz*g.sa, -dx*g.sa + dz*g.ca]; }
+function amStairY(d){ const K = AMK; return d < K.TR0 ? K.WEGY : d < K.TR1 ? K.WEGY*(K.TR1 - d)/(K.TR1 - K.TR0) : 0; }
+/* Ein Profil aus Punkten (w, y) rund um die Arena ziehen. Kanten zwischen den Profilpunkten bleiben hart, entlang des Rings ist die Fläche glatt.
+   gateProf: anderes Profil in den Toren (null = dort nichts). bays: nur diese Bögen (für Wände hinter der Fassade). */
+function amSweep(prof, o){
+  o = o || {}; const A = AMPHI, K = AMK, pos = [], nor = [], uv = [], idx = [], y0 = o.y0 || 0, tile = o.tile || 3, rep = o.rep || Math.max(1, Math.round(AMT.total*(o.us || 1)/tile)), cols = [];
+  if (o.bays) for (const i of o.bays) cols.push([AMT.edge(i), AMT.edge(i + 1), prof]);
+  else { const n = K.NB*2; for (let j=0;j<n;j++){ let p = AMT.at(j/n*AMT.total), q = j === n - 1 ? TAU : AMT.at((j + 1)/n*AMT.total); const cut = [p, q];
+      if (o.gateProf !== undefined) for (const g of AMG) for (const sd of [-1, 1]){ let b = ((g.a + sd*g.da) % TAU + TAU) % TAU; if (b > p + 1e-6 && b < q - 1e-6) cut.push(b); }
+      cut.sort((u, v) => u - v);
+      for (let k=0;k<cut.length - 1;k++){ const m = (cut[k] + cut[k + 1])/2, pf = o.gateProf !== undefined && amGateAt(m) ? o.gateProf : prof; if (pf) cols.push([cut[k], cut[k + 1], pf]); } } }
+  for (let [a0, a1, pf] of cols){ if (a1 < a0) a1 += TAU; let v = 0; const u0 = AMT.len(a0), u1 = u0 + ((AMT.len(a1 % TAU) - u0) % AMT.total + AMT.total) % AMT.total;
+    for (let k=0;k<pf.length - 1;k++){ const [w0, h0] = pf[k], [w1, h1] = pf[k + 1], dw = w1 - w0, dy = h1 - h0, L = Math.hypot(dw, dy); if (L < 1e-6) continue;
+      const nw = -dy/L, ny = dw/L, b = pos.length/3;
+      for (const [a, uu] of [[a0, u0], [a1, u1]]) for (const [w, h, vv] of [[w0, h0, v], [w1, h1, v + L]]){ const ca = Math.cos(a), sa = Math.sin(a), ex = (A.az + w)*ca, ez = (A.ax + w)*sa, el = Math.hypot(ex, ez);
+        pos.push(A.x + (A.ax + w)*ca, y0 + h, A.z + (A.az + w)*sa); nor.push(nw*ex/el, ny, nw*ez/el); uv.push(uu/AMT.total*rep, vv/tile); }
+      idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); v += L; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  return g; }
+/* Viele gleiche Bauteile rund um den Bau: list = [[x, y, z, Drehung um y, Breite]] */
+function amInst(geo, mat, list, parent, shadow){ const im = new THREE.InstancedMesh(geo, mat, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
+  list.forEach(([x, y, z, ry, sx], i) => { q.setFromAxisAngle(up, ry); im.setMatrixAt(i, m4.compose(p.set(x, y, z), q, s.set(sx || 1, 1, 1))); });
+  im.instanceMatrix.needsUpdate = true; im.castShadow = !!shadow; im.receiveShadow = true; im.computeBoundingSphere(); im.computeBoundingBox(); (parent || scene).add(im); return im; }
+/* Dünner Stab zwischen zwei Punkten (Seile des Sonnensegels) */
+function amStab(ax, ay, az, bx, by, bz, r){ const L = Math.hypot(bx - ax, by - ay, bz - az), g = new THREE.CylinderGeometry(r, r, L, 4, 1, true).toNonIndexed(); g.rotateX(Math.PI/2);
+  const m = new THREE.Matrix4().lookAt(new THREE.Vector3(bx, by, bz), new THREE.Vector3(ax, ay, az), new THREE.Vector3(0, 1, 0)); m.setPosition((ax + bx)/2, (ay + by)/2, (az + bz)/2); return g.applyMatrix4(m); }
+/* Ein Feld der Fassade: Mauer mit Bogen, davor eine Halbsäule, oben das Gebälk. Vorderseite bei z = 0, nach aussen zeigt +z. */
+function amBayGeo(B, H, order){
+  const AW = 1.9, SP = 1.85, D = 0.5, HE = 0.42, s = new THREE.Shape();
+  s.moveTo(-B/2, 0); s.lineTo(-AW/2, 0); s.lineTo(-AW/2, SP); s.absarc(0, SP, AW/2, Math.PI, 0, true); s.lineTo(AW/2, 0); s.lineTo(B/2, 0); s.lineTo(B/2, H - HE); s.lineTo(-B/2, H - HE); s.closePath();
+  const wall = new THREE.ExtrudeGeometry(s, { depth:D, bevelEnabled:false, curveSegments:7 }); wall.translate(0, 0, -D);
+  { const uv = wall.attributes.uv; for (let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)/3, uv.getY(i)/3); }
+  const parts = [wall, xf(boxUV(B + 0.1, 0.3, D + 0.14, 3), 0, H - HE + 0.15, -D/2 + 0.07), xf(boxUV(B + 0.1, 0.12, D + 0.34, 3), 0, H - 0.06, -D/2 + 0.17),
+    xf(boxUV(0.52, 0.28, 0.42, 3), -B/2, 0.14, 0.06), xf(new THREE.CylinderGeometry(0.17, 0.2, H - HE - 0.42, 10, 1, true), -B/2, 0.28 + (H - HE - 0.42)/2, 0.06),
+    xf(boxUV(0.5, 0.14, 0.42, 3), -B/2, H - HE - 0.07, 0.06),
+    xf(boxUV(AW + 0.36, 0.1, D + 0.1, 3), 0, SP - 0.05, -D/2 + 0.03)];   // Kämpfer: das Gesims, auf dem der Bogen ansetzt
+  // Kämpfer nur an den Pfeilern, nicht quer durch den Bogen: dafür zwei kurze Stücke
+  parts.pop(); for (const sx of [-1, 1]) parts.push(xf(boxUV(0.24, 0.1, D + 0.08, 3), sx*(AW/2 + 0.1), SP - 0.05, -D/2 + 0.03));
+  if (order > 0){ parts.push(xf(boxUV(AW, 0.55, 0.4, 3), 0, 0.275, -0.22));                     // Brüstung in den oberen Bögen
+    if (order === 2) parts.push(xf(boxUV(0.56, 0.1, 0.46, 3), -B/2, H - HE - 0.2, 0.06)); }      // reicheres Kapitell ganz oben
+  return mergeGeo(parts); }
+function amStatueGeo(){ return mergeGeo([xf(new THREE.BoxGeometry(0.5, 0.22, 0.36), 0, 0.11, 0), xf(new THREE.CylinderGeometry(0.13, 0.2, 0.95, 7), 0, 0.7, 0), xf(new THREE.CylinderGeometry(0.17, 0.13, 0.32, 7), 0, 1.3, 0),
+  xf(new THREE.SphereGeometry(0.1, 7, 5), 0, 1.58, 0), xf(new THREE.CylinderGeometry(0.045, 0.04, 0.5, 5), 0.2, 1.3, 0.06, -0.5, 0, 0.5), xf(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 5), -0.19, 1.18, 0.04, -0.2, 0, -0.15)]); }
+/* Steht der Besucher auf dem Umgang, ist von der Stadt nichts zu sehen: Dann wird nur der Bau selbst gezeichnet (siehe updateZones).
+   Einzige Ausnahme: Durch die beiden offenen Tore sieht man die Treppe hinab ins Freie. Liegt der Torbogen im Blickfeld, wird die Stadt gezeichnet. */
+const AMF = { fr:new THREE.Frustum(), m:new THREE.Matrix4(), k:new THREE.Sphere() };
+function amDrinnen(){ const A = AMPHI, K = AMK, cp = camera.position;
+  if (Math.abs(player.x - A.x) > A.rx || Math.abs(player.z - A.z) > A.rz || Math.abs(cp.x - player.x) + Math.abs(cp.z - player.z) > 2) return false;
+  const w = amphiW(player.x, player.z); if (w < K.WEG0 - 0.5 || w > K.WEG1 + 0.2) return false;
+  let fr = null;
+  for (const g of AMG) if (g.open){ const [d, t] = amGateLocal(g, cp.x, cp.z), L1 = K.WEG1 - d, L2 = K.WI - d; if (d < -10) continue; if (L1 < 0.05) return false;
+    /* Sehstrahlen zum Bogen in der Aussenmauer (0,95 m nach jeder Seite) müssen durch die Mündung des Ganges gehen (1,3 m nach jeder Seite) */
+    const s0 = Math.max((-K.TOR - t)/L1, (-0.95 - t)/L2), s1 = Math.min((K.TOR - t)/L1, (0.95 - t)/L2); if (s0 >= s1) continue;
+    if (!fr){ camera.updateMatrixWorld(); fr = AMF.fr.setFromProjectionMatrix(AMF.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
+    const ta = t + (s0 + s1)/2*L2, hb = (s1 - s0)/2*L2; AMF.k.center.set(g.bx + K.WI*g.ca - ta*g.sa, groundH(A.x, A.z) + 1.4, g.bz + K.WI*g.sa + ta*g.ca); AMF.k.radius = Math.hypot(hb, 1.4) + 1.6;
+    if (fr.intersectsSphere(AMF.k)) return false; }
+  return true; }
 /* Viele sitzende Menschen auf einmal: jeder Körperteil ist eine einzige Zeichnung (Instanzen), Farben je Person.
    seats: { x, y, z, yaw, ph, fan }; o.cloth: Farben der Kleider, o.stripe: Farbe eines Purpurstreifens (Senatoren). pose(jubel, t) hebt die Arme. */
 function seatedCrowd(seats, o){
@@ -5221,107 +5301,380 @@ function seatedCrowd(seats, o){
   pose(0, 0); for (const p of parts){ p.computeBoundingSphere(); keep(p); }
   return { pose, n, parts };
 }
+let AMX = null;   // was die Vorführungen und die Prüfung brauchen
 function buildAmphitheater(){
-  const A = AMPHI, R = romMats(), N = 120, GATE = 0.15, PASS = 3.2;
-  const prof = [[0.5, 0], [0.5, 1.6]]; for (let k=0;k<7;k++){ const s0 = 0.53 + k*0.064, y0 = 1.6 + k*0.6; prof.push([s0, y0], [s0 + 0.064, y0], [s0 + 0.064, y0 + 0.6]); } prof.push([1.0, prof[prof.length - 1][1]], [1.0, 6.6]);
-  const gy0 = groundH(A.x, A.z), pos = [], uv = [], idx = [], inGate = a => { const d = Math.min(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)))); return d < GATE; };
-  for (let j=0;j<=N;j++){ const a = j/N*TAU, gate = inGate(a); let L = 0;
-    prof.forEach(([s, y], k) => { const yy = gate ? Math.max(y, PASS) : y; pos.push(A.x + Math.cos(a)*A.rx*s, gy0 + yy, A.z + Math.sin(a)*A.rz*s); if (k) L += Math.hypot(s - prof[k-1][0], (y - prof[k-1][1])/10); uv.push(j/N*36, L*6); }); }
-  const P0 = prof.length; for (let j=0;j<N;j++) for (let k=0;k<P0 - 1;k++){ const a = j*P0 + k, b = a + P0; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-  const cav = new THREE.Mesh(geo, M('#d8ccb4', { tex:'plaster', side:THREE.DoubleSide })); cav.castShadow = cav.receiveShadow = true; scene.add(cav); keep(cav);
-  // Aussenfassade mit zwei Reihen Bögen; an den Toren offen
-  { const at = arcadeTex(); at.wrapS = THREE.RepeatWrapping; at.anisotropy = ANISO; const fp = [], fu = [], fi = []; let L = 0, prev = null;
-    for (let j=0;j<=N;j++){ const a = j/N*TAU, x = A.x + Math.cos(a)*A.rx*1.003, z = A.z + Math.sin(a)*A.rz*1.003; if (prev) L += Math.hypot(x - prev[0], z - prev[1]); prev = [x, z];
-      const gate = inGate(a); fp.push(x, gy0 + (gate ? PASS : -0.3), z, x, gy0 + 6.6, z); fu.push(L/3.6, gate ? PASS/6.9 : 0, L/3.6, 1); }
-    for (let j=0;j<N;j++){ const a = j*2; fi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); fg.setIndex(fi); fg.computeVertexNormals();
-    const fm = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map:at, roughness:0.9, side:THREE.DoubleSide })); fm.castShadow = fm.receiveShadow = true; scene.add(fm); keep(fm); }
-  // Wände der Tordurchgänge
-  for (const ga of [0, Math.PI]) for (const sd of [-1, 1]){ const a = ga + sd*GATE, w = [];
-    for (let k=0;k<6;k++){ const s = 0.5 + k*0.1; w.push([A.x + Math.cos(a)*A.rx*s, A.z + Math.sin(a)*A.rz*s]); }
-    for (let k=0;k<5;k++){ const [x1, z1] = w[k], [x2, z2] = w[k + 1], L = Math.hypot(x2 - x1, z2 - z1); keep(mk(boxUV(L, PASS, 0.4, 2), M('#d0c4ac', { tex:'plaster' }), scene, (x1 + x2)/2, gy0 + PASS/2, (z1 + z2)/2, 0, Math.atan2(x2 - x1, z2 - z1) + Math.PI/2, 0)).castShadow = true;
-      colliders.push({ ax:x1, az:z1, bx:x2, bz:z2, r:0.3 }); } }
-  // Hindernisse: aussen und an der Arenamauer (ausser an den Toren)
-  for (const s of [1.0, 0.5]) for (let j=0;j<N;j+=2){ const a0 = j/N*TAU, a1 = (j + 2)/N*TAU; if (inGate(a0) || inGate(a1)) continue;
-    colliders.push({ ax:A.x + Math.cos(a0)*A.rx*s, az:A.z + Math.sin(a0)*A.rz*s, bx:A.x + Math.cos(a1)*A.rx*s, bz:A.z + Math.sin(a1)*A.rz*s, r:0.3 }); }
-  // Volle Ränge: Hunderte Zuschauer als einfache Figuren (eine Zeichnung pro Körperteil), sie jubeln, wenn ein Gladiator angreift
-  const crowd = (() => { const seats = [], rr = mulberry32(905), BOX = -Math.PI/2;
-    for (let k=1;k<7;k++){ const s0 = 0.53 + k*0.064, y = 1.6 + k*0.6, rx = A.rx*s0, rz = A.rz*s0, n = Math.floor(TAU*Math.sqrt((rx*rx + rz*rz)/2)/0.58);
-      for (let i=0;i<n;i++){ const a = (i + (k % 2)*0.5)/n*TAU; if (inGate(a + 0.05) || inGate(a - 0.05)) continue;
-        if (Math.abs(Math.atan2(Math.sin(a - BOX), Math.cos(a - BOX))) < 0.27) continue; if (rr() < 0.12) continue;
-        const ex = A.x + Math.cos(a)*rx, ez = A.z + Math.sin(a)*rz, nl = Math.hypot(Math.cos(a)/rx, Math.sin(a)/rz), nx = Math.cos(a)/rx/nl, nz = Math.sin(a)/rz/nl;
-        seats.push({ x:ex + nx*0.24, z:ez + nz*0.24, y:gy0 + y, yaw:Math.atan2(-nx, -nz), ph:rr()*TAU, fan:rr() }); } }
-    return seatedCrowd(seats, { cloth:['#f0ece2', '#f0ece2', '#e8e0d0', '#c8b890', '#8a3a2a', '#3a5a8a', '#6a8a4a', '#c86a4a', '#5a4a6a', '#d8c8a0'] }); })();
-  // Die Kaiserloge auf der Nordseite: Podest mit Säulen und purpurnem Sonnendach, der Kaiser im Purpur mit Lorbeerkranz, daneben die Kaiserin und zwei Leibwächter
-  const kaiser = (() => { const a = -Math.PI/2, s = 0.75, bx = A.x + Math.cos(a)*A.rx*s, bz = A.z + Math.sin(a)*A.rz*s, by = gy0 + 3.6, kg = new THREE.Group(); kg.position.set(bx, by, bz); scene.add(kg); keep(kg);
-    wbox(kg, 4.2, 0.3, 2.6, R.marble, 0, -0.3, 0, 0, 1); wbox(kg, 4.2, 3.0, 2.6, R.ashlar, 0, -3.3, 0.3, 0, 1);
-    wbox(kg, 4.2, 0.9, 0.18, R.marble, 0, 0, 1.25, 0, 1); mk(new THREE.PlaneGeometry(3.6, 0.7), M('#7a1a4a', { tex:'wool', rep:2 }), kg, 0, 0.48, 1.35).castShadow = false;
-    for (const sx of [-1.95, 1.95]) for (const sz of [-1.1, 1.15]) column(kg, sx, 0, sz, 3.0, 0.13);
-    const roof = new THREE.PlaneGeometry(4.6, 3.0, 8, 4), rp = roof.attributes.position; for (let i=0;i<rp.count;i++) rp.setZ(i, -0.12*(1 - Math.pow(rp.getX(i)/2.3, 2)));
-    roof.computeVertexNormals(); mk(roof, M('#6a1a3e', { tex:'weave', rep:3, side:THREE.DoubleSide }), kg, 0, 3.05, 0, Math.PI/2, 0, 0).castShadow = true;
-    const fringe = []; for (let i=0;i<14;i++) fringe.push(xf(new THREE.ConeGeometry(0.08, 0.22, 4), -2.25 + i*0.35, 2.95, 1.5, Math.PI, 0, 0)); bake(kg, R.gold, fringe);
-    const th = new THREE.Group(); th.position.set(0, 0, -0.2); kg.add(th); wbox(th, 0.8, 0.5, 0.6, R.marble, 0, 0, 0, 0, 1); wbox(th, 0.8, 1.0, 0.12, R.marble, 0, 0.5, -0.28, 0, 1); mk(new THREE.BoxGeometry(0.7, 0.06, 0.5), M('#7a1a4a', { tex:'wool' }), th, 0, 0.53, 0.02);
-    const em = person(kg, { skin:'#c99068', hair:'#d8d0c0', beard:false, toga:'#5a1a4a', togaStripe:'#e0b040', cloth:'#e8dcc0', clavus:'#e0b040', laurel:'#e0b040', sandals:true }, 0, -0.2, 0); em.g.position.y = 0; poseSit(em, 0.5);
-    const ia = person(kg, { skin:'#d4a07a', hair:'#3a2616', female:true, bun:true, cloth:'#e8dcc0', long:true, palla:'#7a1a4a', sandals:true }, -0.95, -0.15, 0.15); ia.g.position.y = 0; poseSit(ia, 0.45);
-    { const st2 = new THREE.Group(); st2.position.set(-0.95, 0, -0.15); kg.add(st2); wbox(st2, 0.6, 0.45, 0.5, R.marble, 0, 0, 0, 0, 1); }
-    const guards = [-1.6, 1.6].map(x => { const p = person(kg, { skin:'#b07a58', hair:'#2b1d12', cloth:'#b8241c', armor:true, galea:true, crest:'#e8e0d0', cloak:'#8a1a1a', sandals:true }, x, -0.6, 0); p.g.position.y = 0; const sp = fist(new THREE.Group(), p.arms[1].hand, 0.9); mk(new THREE.CylinderGeometry(0.015, 0.018, 2.1, 6), R.wood, sp); mk(new THREE.ConeGeometry(0.03, 0.2, 6), METAL.iron(), sp, 0, 1.12, 0); return p; });
-    return { em, ia, guards }; })();
-  // Zwei Gladiatoren kämpfen, ein Schiedsrichter passt auf
-  const ag = new THREE.Group(); ag.position.set(A.x, gy0, A.z); scene.add(ag);
-  const mu = makePerson({ skin:'#b07a58', hair:'#2b1d12', cloth:'#c8402a', galea:'bronze', crest:'#e0b040', sandals:true, armor:'bronze' }); ag.add(mu.root);
-  const sh = makeShield('oval', null, '#a8302a'); mu.root.add(sh); const gl = fist(makeSword('iron'), mu.arms[1].hand, -0.07); gl.scale.setScalar(0.75);
-  const re = makePerson({ skin:'#c48f6c', hair:'#c86a2a', cloth:'#e8dcc0', sandals:true }); ag.add(re.root);
-  const tri = fist(new THREE.Group(), re.arms[1].hand, 0.5); mk(new THREE.CylinderGeometry(0.015, 0.018, 1.8, 6), R.wood, tri); for (const sx of [-0.06, 0, 0.06]) mk(new THREE.ConeGeometry(0.012, 0.18, 6), METAL.iron(), tri, sx, 0.98, 0);
-  mk(new THREE.BoxGeometry(0.14, 0.012, 0.012), METAL.iron(), tri, 0, 0.88, 0);
-  const net = mk(new THREE.CircleGeometry(0.45, 16), netMat(), ag); net.material.side = THREE.DoubleSide;
-  const ref = makePerson({ skin:'#c99068', hair:'#9a948a', cloth:'#f2ece0', clavus:'#8a1a1a', sandals:true }); ag.add(ref.root); ref.root.position.set(0, 0, -3.0);
-  const stick = fist(new THREE.Group(), ref.arms[1].hand, 0.3); mk(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6), R.wood, stick);
-  const H = new THREE.Vector3(), D = new THREE.Vector3(), GQ = new THREE.Quaternion(), C0 = new THREE.Vector3(); let crowdCheer = 0, frameN = 0;
+  const A = AMPHI, K = AMK, R = romMats(), g0 = groundH(A.x, A.z), NB = K.NB;
+  const stein = M('#e6dccb', { tex:'ashlar' }), sitz = M('#ddd2bc', { tex:'plaster' }), putz = M('#e8dcc4', { tex:'plaster' }), dunkel = R.dark, holz = M('#6a4a2a', { tex:'wood' });
+  const add = (geo, mat, parent, sh) => { const m = new THREE.Mesh(geo, mat); m.castShadow = sh !== false; m.receiveShadow = true; (parent || scene).add(m); return m; };
+  /* innen: alles, was man nur von den Rängen aus sieht. Von draussen wird es nicht gezeichnet. */
+  const n0 = scene.children.length;   // alles, was ab hier bis zum Vorplatz entsteht, gehört zum Bau (userData.amphi)
+  const innen = new THREE.Group(); scene.add(innen); innen.userData.amphi = innen.userData.weit = true; if (curZone) curZone.amphi = true;
+  const drin = o => { o.userData.amphi = true; return o; };   // bleibt sichtbar, wenn man auf den Rängen steht
+
+  // ---------- Die Fassade ----------
+  { const lower = [], upper = [], top = [], stat = [], B0 = AMT.total/NB;
+    for (let i=0;i<NB;i++){ const [x0, z0] = amPt(A.W, AMT.edge(i)), [x1, z1] = amPt(A.W, AMT.edge(i + 1)), c = Math.hypot(x1 - x0, z1 - z0), tx = (x1 - x0)/c, tz = (z1 - z0)/c;
+      // nach aussen zeigt (tz, -tx) oder (-tz, tx): das, was von der Mitte wegführt
+      let ox = tz, oz = -tx; if (ox*((x0 + x1)/2 - A.x) + oz*((z0 + z1)/2 - A.z) < 0){ ox = -ox; oz = -oz; }
+      const ry = Math.atan2(ox, oz), mx = (x0 + x1)/2, mz = (z0 + z1)/2, sx = c/B0;
+      lower.push([mx, g0, mz, ry, sx]); upper.push([mx, g0 + K.ST, mz, ry, sx]); top.push([mx, g0 + K.ST*2, mz, ry, sx]);
+      for (const k of [1, 2]) stat.push([mx - ox*0.21, g0 + K.ST*k + 0.55, mz - oz*0.21, ry]); }
+    keep(amInst(amBayGeo(B0, K.ST, 0), stein, lower, scene, true)); keep(amInst(amBayGeo(B0, K.ST, 1), stein, upper, scene, true)); keep(amInst(amBayGeo(B0, K.ST, 2), stein, top, scene, true));
+    amInst(amStatueGeo(), R.marble, stat, scene, false);
+    // Hinter den Bögen ist es dunkel (ausser an den beiden offenen Toren)
+    const zu = []; for (let i=0;i<NB;i++) if (!AMG.some(g => g.open && g.bay === i)) zu.push(i);
+    keep(add(amSweep([[K.WI + 0.06, K.ST - 0.3], [K.WI + 0.06, -0.3]], { bays:zu, y0:g0 }), dunkel, scene, false));
+    keep(add(amSweep([[K.WI + 0.06, K.ST*3 - 0.3], [K.WI + 0.06, K.ST - 0.3]], { bays:[...Array(NB).keys()], y0:g0 }), dunkel, scene, false));
+    // Die Attika: oberstes Stockwerk ohne Bögen, mit flachen Pfeilern, kleinen Fenstern, Schilden aus Bronze und den Masten für das Sonnensegel
+    drin(keep(add(amSweep([[K.WI, 11.3], [K.WI, K.TOP], [A.W + 0.04, K.TOP], [A.W + 0.04, K.ST*3 - 0.02]], { y0:g0 }), stein)));
+    keep(add(amSweep([[A.W + 0.04, K.TOP], [A.W + 0.04, K.TOP + 0.14], [A.W + 0.24, K.TOP + 0.14], [A.W + 0.24, K.TOP - 0.1], [A.W + 0.04, K.TOP - 0.1]], { y0:g0 }), stein, scene, false));
+    const pil = [], mast = [], fen = [], schild = [];
+    for (let i=0;i<NB;i++){ const a = AMT.edge(i), [x, z] = amPt(A.W, a), [nx, nz] = amN(A.W, a), ry = Math.atan2(nx, nz); pil.push([x + nx*0.04, g0 + K.ST*3, z + nz*0.04, ry]); mast.push([x + nx*0.34, g0 + 10.9, z + nz*0.34, ry]);
+      const ac = AMT.bay(i), [cx, cz] = amPt(A.W, ac), [mx, mz] = amN(A.W, ac), rc = Math.atan2(mx, mz); (i % 2 ? schild : fen).push([cx + mx*0.02, g0 + K.ST*3 + 1.05, cz + mz*0.02, rc]); }
+    keep(amInst(mergeGeo([xf(boxUV(0.5, 2.1, 0.14, 3), 0, 1.05, 0.05), xf(boxUV(0.3, 0.22, 0.4, 3), 0, 1.05, 0.26), xf(boxUV(0.3, 0.14, 0.4, 3), 0, 2.2, 0.26)]), stein, pil, scene, false));
+    drin(keep(amInst(xf(new THREE.CylinderGeometry(0.06, 0.075, 3.3, 6), 0, 1.65, 0), holz, mast, scene, true)));
+    amInst(xf(new THREE.BoxGeometry(0.55, 0.7, 0.06), 0, 0, 0.02), dunkel, fen, scene, false);
+    amInst(xf(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14).rotateX(Math.PI/2), 0, 0, 0.05), R.bronze, schild, scene, false); }
+
+  // ---------- Die Ränge ----------
+  /* Arenamauer: unten ein Sockel aus Marmor, darüber rot bemalte Felder */
+  { const t = canvasTex(256, 256, (x, W, H) => { x.fillStyle = '#a8442e'; x.fillRect(0, 0, W, H); const r = mulberry32(733);
+      x.fillStyle = '#efe8da'; x.fillRect(0, 0, W, 30); x.fillRect(0, H - 54, W, 54); x.fillStyle = '#d8cfbd'; x.fillRect(0, 28, W, 4); x.fillRect(0, H - 58, W, 4);
+      x.strokeStyle = '#e6c88a'; x.lineWidth = 4; x.strokeRect(20, 50, W - 40, H - 126); x.fillStyle = '#efe8da'; x.fillRect(0, 34, 8, H - 92); x.fillRect(W - 8, 34, 8, H - 92);
+      for (let i=0;i<2500;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'; x.fillRect(r()*W, r()*H, 2, 2); } });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO;
+    add(amSweep([[0, -0.4], [0, K.BRU]], { y0:g0, tile:K.BRU + 0.4, rep:30 }), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), innen, false); }
+  /* Podium der Senatoren mit zwei breiten Stufen, dahinter der Umgang */
+  add(amSweep([[0, K.BRU], [0.25, K.BRU], [0.25, K.POD], [0.95, K.POD], [0.95, K.POD + K.TH], [1.65, K.POD + K.TH], [1.65, K.POD + 2*K.TH], [K.WEG0, K.POD + 2*K.TH], [K.WEG0, K.WEGY], [K.WEG1, K.WEGY]], { y0:g0, us:1.6 }), R.marble, innen);
+  /* Ränge der Ritter und der Bürger, zuoberst die Galerie; in den Toren fehlen die Brüstung und die beiden untersten Stufen */
+  { const pr = [[K.WEG1, K.WEGY], [K.R1.w, K.R1.y]];
+    for (let k=0;k<K.R1.n;k++){ pr.push([K.R1.w + K.TD*(k + 1), K.R1.y + K.TH*k]); if (k < K.R1.n - 1) pr.push([K.R1.w + K.TD*(k + 1), K.R1.y + K.TH*(k + 1)]); }
+    pr.push([K.R2.w, K.R2.y]);
+    for (let k=0;k<K.R2.n;k++){ pr.push([K.R2.w + K.TD*(k + 1), K.R2.y + K.TH*k]); if (k < K.R2.n - 1) pr.push([K.R2.w + K.TD*(k + 1), K.R2.y + K.TH*(k + 1)]); }
+    pr.push([K.GAL.w, K.GAL.y], [K.WI, K.GAL.y]);
+    const cut = pr.findIndex(([w, y]) => w > K.R1.w + 2*K.TD - 0.01 && y > K.R1.y + K.TH*2 - 0.01), gp = [[K.R1.w + 2*K.TD, K.R1.y + K.TH], ...pr.slice(cut)];
+    add(amSweep(pr, { y0:g0, gateProf:gp, us:1.25 }), sitz, innen); }
+  /* Galerie: Rückwand, Säulen und ein Ziegeldach */
+  add(amSweep([[K.WI, K.GAL.y], [K.WI, 11.3]], { y0:g0 }), putz, innen, false);
+  { const cl = []; for (let j=0;j<NB*2;j++){ const a = AMT.at(j/(NB*2)*AMT.total), [x, z] = amPt(K.GAL.w + 0.2, a); cl.push([x, g0 + K.GAL.y, z, 0]); }
+    amInst(columnGeo(2.45, 0.13), R.marble, cl, innen, false);
+    add(amSweep([[K.WI, 11.25], [K.GAL.w - 0.1, 10.95], [K.GAL.w - 0.1, 11.12]], { y0:g0 }), putz, innen, false);
+    add(amSweep([[K.GAL.w - 0.1, 11.12], [K.WI, 11.42]], { y0:g0, tile:1.6 }), R.tiles, innen, false); }
+
+  // ---------- Die Tore in den Rängen ----------
+  const stufen = [], kanten = [];
+  for (const g of AMG){ const gg = new THREE.Group(); gg.position.set(g.bx, g0, g.bz); gg.rotation.y = -g.a; scene.add(gg); drin(gg);   // lokal: x = nach aussen (d), z = seitlich (t)
+    const T = K.TOR, lin = K.R1.w + 2*K.TD, yl = K.R1.y + K.TH;
+    for (const sd of [-1, 1]){
+      // Wangen neben der Treppe: sie stehen etwas über die Stufen der Ränge hinaus
+      wbox(gg, K.TD + 0.02, K.R1.y + 0.5 + 0.4, 0.34, sitz, K.R1.w + K.TD/2, -0.4, sd*(T + 0.17), 0, 3); wbox(gg, K.TD + 0.02, yl + 0.5 + 0.4, 0.34, sitz, K.R1.w + K.TD*1.5, -0.4, sd*(T + 0.17), 0, 3);
+      wbox(gg, K.WI - lin + 0.1, yl + 0.5, 0.34, putz, (lin + K.WI)/2, -0.4, sd*(T + 0.17), 0, 3);
+      wbox(gg, 0.3, 0.9, 0.3, R.marble, K.WEG1 + 0.15, K.R1.y + 0.1, sd*(T + 0.17), 0, 3); }
+    // Decke des Ganges: sie fällt wie die Treppe nach aussen ab
+    { const x0 = lin, x1 = K.WI + 0.05, ya = yl, yb = 3.25, gq = new THREE.BufferGeometry();
+      gq.setAttribute('position', new THREE.Float32BufferAttribute([x0, ya, -T, x1, yb, -T, x0, ya, T, x1, yb, T], 3)); gq.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 1, 2, 1], 2)); gq.setIndex([0, 1, 2, 2, 1, 3]); gq.computeVertexNormals();
+      add(gq, putz, gg, false); }
+    if (g.open){
+      // Treppe: unten am Tor eben, dann 18 Stufen hinauf auf den Umgang
+      const n = 18, run = (K.TR1 - K.TR0)/n, rise = K.WEGY/n;
+      for (let i=0;i<n;i++){ const h = K.WEGY - rise*i, sgeo = boxUV(run + 0.01, h + 0.4, T*2, 2); stufen.push(xf(sgeo, K.TR0 + run*(i + 0.5), (h - 0.4)/2, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(-g.a)).translate(g.bx, g0, g.bz));
+        /* eine dunkle Fuge unter jeder Trittkante: so erkennt man die Stufen auch von Weitem */
+        kanten.push(xf(new THREE.BoxGeometry(0.03, 0.04, T*2 - 0.02), K.TR0 + run*(i + 1) + 0.006, h - 0.035, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(-g.a)).translate(g.bx, g0, g.bz)); }
+      stufen.push(xf(boxUV(K.TR0 - K.WEG1 + 0.02, K.WEGY + 0.4, T*2, 2), (K.TR0 + K.WEG1)/2, (K.WEGY - 0.4)/2, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(-g.a)).translate(g.bx, g0, g.bz));
+      stufen.push(xf(boxUV(A.W - K.TR1 + 0.6, 0.3, T*2, 2), (K.TR1 + A.W + 0.6)/2, -0.12, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(-g.a)).translate(g.bx, g0, g.bz));
+      // Hindernisse: die Wände des Ganges und die Pfeiler am Tor
+      const P2 = (d, t) => [g.bx + d*g.ca - t*g.sa, g.bz + d*g.sa + t*g.ca];
+      for (const sd of [-1, 1]){ const [ax, az] = P2(K.WEG1 + 0.1, sd*T), [bx, bz] = P2(A.W, sd*T); colliders.push({ ax, az, bx, bz, r:0.06 }); const [px, pz] = P2(K.WI + 0.25, sd*1.28); colliders.push({ x:px, z:pz, r:0.33 }); }
+    } else {
+      // geschlossen: ein Gatter aus Holz, dahinter führt der Gang ins Dunkle
+      const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.Float32BufferAttribute([K.WEG1, K.WEGY, -T, K.WEG1, K.WEGY, T, K.WI, 0.6, -T, K.WI, 0.6, T], 3)); gq.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)); gq.setIndex([0, 1, 2, 2, 1, 3]); gq.computeVertexNormals();
+      add(gq, dunkel, gg, false); mk(new THREE.PlaneGeometry(T*2 + 0.7, 5.6), dunkel, gg, K.WI - 0.02, 2.4, 0, 0, -Math.PI/2, 0).castShadow = false;
+      const bars = [xf(new THREE.BoxGeometry(0.07, 0.08, T*2), K.WEG1 + 0.12, K.WEGY + 1.02, 0), xf(new THREE.BoxGeometry(0.07, 0.08, T*2), K.WEG1 + 0.12, K.WEGY + 0.3, 0)];
+      for (let k=0;k<9;k++) bars.push(xf(new THREE.BoxGeometry(0.06, 1.15, 0.07), K.WEG1 + 0.12, K.WEGY + 0.6, -T + 0.12 + k*(T*2 - 0.24)/8));
+      bake(gg, holz, bars).castShadow = false; } }
+  if (stufen.length){ drin(add(mergeGeo(stufen), M('#d6cab2', { tex:'ashlar' }), scene)); drin(add(mergeGeo(kanten), M('#7a6c58', { tex:null, roughness:1 }), scene, false)); }
+  /* Der Sand der Arena als eigene Fläche: so kann das Gelände draussen ausgeblendet werden */
+  { const n = 64, pos = [A.x, g0 + 0.02, A.z], nor = [0, 1, 0], uv = [A.x/5, A.z/5], idx = []; for (let i=0;i<=n;i++){ const a = i/n*TAU, x = A.x + (A.ax + 0.06)*Math.cos(a), z = A.z + (A.az + 0.06)*Math.sin(a); pos.push(x, g0 + 0.02, z); nor.push(0, 1, 0); uv.push(x/5, z/5); if (i) idx.push(0, i + 1, i); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx);
+    /* heller, feiner Sand (lateinisch harena: daher der Name Arena) */
+    const st = canvasTex(256, 256, (x, W, H2) => { const r = mulberry32(431); x.fillStyle = '#dcc79c'; x.fillRect(0, 0, W, H2);
+      for (let i=0;i<34;i++){ const px = r()*W, py = r()*H2, rad = 24 + r()*40, gr = x.createRadialGradient(px, py, 0, px, py, rad), d = r() < 0.5; gr.addColorStop(0, d ? 'rgba(150,120,80,0.08)' : 'rgba(255,244,214,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        for (const ox of [-W, 0, W]) for (const oy of [-H2, 0, H2]){ x.fillStyle = gr; x.save(); x.translate(ox, oy); x.fillRect(px - rad, py - rad, rad*2, rad*2); x.restore(); } }
+      for (let i=0;i<9000;i++){ const v = r(); x.fillStyle = v < 0.45 ? 'rgba(110,86,54,0.22)' : v < 0.8 ? 'rgba(255,246,222,0.25)' : 'rgba(170,140,96,0.3)'; x.fillRect(r()*W, r()*H2, 1 + (r()*2|0), 1 + (r()*2|0)); } });
+    st.wrapS = st.wrapT = THREE.RepeatWrapping; st.anisotropy = ANISO;
+    add(sg, new THREE.MeshStandardMaterial({ map:st, roughness:1, metalness:0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }), innen, false); }
+
+  // ---------- Wo man gehen kann ----------
+  /* Der Umgang liegt als Ring zwischen den Rängen; die Treppen führen in den beiden offenen Toren hinauf */
+  const OFFEN = AMG.filter(g => g.open);
+  DECKS.push({ fn:(x, z) => { if (Math.abs(x - A.x) > A.rx + 1 || Math.abs(z - A.z) > A.rz + 1) return null; const w = amphiW(x, z); if (w > A.W + 0.6 || w < K.WEG0 - 0.6) return null;
+    if (w < K.WEG1 + 0.05) return g0 + K.WEGY;
+    for (const g of OFFEN){ const [d, t] = amGateLocal(g, x, z); if (Math.abs(t) < K.TOR + 0.2 && d > 0 && d < A.W + 0.6) return g0 + Math.max(0.03, amStairY(d)); }
+    return null; } });
+  { const ring = (w, r, skip) => { const n = NB*2; for (let j=0;j<n;j++){ const a0 = AMT.at(j/n*AMT.total), a1 = AMT.at((j + 1)/n*AMT.total), m = AMT.at((j + 0.5)/n*AMT.total); if (skip && skip(m, a0, a1)) continue;
+        const [ax, az] = amPt(w, a0), [bx, bz] = amPt(w, a1); colliders.push({ ax, az, bx, bz, r }); } };
+    ring(K.WEG0 - 0.12, 0.12);
+    // hinter dem Umgang: die Brüstung der Ränge, an den offenen Toren unterbrochen (genau an den Wangen)
+    { const n = NB*2, w = K.WEG1 + 0.12; for (let j=0;j<n;j++){ let a0 = AMT.at(j/n*AMT.total), a1 = j === n - 1 ? TAU : AMT.at((j + 1)/n*AMT.total); const cut = [a0, a1];
+        for (const g of OFFEN) for (const sd of [-1, 1]){ const b = ((g.a + sd*g.da) % TAU + TAU) % TAU; if (b > a0 + 1e-6 && b < a1 - 1e-6) cut.push(b); }
+        cut.sort((u, v) => u - v);
+        for (let k=0;k<cut.length - 1;k++){ const m = (cut[k] + cut[k + 1])/2; if (OFFEN.some(g => amDa(m, g.a) < g.da)) continue; const [ax, az] = amPt(w, cut[k]), [bx, bz] = amPt(w, cut[k + 1]); colliders.push({ ax, az, bx, bz, r:0.12 }); } } }
+    // aussen: die Mauer, an den beiden Toren offen
+    for (let i=0;i<NB;i++){ if (OFFEN.some(g => g.bay === i)) continue; const [ax, az] = amPt(A.W - 0.15, AMT.edge(i)), [bx, bz] = amPt(A.W - 0.15, AMT.edge(i + 1)); colliders.push({ ax, az, bx, bz, r:0.3 }); } }
+  AMX = { g0, innen, add, stein, sitz, putz, holz, dunkel };
+  // ---------- Das Sonnensegel ----------
+  /* Von den Masten auf der Mauer hängen Stoffbahnen schräg nach innen; über der Arena bleibt der Himmel frei */
+  { const WO = A.W + 0.34, YO = 13.95, WN = 3.4, YN = 11.9, NS = 5, pos = [], uv = [], idx = [], seile = [];
+    for (let i=0;i<NB;i++){ let aL = AMT.edge(i), aR = AMT.edge(i + 1); if (aR < aL) aR += TAU; const pad = (aR - aL)*0.07, b = pos.length/3;
+      for (let s=0;s<=NS;s++){ const f = s/NS, w = WO + (WN - WO)*f, y = g0 + YO + (YN - YO)*f - Math.sin(f*Math.PI)*0.5;
+        for (const [a, u] of [[aL + pad, 0], [aR - pad, 1]]){ const [x, z] = amPt(w, a); pos.push(x, y, z); uv.push(u, f*3); } }
+      for (let s=0;s<NS;s++){ const k = b + s*2; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
+      const [mx, mz] = amPt(WO, aL), [ix, iz] = amPt(WN, aL), [jx, jz] = amPt(WN, aR); seile.push(amStab(mx, g0 + YO + 0.2, mz, ix, g0 + YN, iz, 0.02), amStab(ix, g0 + YN, iz, jx, g0 + YN, jz, 0.03)); }
+    const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); vg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); vg.setIndex(idx); vg.computeVertexNormals();
+    const vt = canvasTex(64, 64, (x, W, H) => { x.fillStyle = '#efe6d0'; x.fillRect(0, 0, W, H); x.fillStyle = '#b8503a'; x.fillRect(0, 0, 7, H); x.fillRect(W - 7, 0, 7, H); x.fillStyle = 'rgba(120,90,60,0.16)'; for (let y=0;y<H;y+=16) x.fillRect(0, y, W, 2); });
+    vt.wrapS = vt.wrapT = THREE.RepeatWrapping;
+    const segel = add(vg, new THREE.MeshStandardMaterial({ map:vt, roughness:1, side:THREE.DoubleSide }), scene, false); segel.receiveShadow = false; segel.userData.keinDach = true; drin(keep(segel));
+    const sl = add(mergeGeo(seile), M('#a89878', { tex:null, roughness:1 }), scene, false); sl.userData.keinDach = true; drin(keep(sl)); }
+
+  // ---------- Die Tore der Arena ----------
+  /* An den beiden Enden die grossen Tore für die Gladiatoren, dazwischen kleine Gitter: dahinter warten die Tiere */
+  const kaefige = [];
+  for (const [bay, gross] of [[36, 1], [12, 1], [6, 0], [18, 0], [30, 0], [42, 0]]){ const a = AMT.bay(bay), [x, z] = amPt(0, a), [nx, nz] = amN(0, a), tg = new THREE.Group(); tg.position.set(x, g0, z); tg.rotation.y = Math.atan2(-nx, -nz); innen.add(tg);
+    if (gross){ wbox(tg, 2.5, 2.15, 0.08, holz, 0, 0, 0.05, 0, 1.2); mk(new THREE.BoxGeometry(0.05, 2.15, 0.1), dunkel, tg, 0, 1.08, 0.06);
+      for (const sx of [-1, 1]){ wbox(tg, 0.3, 2.35, 0.2, R.marble, sx*1.4, 0, 0.06, 0, 3); for (const y of [0.5, 1.6]) mk(new THREE.BoxGeometry(1.1, 0.09, 0.03), METAL.iron(), tg, sx*0.62, y, 0.1); }
+      wbox(tg, 3.3, 0.3, 0.24, R.marble, 0, 2.15, 0.06, 0, 3); }
+    else { mk(new THREE.BoxGeometry(1.3, 1.45, 0.05), dunkel, tg, 0, 0.72, 0.03).castShadow = false; const gt = new THREE.Group(); tg.add(gt); const bars = [];
+      for (let k=0;k<7;k++) bars.push(xf(new THREE.CylinderGeometry(0.018, 0.018, 1.45, 5), -0.6 + k*0.2, 0.72, 0.07)); for (const y of [0.25, 1.2]) bars.push(xf(new THREE.BoxGeometry(1.3, 0.04, 0.03), 0, y, 0.07));
+      bake(gt, METAL.iron(), bars).castShadow = false; for (const sx of [-1, 1]) wbox(tg, 0.18, 1.6, 0.14, R.marble, sx*0.74, 0, 0.05, 0, 3); wbox(tg, 1.66, 0.18, 0.16, R.marble, 0, 1.45, 0.05, 0, 3);
+      kaefige.push({ x:x - nx*0.3, z:z - nz*0.3, a, gitter:gt }); } }
+
+  // ---------- Die Kaiserloge ----------
+  /* Auf der Ostseite, mitten an der Längsseite: ein Podest mit Säulen und purpurnem Sonnendach. Der Kaiser im Purpur mit Lorbeerkranz, daneben die Kaiserin und zwei Leibwächter. */
+  const kaiser = (() => { const kg = new THREE.Group(); kg.position.set(A.x + A.ax, g0, A.z); innen.add(kg); const Y = K.POD + 2*K.TH, pur = M('#7a1a4a', { tex:'wool', rep:2 });
+    wbox(kg, 2.95, Y + 0.4, 5.6, R.marble, 0.875, -0.4, 0, 0, 3); wbox(kg, 0.18, 0.85, 5.6, R.marble, -0.51, Y, 0, 0, 3);
+    mk(new THREE.PlaneGeometry(4.4, 1.7), pur, kg, -0.612, Y - 0.2, 0, 0, -Math.PI/2, 0).castShadow = false;
+    mk(new THREE.PlaneGeometry(2.2, 0.5), new THREE.MeshStandardMaterial({ map:inscriptionTex(['IMPERATOR'], 512, 110, '#e8e2d6'), roughness:0.7 }), kg, -0.612, Y - 1.5, 0, 0, -Math.PI/2, 0).castShadow = false;
+    for (const sx of [-0.38, 2.1]) for (const sz of [-2.55, 2.55]) column(kg, sx, Y, sz, 3.0, 0.14);
+    const roof = new THREE.PlaneGeometry(3.0, 5.6, 4, 8), rp = roof.attributes.position; for (let i=0;i<rp.count;i++) rp.setZ(i, 0.14*(1 - Math.pow(rp.getY(i)/2.8, 2)));
+    roof.computeVertexNormals(); mk(roof, M('#6a1a3e', { tex:'weave', rep:3, side:THREE.DoubleSide }), kg, 0.86, Y + 3.08, 0, Math.PI/2, 0, 0);
+    const fringe = []; for (let i=0;i<17;i++) fringe.push(xf(new THREE.ConeGeometry(0.08, 0.22, 4), -0.62, Y + 2.92, -2.72 + i*0.34, Math.PI, 0, 0)); bake(kg, R.gold, fringe).castShadow = false;
+    const th = new THREE.Group(); th.position.set(0.95, Y, 0); th.rotation.y = -Math.PI/2; kg.add(th); wbox(th, 0.8, 0.5, 0.6, R.marble, 0, 0, 0, 0, 1); wbox(th, 0.8, 1.0, 0.12, R.marble, 0, 0.5, -0.28, 0, 1); mk(new THREE.BoxGeometry(0.7, 0.06, 0.5), pur, th, 0, 0.53, 0.02);
+    for (const sx of [-1, 1]) wbox(th, 0.1, 0.28, 0.5, R.gold, sx*0.4, 0.5, 0.02, 0, 1);
+    const em = person(kg, { skin:'#c99068', hair:'#d8d0c0', beard:false, toga:'#5a1a4a', togaStripe:'#e0b040', cloth:'#e8dcc0', clavus:'#e0b040', laurel:'#e0b040', sandals:true }, 0.95, 0, -Math.PI/2); em.g.position.y = Y; poseSit(em, 0.5);
+    const ia = person(kg, { skin:'#d4a07a', hair:'#3a2616', female:true, bun:true, cloth:'#e8dcc0', long:true, palla:'#7a1a4a', sandals:true }, 0.85, -1.15, -Math.PI/2); ia.g.position.y = Y; poseSit(ia, 0.45);
+    { const st2 = new THREE.Group(); st2.position.set(1.0, Y, -1.15); kg.add(st2); wbox(st2, 0.5, 0.45, 0.6, R.marble, 0, 0, 0, 0, 1); }
+    const guards = [-2.2, 2.2].map(z => { const p = person(kg, { skin:'#b07a58', hair:'#2b1d12', cloth:'#b8241c', armor:true, galea:true, crest:'#e8e0d0', cloak:'#8a1a1a', sandals:true }, 1.75, z, -Math.PI/2); p.g.position.y = Y;
+      const sp = fist(new THREE.Group(), p.arms[1].hand, 0.9); mk(new THREE.CylinderGeometry(0.015, 0.018, 2.1, 6), R.wood, sp); mk(new THREE.ConeGeometry(0.03, 0.2, 6), METAL.iron(), sp, 0, 1.12, 0); return p; });
+    return { em, ia, guards, kg, Y }; })();
+
+  // ---------- Das Publikum ----------
+  /* Rund 1600 sitzende Menschen. Alle haben dieselbe einfache Form; sie wird in acht Abschnitten je einmal gezeichnet (Instanzen), Farben je Person.
+     Das Heben der Arme rechnet die Grafikkarte: uCheer = Jubel, uVote = rechter Arm oben (Handzeichen). Die Plätze sind nach Stand verteilt. */
+  const volk = (() => {
+    const U = { uT:{ value:0 }, uCheer:{ value:0.1 }, uVote:{ value:0 } };
+    const mat = patch(new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.92, metalness:0 }), { key:'amvolk', uniforms:U,
+      vHead:'attribute vec2 aPart; attribute vec3 aC2; attribute vec3 aC3; attribute vec3 aC4; attribute vec2 aPh; uniform float uT; uniform float uCheer; uniform float uVote; varying vec3 vVolk;',
+      vBody:'{ float ch = uCheer*aPh.y*(0.5 + 0.5*sin(uT*7.0 + aPh.x)); float idle = 0.15*max(0.0, sin(uT*0.6 + aPh.x*3.0));\n' +
+        'if (aPart.y != 0.0){ float ang = -(idle + ch*2.4 + (aPart.y > 0.0 ? uVote*(0.9 + 0.8*aPh.y) : 0.0)); vec3 pv = vec3(aPart.y*0.2, 0.55, 0.0); vec3 q = transformed - pv; float c = cos(ang), s = sin(ang); transformed = pv + vec3(q.x, c*q.y - s*q.z, s*q.y + c*q.z); }\n' +
+        'transformed.y += ch*0.06;\n vec3 c1 = vec3(1.0);\n#ifdef USE_INSTANCING_COLOR\n c1 = instanceColor;\n#endif\n' +
+        'vVolk = aPart.x < 0.5 ? c1 : aPart.x < 1.5 ? aC3 : aPart.x < 2.5 ? aC4 : aPart.x < 3.5 ? aC2 : vec3(0.02, 0.015, 0.012); }',
+      fHead:'varying vec3 vVolk;', fAfter:[['#include <color_fragment>', 'diffuseColor.rgb = vVolk;']] });
+    /* Die Figur: [Form, Teil (0 Kleid, 1 Haut, 2 Haar, 3 Streifen, 4 Augen), Arm (-1 links, 1 rechts)] */
+    const fein = HQ && !TAB, fig = (() => { const L = [[xf(new THREE.CylinderGeometry(0.135, 0.18, 0.56, 6), 0, 0.31, 0), 0, 0], [xf(new THREE.BoxGeometry(0.32, 0.13, 0.42), 0, 0.07, 0.16), 0, 0], [xf(new THREE.BoxGeometry(0.26, 0.42, 0.11), 0, -0.15, 0.36), 0, 0],
+        [xf(new THREE.SphereGeometry(0.105, fein ? 8 : 7, fein ? 5 : 4), 0, 0.705, 0.01), 1, 0], [xf(new THREE.SphereGeometry(0.113, fein ? 8 : 7, fein ? 3 : 2, 0, TAU, 0, Math.PI*0.52), 0, 0.717, -0.012), 2, 0]];
+      for (const sd of [-1, 1]){ L.push([xf(new THREE.CylinderGeometry(0.05, 0.04, 0.46, 5, 1, true), sd*0.2, 0.33, 0.07, -0.3, 0, 0), 1, sd], [xf(new THREE.PlaneGeometry(0.035, 0.34), sd*0.07, 0.38, 0.156), 3, 0], [xf(new THREE.PlaneGeometry(0.024, 0.02), sd*0.038, 0.72, 0.113), 4, 0]); }
+      let n = 0; for (const [g] of L){ if (!g.attributes.normal) g.computeVertexNormals(); n += g.attributes.position.count; }
+      const pos = new Float32Array(n*3), nor = new Float32Array(n*3), prt = new Float32Array(n*2); let o = 0;
+      for (const [g, teil, arm] of L){ const c = g.attributes.position.count; pos.set(g.attributes.position.array.subarray(0, c*3), o*3); nor.set(g.attributes.normal.array.subarray(0, c*3), o*3); for (let k=0;k<c;k++){ prt[(o + k)*2] = teil; prt[(o + k)*2 + 1] = arm; } o += c; }
+      return { pos:new THREE.BufferAttribute(pos, 3), nor:new THREE.BufferAttribute(nor, 3), prt:new THREE.BufferAttribute(prt, 2), n }; })();
+    /* Die Reihen: [vordere Kante w, Höhe, Stand (0 Senatoren, 1 Ritter, 2 Bürger, 3 Galerie), Sitz hinter der Kante] */
+    const rows = [[0.95, K.POD + K.TH, 0, 0.28], [1.65, K.POD + 2*K.TH, 0, 0.28]];
+    for (let k=0;k<K.R1.n;k++) rows.push([K.R1.w + K.TD*k, K.R1.y + K.TH*k, 1, k ? 0.28 : 0.46, k]);
+    for (let k=0;k<K.R2.n;k++) rows.push([K.R2.w + K.TD*k, K.R2.y + K.TH*k, 2, k ? 0.28 : 0.46]);
+    rows.push([K.GAL.w + 0.55, K.GAL.y + 0.42, 3, 0.2]);
+    const KL = [['#f4f0e6', '#f1ece0', '#ece6d8'], ['#f2eee4', '#ece6d8', '#e6dcc6', '#f0e8d4'],
+      ['#ece6d8', '#e0d4b8', '#c8b890', '#b89868', '#8a6a4a', '#a8562e', '#5a6a8a', '#6a8a5a', '#d8c8a0', '#e8dcc0', '#9a8a6a', '#ece6d8'],
+      ['#b8442e', '#3a6a8a', '#d8a83a', '#6a8a4a', '#8a4a7a', '#c86a4a', '#7a6a5a', '#5a5046', '#8a7a62', '#e0d4b8', '#4a7a7a']];
+    const HA = ['#3a2616', '#2b1d12', '#5a3a22', '#7a4a22', '#1e1610', '#a8a29a', '#c86a2a', '#d8d0c0'], SK = ['#e8b88e', '#d49a6c', '#c48f6c', '#b07a54', '#9a6a48'];
+    const rr = mulberry32(905), sp = fein ? 0.62 : TAB ? 0.66 : SPAR ? 0.82 : 0.7, seats = [];
+    for (const [w0, y, rank, off, k1] of rows){ const w = w0 + off, n = 720, L = [0]; let [px, pz] = amPt(w, 0);
+      for (let i=1;i<=n;i++){ const [x, z] = amPt(w, i/n*TAU); L.push(L[i - 1] + Math.hypot(x - px, z - pz)); px = x; pz = z; }
+      const cnt = Math.floor(L[n]/sp), ph0 = rr(); let j = 0;
+      for (let i=0;i<cnt;i++){ const s = (i + ph0)/cnt*L[n]; while (j < n - 1 && L[j + 1] < s) j++; const a = (j + (s - L[j])/(L[j + 1] - L[j]))/n*TAU, leer = rr(), c1 = rr(), c2 = rr(), c3 = rr(), fan = rr(), ph = rr()*TAU;
+        if (leer < (rank === 0 ? 0.05 : rank === 3 ? 0.16 : 0.09)) continue;
+        if (rank === 0 && Math.cos(a) > 0 && Math.abs((A.az + w)*Math.sin(a)) < 3.15) continue;                   // die Kaiserloge
+        if (rank === 1 && k1 < 2 && amGateAt(a, 0.04)) continue;                                                     // die Tore
+        const [x, z] = amPt(w, a), [nx, nz] = amN(w, a), kl = KL[rank][Math.floor(c1*KL[rank].length)];
+        seats.push({ x, y:g0 + y, z, yaw:Math.atan2(-nx, -nz), sec:Math.min(7, Math.floor(a/TAU*8)), kl, st:rank < 2 ? '#6a1a4a' : kl, sk:SK[Math.floor(c2*SK.length)], ha:HA[Math.floor(c3*HA.length)], ph, fan:rank === 0 ? 0.35 + fan*0.4 : 0.3 + fan*0.7 }); } }
+    const col = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (let s=0;s<8;s++){ const list = seats.filter(e => e.sec === s), n = list.length; if (!n) continue;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', fig.pos); geo.setAttribute('normal', fig.nor); geo.setAttribute('aPart', fig.prt);
+      const c2 = new Float32Array(n*3), c3 = new Float32Array(n*3), c4 = new Float32Array(n*3), ph = new Float32Array(n*2), im = new THREE.InstancedMesh(geo, mat, n);
+      list.forEach((e, i) => { im.setMatrixAt(i, m4.compose(p.set(e.x, e.y, e.z), q.setFromAxisAngle(up, e.yaw), one)); im.setColorAt(i, col.set(e.kl)); col.set(e.st).toArray(c2, i*3); col.set(e.sk).toArray(c3, i*3); col.set(e.ha).toArray(c4, i*3); ph[i*2] = e.ph; ph[i*2 + 1] = e.fan; });
+      geo.setAttribute('aC2', new THREE.InstancedBufferAttribute(c2, 3)); geo.setAttribute('aC3', new THREE.InstancedBufferAttribute(c3, 3)); geo.setAttribute('aC4', new THREE.InstancedBufferAttribute(c4, 3)); geo.setAttribute('aPh', new THREE.InstancedBufferAttribute(ph, 2));
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = false; im.receiveShadow = true; geo.computeBoundingBox(); geo.computeBoundingSphere(); im.computeBoundingSphere(); im.computeBoundingBox(); innen.add(im); }
+    /* Bank der Galerie */
+    add(amSweep([[K.GAL.w + 0.5, K.GAL.y], [K.GAL.w + 0.5, K.GAL.y + 0.42], [K.GAL.w + 0.95, K.GAL.y + 0.42], [K.GAL.w + 0.95, K.GAL.y]], { y0:g0 }), holz, innen, false);
+    return { U, n:seats.length, tris:fig.n/3 }; })();
+  for (let i = n0; i < scene.children.length; i++) scene.children[i].userData.amphi = true;   // der ganze Bau bleibt sichtbar (und wirft Schatten), wenn man auf den Rängen steht
+  // ---------- Der Vorplatz ----------
+  /* Vor dem Westtor liegt ein Platz mit grossen Steinplatten. Darauf steht der Koloss: eine riesige Statue aus Bronze.
+     Nach einer solchen Statue neben dem Bau heisst das grösste Amphitheater «Kolosseum». */
+  const H = new THREE.Vector3(), D = new THREE.Vector3(), GQ = new THREE.Quaternion(), C0 = new THREE.Vector3();
+  { const slab = canvasTex(256, 256, (x, W, H2) => { const r = mulberry32(617); for (let j=0;j<4;j++) for (let i=0;i<4;i++){ const v = 0.86 + r()*0.12; x.fillStyle = 'rgb(' + (222*v|0) + ',' + (213*v|0) + ',' + (194*v|0) + ')'; x.fillRect(i*64 + 1, j*64 + 1, 62, 62); }
+      x.strokeStyle = 'rgba(90,80,70,0.55)'; x.lineWidth = 2; for (let k=0;k<=4;k++){ x.beginPath(); x.moveTo(k*64, 0); x.lineTo(k*64, H2); x.moveTo(0, k*64); x.lineTo(W, k*64); x.stroke(); }
+      for (let i=0;i<4000;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)'; x.fillRect(r()*W, r()*H2, 2, 2); } });
+    slab.wrapS = slab.wrapT = THREE.RepeatWrapping; slab.anisotropy = ANISO; const pm = new THREE.MeshStandardMaterial({ map:slab, roughness:0.82, metalness:0 });
+    const netz = (nu, nv, fn) => { const pos = [], uv = [], idx = []; for (let j=0;j<=nv;j++) for (let i=0;i<=nu;i++){ const [x, z] = fn(i/nu, j/nv); pos.push(x, groundH(x, z) + 0.035, z); uv.push(x/2.4, z/2.4); }
+      for (let j=0;j<nv;j++) for (let i=0;i<nu;i++){ const a = j*(nu + 1) + i; idx.push(a, a + nu + 1, a + 1, a + 1, a + nu + 1, a + nu + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, pm); m.receiveShadow = true; scene.add(m); keep(m); return m; };
+    netz(11, 8, (u, v) => [29 + u*21, 43 + v*16]);
+    netz(NB*2, 2, (u, v) => amPt(A.W - 0.3 + v*2.9, -u*TAU));   // ein Ring aus Platten rund um den Bau
+    // Der Koloss
+    const cg = keep(grp(39.5, 51)); cg.rotation.y = -Math.PI/2; wbox(cg, 3.2, 0.3, 3.2, R.marble, 0, 0, 0, 0, 2); wbox(cg, 2.6, 2.0, 2.6, R.marble, 0, 0.3, 0, 0, 2); wbox(cg, 2.9, 0.22, 2.9, R.marble, 0, 2.3, 0, 0, 2);
+    mk(new THREE.PlaneGeometry(2.2, 0.8), new THREE.MeshStandardMaterial({ map:inscriptionTex(['COLOSSVS'], 512, 190, '#e8e2d6'), roughness:0.7 }), cg, 0, 1.35, 1.31).castShadow = false;
+    const ko = makePerson({ skin:'#888', hair:'#888', cloth:'#888', cloak:'#888' }); toStatue(ko, R.bronze); ko.root.scale.setScalar(4.2); cg.add(ko.root); ko.root.position.y = 2.52;
+    ko.arms[1].sh.rotation.set(-2.3, 0, 0.3); ko.arms[1].el.rotation.x = -0.25; ko.arms[0].sh.rotation.set(-0.7, 0, -0.2); ko.arms[0].el.rotation.x = -0.8; ko.legs[1].hip.rotation.x = 0.14; ko.legs[1].knee.rotation.x = 0.22;
+    for (let k=-3;k<=3;k++){ const f = k*0.4; mk(new THREE.ConeGeometry(0.016, 0.15, 5), R.bronze, ko.head, Math.sin(f)*0.15, 0.05 + Math.cos(f)*0.15, -0.01, 0, 0, -f); }
+    mk(new THREE.SphereGeometry(0.07, 12, 8), R.bronze, ko.arms[0].hand, 0, -0.1, 0.03);
+    colliders.push({ x:39.5, z:51, r:2.2 });
+    // Tafel mit dem Programm
+    const tf = grp(49.0, 54.6); tf.rotation.y = -Math.PI/2; for (const sx of [-1.15, 1.15]) mk(new THREE.BoxGeometry(0.12, 2.5, 0.12), holz, tf, sx, 1.25, 0);
+    mk(new THREE.BoxGeometry(2.5, 1.5, 0.08), holz, tf, 0, 1.75, 0); mk(new THREE.PlaneGeometry(2.3, 1.32), new THREE.MeshStandardMaterial({ map:inscriptionTex(['HODIE · MVNERA', 'GLADIATORES', 'VENATIO · NAVMACHIA'], 512, 300, '#efe6d2'), roughness:0.8 }), tf, 0, 1.75, 0.045).castShadow = false;
+    colliders.push({ ax:49.0, az:53.4, bx:49.0, bz:55.8, r:0.15 }); }
+  // Auf dem Vorplatz wird Brot verteilt («Brot und Spiele»)
+  { const bg = grp(47.2, 46.4); bg.rotation.y = -Math.PI/2;
+    const bk = makeBasket(0.32, 0.36, bg); bk.position.set(0.5, 0, 0.4); for (let i=0;i<6;i++) mk(new THREE.SphereGeometry(0.1, 12, 8).scale(1, 0.55, 1), breadMat(), bk, Math.cos(i)*0.14, 0.34, Math.sin(i)*0.14);
+    const ba = person(bg, { skin:'#b98260', hair:'#5a3a22', cloth:'#d8c8a0', sandals:true, apron:'#c8b890' }, 0, 0, 0);
+    const q1 = person(bg, { skin:'#c48f6c', hair:'#3a2616', female:true, bun:true, cloth:'#3a6a5a', long:true, palla:'#a87a5a', sandals:true }, 0.1, 1.25, Math.PI);
+    const q2 = person(bg, { scale:0.72, skin:'#d0996e', hair:'#c86a2a', cloth:'#c8a060', sandals:true }, 0.7, 2.0, Math.PI + 0.3);
+    const loaf = mk(new THREE.SphereGeometry(0.1, 12, 8).scale(1, 0.55, 1), breadMat(), bg);
+    anims.push(t => { const c = (t/4) % 1, giv = c < 0.5 ? sstep(0, 0.4, c) : 1 - sstep(0.6, 0.9, c);
+      H.set(0.45, 0.45 + giv*0.55, 0.35 + giv*0.25); loaf.position.copy(H); bg.localToWorld(H); ikWorld(ba, 1, H); freeHand(ba, 1); ba.spine.rotation.x = 0.2*(1 - giv);
+      H.set(0.1, 1.0, 0.75); bg.localToWorld(H); if (giv > 0.6) { ikWorld(q1, 1, H); freeHand(q1, 1); } else { q1.arms[1].sh.quaternion.identity(); q1.arms[1].sh.rotation.set(-0.1, 0, 0.1); q1.arms[1].el.rotation.x = -0.3; }
+      /* die Frau bittet um ein Brot, der Bäcker sagt etwas beim Überreichen; der Junge schaut zum Bäcker hinauf */
+      q1.face.talk = c > 0.02 && c < 0.2 ? 1 : 0; ba.face.talk = c > 0.45 && c < 0.65 ? 1 : 0;
+      ba.head.getWorldPosition(H); LEB.schau(q2, H); if (giv > 0.3) LEB.schau(ba, loaf.getWorldPosition(H)); else { q1.head.getWorldPosition(H); LEB.schau(ba, H); } });
+    bg.updateWorldMatrix(true, false); for (const [lx, lz, r] of [[0, 0, 0.35], [0.5, 0.4, 0.4], [0.1, 1.25, 0.35], [0.7, 2.0, 0.3]]){ const v = new THREE.Vector3(lx, 0, lz); bg.localToWorld(v); colliders.push({ x:v.x, z:v.z, r }); } }
+
+  /* Rote Fahnen links und rechts der beiden offenen Tore: so findet man den Eingang von Weitem */
+  { const ft = canvasTex(128, 256, (x, W, H2) => { x.fillStyle = '#a3211b'; x.fillRect(0, 0, W, H2); x.strokeStyle = '#e2b84a'; x.lineWidth = 5; x.strokeRect(8, 8, W - 16, H2 - 16);
+      x.fillStyle = '#e8c257'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 34px Georgia, serif'; x.fillText('SPQR', W/2, 78);
+      x.lineWidth = 4; x.beginPath(); x.arc(W/2, 162, 30, 0.35*Math.PI, 2.65*Math.PI); x.stroke(); for (let i=0;i<14;i++){ const a = 0.4*Math.PI + i/13*2.2*Math.PI; x.beginPath(); x.ellipse(W/2 + Math.cos(a)*30, 162 + Math.sin(a)*30, 9, 3.5, a + 0.9, 0, TAU); x.fill(); } });
+    ft.anisotropy = ANISO; const tuch = new THREE.MeshStandardMaterial({ map:ft, roughness:0.92, metalness:0, side:THREE.DoubleSide });
+    for (const g of AMG) if (g.open) for (const sd of [-1, 1]){ const d = A.W + 1.0, tt = sd*1.95, x = g.bx + d*g.ca - tt*g.sa, z = g.bz + d*g.sa + tt*g.ca, fg = new THREE.Group(); fg.position.set(x, groundH(x, z), z); fg.rotation.y = Math.PI/2 - g.a; scene.add(fg);
+      mk(new THREE.CylinderGeometry(0.035, 0.048, 4.0, 8), holz, fg, 0, 2.0, 0); mk(new THREE.CylinderGeometry(0.02, 0.02, 0.86, 6).rotateZ(Math.PI/2), holz, fg, 0, 3.78, 0.05); mk(new THREE.SphereGeometry(0.065, 10, 8), R.bronze, fg, 0, 4.03, 0);
+      const tg = new THREE.PlaneGeometry(0.76, 1.52, 6, 8), tp = tg.attributes.position; for (let i=0;i<tp.count;i++) tp.setZ(i, Math.sin(tp.getX(i)*7 + sd)*0.025*(0.76 - tp.getY(i))); tg.computeVertexNormals(); mk(tg, tuch, fg, 0, 3.0, 0.06);
+      colliders.push({ x, z, r:0.16 }); } }
+
+  // ---------- Die Vorführung ----------
+  /* Die Bühne liegt in der Mitte der Arena. Jede Vorführung meldet in jedem Bild: jubel (0 bis 1), blick (wohin der Kaiser schaut), zeichen (0 bis 1: das Volk hebt die Hand) und gnade (0 bis 1: der Kaiser gibt sein Zeichen). */
+  const buehne = new THREE.Group(); buehne.position.set(A.x, g0 + 0.02, A.z); innen.add(buehne);
+  Object.assign(AMX, { kaiser, volk, kaefige, buehne, R, schau:null });
+  AMX.schau = amGladiatoren(AMX);
+  let jubel = 0.1, zeichen = 0;
   anims.push((t, dt) => {
-    // Die beiden umkreisen sich, dann greift abwechselnd einer an
-    const ang = t*0.35, c = (t*0.5) % 2, k = c % 1, atk = c < 1 ? mu : re, lunge = k < 0.3 ? 0 : k < 0.5 ? sstep(0.3, 0.45, k) : 1 - sstep(0.55, 0.9, k);
-    const d0 = 1.5 - lunge*0.45;
-    mu.root.position.set(Math.cos(ang)*d0*0.5, 0, Math.sin(ang)*d0*0.5); re.root.position.set(-Math.cos(ang)*d0*0.5, 0, -Math.sin(ang)*d0*0.5);
-    mu.root.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang)); re.root.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang));
-    for (const p of [mu, re]){ p.legs[0].hip.rotation.x = -0.35; p.legs[1].hip.rotation.x = 0.3; p.legs[0].knee.rotation.x = 0.3; p.hips.position.y = 0.82; p.spine.rotation.x = 0.12 + (p === atk ? lunge*0.25 : 0); }
-    ag.updateWorldMatrix(true, false); ag.getWorldQuaternion(GQ);
-    // Murmillo: Schild links vor dem Körper, Kurzschwert stösst vor
-    sh.position.set(-0.28, 1.0, 0.32); sh.rotation.set(0, 0.25, 0); sh.updateWorldMatrix(true, false); H.set(0, 0, -0.07); sh.localToWorld(H); D.set(1, 0, 0).transformDirection(sh.matrixWorld); gripAt(mu, 0, H, D);
-    H.set(0.25, 1.15, 0.35 + (atk === mu ? lunge*0.45 : 0.1)); mu.root.localToWorld(H); D.set(0, 0.15, 1).transformDirection(mu.root.matrixWorld); gripAt(mu, 1, H, D);
-    // Retiarius: Dreizack mit beiden Händen, wirft manchmal das Netz
-    H.set(0.2, 1.05, 0.3 + (atk === re ? lunge*0.5 : 0)); re.root.localToWorld(H); D.set(0, 0.35, 1).transformDirection(re.root.matrixWorld); gripAt(re, 1, H, D);
-    const nt = (t*0.17) % 1, fly = nt > 0.8 ? (nt - 0.8)/0.2 : -1;
-    if (fly >= 0){ re.root.updateWorldMatrix(true, false); C0.set(0, 1.5, 0.4); re.root.localToWorld(C0); ag.worldToLocal(C0); H.set(mu.root.position.x, 1.7 - fly*0.4, mu.root.position.z); net.position.lerpVectors(C0, H, fly); net.position.y += Math.sin(fly*Math.PI)*0.6;
-      net.rotation.set(-Math.PI/2 + 0.3, 0, t*3); net.scale.setScalar(0.4 + fly*0.8); net.visible = true; re.arms[0].sh.quaternion.identity(); re.arms[0].sh.rotation.set(-2.0 + fly, 0, -0.2); freeHand(re, 0); }
-    else { net.visible = true; net.scale.setScalar(0.35); H.set(-0.32, 0.75, 0.15); re.root.localToWorld(H); ikWorld(re, 0, H); freeHand(re, 0); re.arms[0].hand.getWorldPosition(H); ag.worldToLocal(H); net.position.copy(H); net.position.y -= 0.2; net.rotation.set(0.2, 0, 0); }
-    // Schiedsrichter und Publikum
-    ref.root.rotation.y = Math.atan2(-ref.root.position.x, -ref.root.position.z); ref.arms[1].sh.rotation.set(-0.9, 0, 0.2); ref.arms[1].el.rotation.x = -0.6;
-    crowdCheer += ((lunge > 0.5 ? 1 : 0.12) - crowdCheer)*Math.min(1, dt*3); if ((frameN = (frameN + 1) % 2) === 0) crowd.pose(crowdCheer, t);
-    // Der Kaiser hebt die Hand, wenn ein Angriff gelingt; die Kaiserin schaut zu, die Wachen stehen still
-    const em = kaiser.em, wave = sstep(0.5, 0.75, lunge); em.arms[1].sh.rotation.set(-0.6 - wave*1.6, 0, 0.25); em.arms[1].el.rotation.x = -0.9 + wave*0.6; em.arms[0].sh.rotation.set(-0.5, 0, -0.2); em.arms[0].el.rotation.x = -1.0;
+    const drin = amphiW(player.x, player.z) < A.W + 7 || camera.position.y > g0 + K.TOP;   /* von oben (Kamera über der Mauerkrone) sieht man hinein */
+    if (innen.visible !== drin) innen.visible = drin; if (!drin) return;
+    if (started && amDrinnen() !== DRINNEN) zoneT = -1;   // sofort umschalten, nicht erst beim nächsten Durchgang der Szenen
+    const s = AMX.schau ? AMX.schau.tick(t, dt) : null, k = Math.min(1, dt*3);
+    jubel += ((s ? s.jubel : 0.1) - jubel)*k; zeichen += ((s ? s.zeichen || 0 : 0) - zeichen)*k; volk.U.uT.value = t; volk.U.uCheer.value = jubel; volk.U.uVote.value = zeichen;
+    // Der Kaiser hebt die Hand, wenn etwas gelingt, und streckt sie zum Zeichen der Gnade aus; die Kaiserin schaut zu, die Wachen stehen still
+    const em = kaiser.em, gn = s ? s.gnade || 0 : 0, wave = Math.max(sstep(0.55, 0.85, s ? s.jubel : 0)*(1 - gn), 0);
+    em.arms[1].sh.rotation.set(-0.6 - wave*1.6 - gn*1.0, 0, 0.25 - gn*0.2); em.arms[1].el.rotation.x = -0.9 + wave*0.6 + gn*0.75; em.arms[0].sh.rotation.set(-0.5, 0, -0.2); em.arms[0].el.rotation.x = -1.0;
     kaiser.ia.arms[0].sh.rotation.set(-0.4, 0, -0.1); kaiser.ia.arms[1].sh.rotation.set(-0.4, 0, 0.1); kaiser.ia.arms[0].el.rotation.x = kaiser.ia.arms[1].el.rotation.x = -1.2;
-    /* Kaiser und Kaiserin verfolgen den Kampf; ab und zu sagt einer dem anderen etwas dazu */
-    const wk = Math.sin(t*0.19 + 0.6); kaiser.ia.face.talk = wk > 0.55 ? 1 : 0; em.face.talk = wk < -0.6 ? 1 : 0;
-    C0.set(0, 1.3, 0); ag.localToWorld(C0); LEB.schau(em, C0); if (!kaiser.ia.face.talk) LEB.schau(kaiser.ia, C0); else { em.head.getWorldPosition(C0); LEB.schau(kaiser.ia, C0); }
+    /* Kaiser und Kaiserin verfolgen das Geschehen; ab und zu sagt einer dem anderen etwas dazu */
+    const wk = Math.sin(t*0.19 + 0.6); kaiser.ia.face.talk = wk > 0.55 ? 1 : 0; em.face.talk = wk < -0.6 && gn < 0.1 ? 1 : 0;
+    if (s && s.blick) C0.copy(s.blick); else { C0.set(0, 1.3, 0); buehne.localToWorld(C0); }
+    LEB.schau(em, C0); if (!kaiser.ia.face.talk) LEB.schau(kaiser.ia, C0); else { em.head.getWorldPosition(C0); LEB.schau(kaiser.ia, C0); }
     for (const gd of kaiser.guards){ gd.arms[1].sh.rotation.set(-0.15, 0, 0.12); gd.arms[1].el.rotation.x = -0.6; }
   });
-  // Vor dem Tor wird Brot verteilt
-  const bg = grp(A.x + A.rx + 2.6, A.z - 2.2); bg.rotation.y = -Math.PI/2;
-  const bk = makeBasket(0.32, 0.36, bg); bk.position.set(0.5, 0, 0.4); for (let i=0;i<6;i++){ const b = mk(new THREE.SphereGeometry(0.1, 12, 8).scale(1, 0.55, 1), breadMat(), bk, Math.cos(i)*0.14, 0.34, Math.sin(i)*0.14); }
-  const ba = person(bg, { skin:'#b98260', hair:'#5a3a22', cloth:'#d8c8a0', sandals:true, apron:'#c8b890' }, 0, 0, 0);
-  const q1 = person(bg, { skin:'#c48f6c', hair:'#3a2616', female:true, bun:true, cloth:'#3a6a5a', long:true, palla:'#a87a5a', sandals:true }, 0.1, 1.25, Math.PI);
-  const q2 = person(bg, { scale:0.72, skin:'#d0996e', hair:'#c86a2a', cloth:'#c8a060', sandals:true }, 0.7, 2.0, Math.PI + 0.3);
-  const loaf = mk(new THREE.SphereGeometry(0.1, 12, 8).scale(1, 0.55, 1), breadMat(), bg);
-  anims.push(t => { const c = (t/4) % 1, giv = c < 0.5 ? sstep(0, 0.4, c) : 1 - sstep(0.6, 0.9, c);
-    H.set(0.45, 0.45 + giv*0.55, 0.35 + giv*0.25); loaf.position.copy(H); bg.localToWorld(H); ikWorld(ba, 1, H); freeHand(ba, 1); ba.spine.rotation.x = 0.2*(1 - giv);
-    H.set(0.1, 1.0, 0.75); bg.localToWorld(H); if (giv > 0.6) { ikWorld(q1, 1, H); freeHand(q1, 1); } else { q1.arms[1].sh.quaternion.identity(); q1.arms[1].sh.rotation.set(-0.1, 0, 0.1); q1.arms[1].el.rotation.x = -0.3; }
-    /* die Frau bittet um ein Brot, der Bäcker sagt etwas beim Überreichen; der Junge schaut zum Bäcker hinauf */
-    q1.face.talk = c > 0.02 && c < 0.2 ? 1 : 0; ba.face.talk = c > 0.45 && c < 0.65 ? 1 : 0;
-    ba.head.getWorldPosition(H); LEB.schau(q2, H); if (giv > 0.3) LEB.schau(ba, loaf.getWorldPosition(H)); else { q1.head.getWorldPosition(H); LEB.schau(ba, H); } });
-  { bg.updateWorldMatrix(true, false); for (const [lx, lz, r] of [[0, 0, 0.35], [0.5, 0.4, 0.4], [0.1, 1.25, 0.35], [0.7, 2.0, 0.3]]){ const v = new THREE.Vector3(lx, 0, lz); bg.localToWorld(v); colliders.push({ x:v.x, z:v.z, r }); } }
-  addHotspot('amphitheater', [ag], P.amphitheater[0], gy(P.amphitheater[0], P.amphitheater[1]) + 2.6, P.amphitheater[1], 0);
-  hotspots.amphitheater.snapZoom = 1.4;
+  addHotspot('amphitheater', [], P.amphitheater[0], g0 + 7.6, P.amphitheater[1], 0);
+  hotspots.amphitheater.snapZoom = 1.0; hotspots.amphitheater.range = 22; hotspots.amphitheater.nah = 21; hotspots.amphitheater.pitch = -0.17;
+}
+/* ---------- Vorführung: Gladiatoren ---------- */
+/* Zwei Paare kämpfen. Vorne der Netzkämpfer (Retiarius: ohne Helm, mit Netz und Dreizack) gegen den Verfolger (Secutor: glatter Helm, grosser Schild, Schwert),
+   hinten ein Murmillo gegen einen Thraker. Ein Kampfrichter im weissen Gewand passt auf. Nach einer Weile gibt einer auf: Er kniet nieder und hebt die Hand mit gestrecktem Finger.
+   Das Volk hebt die Hände, der Kaiser gibt das Zeichen der Gnade, beide stellen sich wieder auf. Es fliesst kein Blut. */
+function amGladiatoren(X){
+  const g = new THREE.Group(); X.buehne.add(g); const R = X.R, H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), BL = new THREE.Vector3();
+  const eisen = METAL.iron(), bronze = METAL.bronze(), bronze2 = bronze.clone(), leder = M('#6a4a2a', { tex:'leather' }); bronze2.side = THREE.DoubleSide;
+  /* Grosser, gewölbter Schild (Scutum) */
+  const scutum = col => { const s = new THREE.Group(), geo = (r, h) => new THREE.CylinderGeometry(r, r, h, 8, 1, true, -0.55, 1.1).translate(0, 0, -0.42);
+    mk(geo(0.42, 0.95), M(col, { tex:'leather', side:THREE.DoubleSide }), s); for (const y of [-0.47, 0.47]) mk(geo(0.424, 0.035), bronze2, s, 0, y, 0);
+    mk(new THREE.SphereGeometry(0.075, 12, 8, 0, TAU, 0, Math.PI/2).rotateX(Math.PI/2), bronze, s, 0, 0, 0); mk(new THREE.BoxGeometry(0.02, 0.9, 0.012), bronze, s, 0, 0, 0.003); return s; };
+  const mach = (o, k) => { const p = makePerson(Object.assign({ bath:true, hair:'#2b1d12' }, o)); g.add(p.root); const f = { p, k };
+    mk(new THREE.TorusGeometry(0.166, 0.03, 6, 24).rotateX(Math.PI/2).scale(1, 1, 0.74), leder, p.spine, 0, 0.03, 0);       // breiter Gürtel
+    if (k.manica) mk(new THREE.CylinderGeometry(0.052, 0.046, 0.24, 8, 1, true), leder, p.arms[1].el, 0, -0.12, 0);         // Armschutz am Schwertarm
+    if (k.schiene) mk(new THREE.CylinderGeometry(0.06, 0.05, 0.3, 8, 1, true), bronze2, p.legs[0].knee, 0, -0.2, 0.012);    // Beinschiene
+    if (k.schulter) mk(new THREE.SphereGeometry(0.1, 12, 8, 0, TAU, 0, Math.PI*0.5).scale(1, 1.15, 1), bronze2, p.arms[0].sh, -0.02, 0.0, 0);   // Schulterschild des Netzkämpfers
+    if (k.schild === 'scutum') f.sh = scutum(k.farbe); else if (k.schild === 'klein'){ f.sh = makeShield('round', null, k.farbe); f.sh.scale.setScalar(0.72); }
+    if (f.sh) p.root.add(f.sh);
+    if (k.waffe === 'schwert'){ f.w = fist(makeSword('iron'), p.arms[1].hand, -0.07); f.w.scale.setScalar(0.75); }
+    else if (k.waffe === 'dreizack'){ f.w = fist(new THREE.Group(), p.arms[1].hand, 0.5); mk(new THREE.CylinderGeometry(0.015, 0.018, 1.8, 6), R.wood, f.w); for (const sx of [-0.06, 0, 0.06]) mk(new THREE.ConeGeometry(0.012, 0.18, 6), eisen, f.w, sx, 0.98, 0); mk(new THREE.BoxGeometry(0.14, 0.012, 0.012), eisen, f.w, 0, 0.88, 0); }
+    if (k.helm === 'glatt'){ const hg = new THREE.Group(); p.head.add(hg); hg.position.set(0, 0.045, 0.004);     // der Helm des Verfolgers: glatt und rund, nur zwei kleine Augenlöcher
+      mk(new THREE.SphereGeometry(0.128, 18, 14).scale(1, 1.14, 1.1), bronze, hg); mk(new THREE.BoxGeometry(0.014, 0.07, 0.2), bronze, hg, 0, 0.14, -0.02);
+      for (const sx of [-0.042, 0.042]) mk(new THREE.CircleGeometry(0.014, 10), R.dark, hg, sx, 0.02, 0.1395).castShadow = false; }
+    return f; };
+  const se = mach({ skin:'#b07a58', cloth:'#c8402a' }, { schild:'scutum', farbe:'#a8302a', waffe:'schwert', helm:'glatt', manica:true, schiene:true });
+  const re = mach({ skin:'#c48f6c', hair:'#c86a2a', cloth:'#e8dcc0' }, { waffe:'dreizack', schulter:true });
+  const mu = mach({ skin:'#a87050', cloth:'#3a5a8a', galea:'bronze', crest:'#e0b040' }, { schild:'scutum', farbe:'#2a4a7a', waffe:'schwert', manica:true, schiene:true });
+  const th = mach({ skin:'#c99068', cloth:'#6a8a4a', galea:'bronze', crest:'#b8241c' }, { schild:'klein', farbe:'#7a2a2a', waffe:'schwert', manica:true, schiene:true });
+  const net = mk(new THREE.CircleGeometry(0.45, 16), netMat(), g); net.material.side = THREE.DoubleSide; net.castShadow = false;
+  /* Kampfrichter (Summa Rudis): weisse Tunika mit Streifen, in der Hand ein langer Stab */
+  const richter = z => { const p = makePerson({ skin:'#c99068', hair:'#9a948a', cloth:'#f2ece0', clavus:'#8a1a1a', sandals:true }); g.add(p.root); const st = fist(new THREE.Group(), p.arms[1].hand, 0.3); mk(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 6), R.wood, st); return p; };
+  const ref = richter(), ref2 = richter();
+  const fk = (arm, rx, ry, rz, el, k) => { Q.setFromEuler(E.set(rx, ry, rz)); arm.sh.quaternion.slerp(Q, k); arm.el.rotation.x += (el - arm.el.rotation.x)*k; };
+  /* Kampfstellung: Beine versetzt, leicht in den Knien. kn = 0 bis 1: er kniet nieder */
+  const stell = (f, lunge, kn) => { const p = f.p; if (p._tw) standPose(p);
+    p.legs[0].hip.rotation.x = -0.35 + kn*0.25; p.legs[1].hip.rotation.x = 0.3 - kn*0.4; p.legs[0].knee.rotation.x = 0.3 + kn*1.2; p.legs[1].knee.rotation.x = kn*1.5; p.hips.position.y = 0.82 - kn*0.34; p.spine.rotation.x = 0.12 + lunge*0.25 + kn*0.1; };
+  /* Kämpfer mit Schild und Schwert: lunge = Ausfall, kn = kniet, auf = hebt die Hand, tri = reckt das Schwert in die Höhe */
+  const schwertler = (f, lunge, kn, auf, tri, k) => { const p = f.p, r = p.root, ab = sstep(0.3, 0.9, kn), klein = f.k.schild === 'klein'; r.updateWorldMatrix(true, false);
+    f.sh.position.set(-0.28 - ab*0.3, (klein ? 1.1 : 1.0) - ab*(klein ? 1.06 : 0.94), 0.32 - ab*0.1); f.sh.rotation.set(-ab*Math.PI/2, 0.25, ab*0.4); f.sh.updateWorldMatrix(true, false);
+    if (ab > 0.5 || auf > 0.02){ fk(p.arms[0], -0.4 - auf*2.4, 0, -0.2, -0.9 + auf*0.75, k); freeHand(p, 0); }
+    else { H.set(0, 0, klein ? -0.03 : -0.07); f.sh.localToWorld(H); D.set(1, 0, 0).transformDirection(f.sh.matrixWorld); gripAt(p, 0, H, D); }
+    if (tri > 0.02){ fk(p.arms[1], -0.8 - tri*1.9, 0, 0.3, -0.8 + tri*0.6, k); freeHand(p, 1); }
+    else { H.set(0.25, 1.15 - kn*0.55, 0.45 + lunge*0.35); r.localToWorld(H); D.set(0, 0.15 - kn*0.9, 1).transformDirection(r.matrixWorld); gripAt(p, 1, H, D); } };
+  const paar = (a, b, cx, cz, ang, d) => { a.p.root.position.set(cx + Math.cos(ang)*d*0.5, 0, cz + Math.sin(ang)*d*0.5); b.p.root.position.set(cx - Math.cos(ang)*d*0.5, 0, cz - Math.sin(ang)*d*0.5);
+    a.p.root.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang)); b.p.root.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang)); };
+  const zu = (p, cx, cz, px, pz, nah) => { p.root.position.set(cx + px*(2.7 - nah*1.9), 0, cz + pz*(2.7 - nah*1.9)); p.root.rotation.y = Math.atan2(-px, -pz); };
+  const T = 46, FT = 26, AZ = -4.6, BZ = 5.2;
+  const tick = (t, dt) => { const k = Math.min(1, dt*8); g.updateWorldMatrix(true, false);
+    // ----- vorne: Netzkämpfer gegen Verfolger, mit Aufgabe und Urteil -----
+    const cyc = Math.floor(t/T), ph = t - cyc*T, verl = cyc % 2 ? re : se, fight = ph < FT;
+    const ang = fight ? 0.35*ph : ph < 38 ? 0.35*FT : 0.35*FT + (2*TAU - 0.35*FT)*sstep(38, T, ph);
+    const c = (ph*0.5) % 2, kk = c % 1, atk = c < 1 ? se : re, lunge = !fight ? 0 : kk < 0.3 ? 0 : kk < 0.5 ? sstep(0.3, 0.45, kk) : 1 - sstep(0.55, 0.9, kk);
+    const kn = sstep(FT, FT + 1.6, ph)*(1 - sstep(34.5, 36.5, ph)), auf = sstep(FT + 2.5, FT + 3.5, ph)*(1 - sstep(33.5, 34.5, ph)), tri = sstep(33, 34.5, ph)*(1 - sstep(37, 38.5, ph));
+    paar(se, re, 0, AZ, ang, 1.5 - lunge*0.45 + sstep(FT, FT + 2, ph)*(1 - sstep(38, 42, ph))*0.6);
+    stell(se, atk === se ? lunge : 0, verl === se ? kn : 0); stell(re, atk === re ? lunge : 0, verl === re ? kn : 0);
+    schwertler(se, atk === se ? lunge : 0, verl === se ? kn : 0, verl === se ? auf : 0, verl === re ? tri : 0, k);
+    { const p = re.p, r = p.root, rk = verl === re ? kn : 0, ra = verl === re ? auf : 0, rt = verl === se ? tri : 0; r.updateWorldMatrix(true, false);
+      // Dreizack: stösst vor; wer aufgibt, stellt ihn ab
+      if (rt > 0.02){ fk(p.arms[1], -0.8 - rt*1.7, 0, 0.3, -0.7 + rt*0.5, k); freeHand(p, 1); }
+      else { H.set(0.2, 1.05 - rk*0.4, 0.3 + (atk === re ? lunge*0.5 : 0)); r.localToWorld(H); D.set(0, 0.35 + rk*0.65, 1 - rk*0.8).transformDirection(r.matrixWorld); gripAt(p, 1, H, D); }
+      // Netz: in der linken Hand, ab und zu wirft er es nach dem Gegner; wer aufgibt, lässt es fallen
+      const nt = (ph*0.17) % 1, fly = fight && ph < FT - 1.5 && nt > 0.8 ? (nt - 0.8)/0.2 : -1;
+      if (ra > 0.02 || rk > 0.5){ fk(p.arms[0], -0.4 - ra*2.4, 0, -0.2, -0.9 + ra*0.75, k); freeHand(p, 0); net.scale.setScalar(0.9); net.position.set(r.position.x - Math.cos(ang)*0.1 + 0.5, 0.03, r.position.z + 0.45); net.rotation.set(-Math.PI/2, 0, 0.7); }
+      else if (fly >= 0){ C0.set(0, 1.5, 0.4); r.localToWorld(C0); g.worldToLocal(C0); H.set(se.p.root.position.x, 1.7 - fly*0.4, se.p.root.position.z); net.position.lerpVectors(C0, H, fly); net.position.y += Math.sin(fly*Math.PI)*0.6;
+        net.rotation.set(-Math.PI/2 + 0.3, 0, t*3); net.scale.setScalar(0.4 + fly*0.8); fk(p.arms[0], -2.0 + fly, 0, -0.2, -0.3, 1); freeHand(p, 0); }
+      else { net.scale.setScalar(0.35); H.set(-0.32, 0.75, 0.15); r.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); p.arms[0].hand.getWorldPosition(H); g.worldToLocal(H); net.position.copy(H); net.position.y -= 0.2; net.rotation.set(0.2, 0, 0); } }
+    // Kampfrichter: tritt dazwischen, sobald einer aufgibt, und hält den Stab vor den Sieger
+    { const nah = sstep(FT + 0.4, FT + 2.4, ph)*(1 - sstep(36, 38, ph)); zu(ref, 0, AZ, -Math.sin(ang), Math.cos(ang), nah); if (ref._tw) standPose(ref); fk(ref.arms[1], -0.9 - nah*0.6, 0, 0.2, -0.6 + nah*0.5, k); fk(ref.arms[0], -0.1 - nah*0.9, 0, -0.15, -0.3, k); ref.face.talk = nah > 0.6 && auf > 0.5 ? 1 : 0; }
+    // ----- hinten: Murmillo gegen Thraker, sie kämpfen weiter -----
+    const a2 = t*0.3 + 1.2, c2 = (t*0.43 + 0.6) % 2, k2 = c2 % 1, atk2 = c2 < 1 ? mu : th, l2 = k2 < 0.3 ? 0 : k2 < 0.5 ? sstep(0.3, 0.45, k2) : 1 - sstep(0.55, 0.9, k2);
+    paar(mu, th, 0.4, BZ, a2, 1.55 - l2*0.45); stell(mu, atk2 === mu ? l2 : 0, 0); stell(th, atk2 === th ? l2 : 0, 0);
+    schwertler(mu, atk2 === mu ? l2 : 0, 0, 0, 0, k); schwertler(th, atk2 === th ? l2 : 0, 0, 0, 0, k);
+    zu(ref2, 0.4, BZ, -Math.sin(a2), Math.cos(a2), 0); if (ref2._tw) standPose(ref2); fk(ref2.arms[1], -0.9, 0, 0.2, -0.6, k); fk(ref2.arms[0], -0.1, 0, -0.15, -0.3, k);
+    // Wohin die Kämpfer schauen: zum Gegner; wer aufgibt, schaut zur Kaiserloge hinauf
+    X.kaiser.em.head.getWorldPosition(C0);
+    for (const [f, o] of [[se, re], [re, se]]){ if (f === verl && kn > 0.5) LEB.schau(f.p, C0); else { o.p.head.getWorldPosition(H); LEB.schau(f.p, H); } }
+    mu.p.head.getWorldPosition(H); LEB.schau(th.p, H); th.p.head.getWorldPosition(H); LEB.schau(mu.p, H);
+    (kn > 0.3 ? verl : atk).p.head.getWorldPosition(H); LEB.schau(ref, H); atk2.p.head.getWorldPosition(H); LEB.schau(ref2, H);
+    BL.set(0, 1.2, AZ); g.localToWorld(BL);
+    return { jubel:tri > 0.3 ? 1 : fight ? (Math.max(lunge, l2*0.7) > 0.5 ? 1 : 0.15) : 0.12, zeichen:sstep(FT + 3, FT + 4, ph)*(1 - sstep(33.5, 34.5, ph)), gnade:sstep(31.5, 32.5, ph)*(1 - sstep(36, 37.5, ph)), blick:BL };
+  };
+  return { id:'gladi', g, tick };
 }
 /* ===================== DIE THERMEN: GROSSE HALLE MIT BECKEN UND EIN WARMBAD ===================== */
 /* Vorbild: das grosse Bad von Bath (grünes Becken unter freiem Himmel, ringsum Pfeiler, oben eine Terrasse mit Statuen)
@@ -5987,7 +6340,8 @@ function blockRects(){
   for (let i=0;i<XB.length - 1;i++) for (let j=0;j<ZB.length - 1;j++){
     const a = XB[i], b = XB[i + 1], c = ZB[j], d = ZB[j + 1], cx = (a + b)/2, cz = (c + d)/2;
     if (rectD(TOWN, cx, cz) < 0) continue;                       // Altstadt: eigene Gebäude
-    if (cx > 52 && cz > 41) continue;                            // Amphitheater
+    if (cx > 52 && cz > 21) continue;                            // Amphitheater
+    if (cx > 27 && cx < 52 && cz > 41 && cz < 61) continue;      // Vorplatz mit dem Koloss
     if (rectD(TEMPLE2, cx, cz) < 0) continue;                    // Tempelbezirk
     out.push({ x0:a + hwX(a) + swX(a), x1:b - hwX(b) - swX(b), z0:c + hwZ(c) + swZ(c), z1:d - hwZ(d) - swZ(d), por:{ w:a === 0, e:b === 0, n:c === 1, s:d === 1 } }); }
   for (const [x0, z0, x1, z1] of OLDTOWN_FILL) out.push({ x0, z0, x1, z1, por:{}, small:true });
@@ -7648,7 +8002,7 @@ function pick(cx, cy){
   return null;
 }
 const CLICK_RANGE = 15;
-function distTo(id){ const h = hotspots[id]; return Math.hypot(player.x - h.x, player.z - h.z); }
+function distTo(id){ const h = hotspots[id]; return Math.hypot(player.x - h.x, player.z - h.z)*(h.range ? CLICK_RANGE/h.range : 1); }   /* range: aus dieser Entfernung darf man das Zeichen anklicken */
 function handleClick(cx, cy){
   const id = pick(cx, cy); if (!id) return;
   if (distTo(id) > CLICK_RANGE){ toast('Komm näher heran, dann kannst du es anschauen!'); return; }
@@ -7714,8 +8068,8 @@ function updateHover(t){
 }
 function updatePrompt(){
   let best = null, bd = 6.5; const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
-  for (const id in hotspots){ const h = hotspots[id]; const dx = h.x - player.x, dz = h.z - player.z, d = Math.hypot(dx,dz);
-    if (d < bd && (d < 2.5 || (dx*fx + dz*fz)/d > 0.3)){ bd = d; best = id; } }
+  for (const id in hotspots){ const h = hotspots[id]; if (h.off) continue; const dx = h.x - player.x, dz = h.z - player.z, d0 = Math.hypot(dx,dz), d = d0*(h.nah ? 6.5/h.nah : 1);   /* nah: aus dieser Entfernung erscheint der Hinweis (sonst 6,5 m) */
+    if (d < bd && (d < 2.5 || (dx*fx + dz*fz)/d0 > 0.3)){ bd = d; best = id; } }
   if (best !== promptId){ promptId = best;
     if (best){ promptBtn.textContent = '🔍 ' + (visited.has(best) ? BY_ID[best].title : 'Was ist das?') + (isTouch ? ' – antippen' : ' – Taste E'); promptBtn.classList.remove('hidden'); }
     else promptBtn.classList.add('hidden'); }
@@ -7793,7 +8147,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[40, 62.5] };
+const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[62.2, 50] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
@@ -7809,7 +8163,7 @@ function standSpot(h){
   return [h.x + 3, h.z];
 }
 /* Blick nach dem Sprung: leicht nach unten; bei hohen Bauwerken (Zeichen weit über dem Kopf) nach oben */
-function lookUp(h, x, z){ let f = groundH(x, z); if (typeof onDeck === 'function'){ const d = onDeck(x, z); if (d !== null && d !== undefined) f = Math.max(f, d); }
+function lookUp(h, x, z){ if (h.pitch !== undefined) return h.pitch; let f = groundH(x, z); if (typeof onDeck === 'function'){ const d = onDeck(x, z); if (d !== null && d !== undefined) f = Math.max(f, d); }
   return Math.max(-0.08, Math.min(0.42, Math.atan2(h.baseY - 4.2 - f, Math.hypot(x - h.x, z - h.z)))); }
 let traveling = false;
 function travelTo(id){
@@ -7881,17 +8235,25 @@ function collectItems(m, out, depth, far){
   const e = memberInfo(m);
   if (depth < 3 && e.r > 5 && m.children.length > 1 && !m.isMesh && !m.isSprite && !m.isLight){ for (const c of m.children) if (c.visible && !c.isLight) collectItems(c, out, depth + 1, far); return; }
   if (far && e.r >= 4 && !m.isInstancedMesh) e.D = 1e9;      // Mauern, Dächer und Säulen grosser Bauten bleiben von weitem sichtbar
+  for (let o = m; o; o = o.parent) if (o.userData.weit){ e.D = 1e9; break; }      // das Innere des Amphitheaters: Ränge und Volk gegenüber bleiben sichtbar
   if (e.S < 1e8){ e.casters = []; m.traverse(o => { if (o.castShadow && o.isMesh) e.casters.push(o); }); if (!e.casters.length){ e.casters = null; e.S = 1e9; } else if (e.S === 0){ for (const c of e.casters) c.castShadow = false; e.casters = null; e.S = 1e9; } }
   out.push(e);
 }
 let zoneT = -1;
+/* Auf den Rängen des Amphitheaters (DRINNEN) sieht man von der Stadt nichts: Dann ruhen alle anderen Szenen, und von den grossen Bauten
+   bleibt nur, was zum Amphitheater gehört (userData.amphi). Auch das Gelände in der Nähe wird nicht gezeichnet (die Berge in der Ferne schon). */
+let DRINNEN = false, AUSSEN = null;
+function istAmphi(o){ for (; o; o = o.parent) if (o.userData.amphi) return true; return false; }
 function updateZones(t){
   if (t - zoneT < 0.25) return; zoneT = t; const cp = camera.position, k = VIEW.k;
-  for (const z of ZONES){ const act = cp.distanceTo(z.center) - z.radius < z.R*(z.R > 500 ? 1 : Math.max(0.8, k));
+  { const dr = started && amDrinnen(); if (dr !== DRINNEN){ DRINNEN = dr;
+      if (!AUSSEN){ const mit = new Set(); for (const z of ZONES) for (const m of z.members) mit.add(m); AUSSEN = scene.children.filter(o => o.isMesh && !o.userData.keep && !mit.has(o) && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 600); }
+      for (const o of AUSSEN) o.visible = !dr; } }
+  for (const z of ZONES){ const act = !(DRINNEN && z.R < 500 && !z.amphi) && cp.distanceTo(z.center) - z.radius < z.R*(z.R > 500 ? 1 : Math.max(0.8, k));
     if (act !== z.active){ z.active = act; for (const m of z.members) m.visible = act; if (act) for (const e of z.items) if (!e.on && !e.wrap) e.m.visible = false; }
     if (!act) continue;
     for (const e of z.items){ const m = e.m, w = m.matrixWorld.elements, dx = w[12] + e.ox - cp.x, dy = w[13] + e.oy - cp.y, dz = w[14] + e.oz - cp.z, d = Math.sqrt(dx*dx + dy*dy + dz*dz) - e.r;
-      const on = d < e.D*k*(e.on ? 1.08 : 1);   // etwas Spielraum, damit an der Grenze nichts flackert
+      const on = d < e.D*k*(e.on ? 1.08 : 1) && !(DRINNEN && !(e.amphi !== undefined ? e.amphi : (e.amphi = istAmphi(m))));   // etwas Spielraum, damit an der Grenze nichts flackert
       if (on !== e.on){ e.on = on; if (e.wrap) e.wrap.visible = on; else if (on) m.visible = e.was; else { e.was = m.visible; m.visible = false; } }
       else if (!on && !e.wrap && m.visible && m.parent){      // das Teil blendet sich selbst ein und aus (z. B. Leute, die in ein Haus gehen): eine Hülle übernimmt das Ausblenden
         const w = new THREE.Group(); w.userData.keep = true; m.parent.add(w); w.add(m); w.visible = false; e.wrap = w; }
@@ -7911,7 +8273,7 @@ function streamKept(){
 function classifyIndoor(){
   const bigs = [], nm = new THREE.Matrix3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
   scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes.position && Math.abs(o.matrixWorld.determinant()) > 1e-9){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (bs && bs.radius*o.matrixWorld.getMaxScaleOnAxis() >= 3.5 && bs.radius < 400) bigs.push(o); } });
+  scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes.position && Math.abs(o.matrixWorld.determinant()) > 1e-9){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (bs && bs.radius*o.matrixWorld.getMaxScaleOnAxis() >= 3.5 && bs.radius < 400 && !o.userData.keinDach) bigs.push(o); } });
   /* Dachkarte: je Dreieck das Bauteil, die drei Eckpunkte und die Art (1 = von unten zu sehen, 2 = von oben zu sehen, 3 = beides) */
   const CELL = 2, grid = new Map(), gross = [], tm = [], ta = [], tb = [], tc = [], tk = [];
   // ein Dach zählt nur, wenn es einigermassen waagrecht ist (keine Segel, keine Mauern)
@@ -8021,7 +8383,7 @@ function zoned(fn, R, center){
 buildTemple = zoned(buildTemple); buildCuria = zoned(buildCuria); buildEmpireMap = zoned(buildEmpireMap); buildCaesar = zoned(buildCaesar); buildStonemason = zoned(buildStonemason); buildSchool = zoned(buildSchool);
 buildTriumphArch = zoned(buildTriumphArch, 62, [3, 78]); buildInsulaHouse = zoned(buildInsulaHouse); buildShops = zoned(buildShops); buildDomus = zoned(buildDomus); buildTogaScene = zoned(buildTogaScene); buildGarden = zoned(buildGarden);
 buildThermen = zoned(buildThermen); buildHypokaustum = zoned(buildHypokaustum); buildLatrine = zoned(buildLatrine);
-buildAqueduct = zoned(buildAqueduct); buildFountain = zoned(buildFountain); buildAmphitheater = zoned(buildAmphitheater, 55); buildRoadWorks = zoned(buildRoadWorks);
+buildAqueduct = zoned(buildAqueduct); buildFountain = zoned(buildFountain); buildAmphitheater = zoned(buildAmphitheater, 70); buildRoadWorks = zoned(buildRoadWorks);
 buildDrill = zoned(buildDrill, 55, [DRILL.cx, DRILL.cz]); buildArmory = zoned(buildArmory); buildTestudo = zoned(buildTestudo, 55, P.schildkroete); buildCamp = zoned(buildCamp); buildLimes = zoned(buildLimes, 60);
 buildRomulus = zoned(buildRomulus); buildFounding = zoned(buildFounding, 58, [FIELD.cx, FIELD.cz]); buildTownsfolk = zoned(buildTownsfolk, 1e6, [0, 0]);
 buildHarbor = zoned(buildHarbor, 1e6, [0, 0]); buildVillas = zoned(buildVillas, 1e6, [0, 0]); buildTombs = zoned(buildTombs, 1e6, [0, 0]); buildTemplePrecinct = zoned(buildTemplePrecinct, 1e6, [0, 0]); buildVegetation = zoned(buildVegetation, 1e6, [0, 0]);
