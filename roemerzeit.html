@@ -568,6 +568,24 @@ const STATIONS = [
         "Je weiter oben eine Wohnung war, desto kleiner und einfacher war sie. Die obersten Wohnungen waren fast ganz aus <b>Holz</b>."],
   fact:"Insula heisst auf Deutsch «Insel». Ein Häuserblock steht ja auch wie eine Insel zwischen den Strassen.",
   hint:"Ein hohes Haus mit Läden unten." },
+{ id:"mietwohnung", cat:"bauten", icon:"🛏️", title:"Wohnen zur Miete",
+  text:["Im ersten Stock lag die <b>beste Wohnung</b> der Insula. Sie hatte mehrere Zimmer, bemalte Wände und oft einen <b>Balkon</b>. Wer hier wohnte, musste nicht viele Treppen steigen.",
+        "Eine Küche gab es nicht. Gekocht und geheizt wurde mit einem <b>Kohlebecken</b>. Der Rauch zog durch die Fenster ab. Diese hatten kein Glas, sondern <b>Fensterläden</b> aus Holz.",
+        "Fliessendes Wasser gab es nur unten im Hof oder am Brunnen in der Strasse. Jeder Krug musste die Treppe <b>hinaufgetragen</b> werden. In einer Nische stand der <b>Hausaltar</b> für die Schutzgötter der Familie."],
+  fact:"Abends leuchteten nur kleine <b>Öllampen</b>. Fiel eine um, konnte das ganze Haus brennen. Darum musste in jeder Wohnung Wasser zum Löschen bereitstehen.",
+  hint:"In der Insula: im ersten Stock, hinter dem Balkon." },
+{ id:"dachkammer", cat:"bauten", icon:"🏚️", title:"Unter dem Dach",
+  text:["Ganz oben wohnten die <b>ärmsten</b> Leute. Ihre Kammern waren klein, dunkel und aus <b>Holz</b> gebaut. Im Sommer war es unter dem Dach heiss, im Winter kalt.",
+        "Oft teilte sich eine ganze Familie einen einzigen Raum. Man schlief auf einem <b>Strohsack</b> am Boden. Wasser, Brennholz und Essen mussten viele Stufen hinaufgetragen werden.",
+        "Am grössten war die Gefahr bei einem <b>Brand</b>: Das Holz brannte schnell, und der Weg nach unten war lang. Manche Häuser waren so schlecht gebaut, dass sie <b>einstürzten</b>."],
+  fact:"Kaiser Augustus verbot Häuser, die höher als etwa 20 Meter waren. Er gründete auch eine <b>Feuerwehr</b> mit mehreren Tausend Mann.",
+  hint:"In der Insula: Steig die Treppe ganz hinauf." },
+{ id:"innenhof", cat:"bauten", icon:"⛲", title:"Der Innenhof",
+  text:["Mitten im Haus lag ein <b>Innenhof</b>. Er brachte Licht und frische Luft in die Wohnungen. An den Seiten führten <b>Laubengänge</b> aus Holz zu den Türen.",
+        "Im Hof stand der <b>Brunnen</b>. Hier holten die Bewohner ihr Wasser, wuschen die Wäsche und trafen ihre Nachbarn. Das Wasser kam durch Leitungen vom Aquädukt.",
+        "Unter der Treppe lag die <b>Latrine</b> des Hauses. Wer weiter oben wohnte, benutzte einen <b>Nachttopf</b> und leerte ihn unten aus. Beim Eingang sass der <b>Hausverwalter</b>. Er zog die Miete ein."],
+  fact:"Urin wurde in grossen Töpfen gesammelt. Die Tuchwalker holten ihn ab, denn sie wuschen damit Wolle und Stoffe sauber.",
+  hint:"In der Insula: Geh durch den Eingang mit dem Giebel aus Stein." },
 { id:"amphitheater", cat:"bauten", icon:"🏟️", title:"Das Amphitheater",
   text:["Ein berühmtes Bauwerk ist das <b>Amphitheater</b>. Um eine runde oder ovale <b>Arena</b> stiegen die Sitzplätze stufenweise an. So sahen alle gut nach vorne.",
         "In der Arena gab es Theater, <b>Gladiatorenkämpfe</b>, Tierkämpfe und sportliche Wettbewerbe.",
@@ -720,6 +738,31 @@ const CLIPART = {
   triumphbogen: () => caArt('day', caArchR(160, 186, 1.2) + caWho(40, 188, 0.85, { tunic:'#3a6a8a', dress:true, bun:true, long:true, hair:CA.hair[1], arms:[160, 150] }) + caWho(290, 188, 0.85, { tunic:'#8a3a2a', hair:CA.hair[0], arms:[160, 140] }, true) +
     '<g fill="#e85a7a"><circle cx="70" cy="60" r="3"/><circle cx="90" cy="40" r="3"/><circle cx="250" cy="50" r="3"/><circle cx="270" cy="70" r="3"/></g>'),
   insula: 'bilder/roemer-insula.webp',
+  mietwohnung: () => caArt('plain', caRomanWall() + caR(-4, 150, 328, 54, 0, '#a5824c') + '<path d="M0 167H320M0 185H320M70 150V167M210 150V167M140 167V185M280 167V185" stroke="#86663a" stroke-width="1.4"/>' +
+    caR(140, 28, 40, 54, 2, '#bfe2f4') + caP('M140 82L152 66L164 74L180 60V82Z', RC.tile) + caR(124, 26, 16, 58, 1, '#7a5432') + caR(180, 26, 16, 58, 1, '#7a5432') +
+    caT(252, 92, 1, caR(-20, -34, 40, 34, 1, '#f4ecd8') + caP('M-25 -34L0 -48L25 -34Z', '#f4ecd8') + caR(-13, -28, 26, 24, 1, '#8a2a1e') + caP('M0 -22Q-5 -15 -3 -9H3Q5 -15 0 -22Z', '#f8a01a') + caR(-6, -9, 12, 4, 1, CA.clay)) +
+    caT(100, 190, 1, caL(-14, 0, -9, -22, '#4a4038', 3.6) + caL(14, 0, 9, -22, '#4a4038', 3.6) + caP('M-24 -32Q-22 -20 0 -20Q22 -20 24 -32Z', '#5a5048')) + caFire(100, 164, 0.5) +
+    caT(100, 150, 1, caP('M-12 -16Q-17 -5 -10 2H10Q17 -5 12 -16Z', '#3a3430') + caE(0, -16, 12, 3.5, '#5a4a40')) +
+    caWho(54, 192, 1, { tunic:'#8a4a5a', dress:true, bun:true, hair:CA.hair[0], arms:[72, 15], bend:[8, 10], hold:[{ svg:caItem.stick(24), rot:150 }] }) +
+    caT(232, 192, 1, caR(-36, -44, 72, 6, 2, CA.wood) + caL(-30, -38, -30, 0, CA.wood2, 4) + caL(30, -38, 30, 0, CA.wood2, 4) + caT(-10, -50, 0.8, caItem.bowl()) + caE(16, -47, 7, 3, CA.clay) + caP('M22 -56Q19 -51 21 -48H25Q27 -51 22 -56Z', '#f8a01a')) +
+    caWho(288, 192, 0.95, { kid:true, sit:true, tunic:'#c8a0a0', pants:CA.skin[1], hair:CA.hair[1], bun:true, arms:[85, 30], bend:[30, 20] }, true)),
+  dachkammer: () => caArt('inside', caP('M-4 -4H324V22L-4 86Z', '#7a5432') + '<path d="M36 78V0M106 62V0M176 48V0M246 34V0" stroke="#5a3c20" stroke-width="6"/><path d="M-4 86L324 22" stroke="#4a3020" stroke-width="7"/>' +
+    caR(222, 66, 44, 44, 2, '#bfe2f4') + caP('M222 110L236 92L250 102L266 86V110Z', RC.tile) + '<path d="M244 66V110M222 88H266" stroke="#6e4825" stroke-width="3"/>' +
+    caShadow(92, 190, 80) + caE(92, 182, 78, 12, '#d8c078') + '<path d="M30 180l10 -4M120 190l12 2M150 178l10 -3M60 192l-10 3" stroke="#b89a3a" stroke-width="2"/>' + caE(34, 174, 18, 8, '#efe6d0') + caP('M70 176Q110 166 160 178L156 190H74Z', '#8a5a3a') +
+    caR(172, 162, 30, 28, 2, CA.wood) + caL(176, 162, 176, 190, CA.wood2, 2) + caL(198, 162, 198, 190, CA.wood2, 2) +
+    caWho(184, 190, 0.95, { sit:true, tunic:'#8a7a5a', pants:CA.skin[2], skin:CA.skin[2], hair:CA.hair[0], arms:[125, 25], bend:[70, 20], hold:[{ svg:caE(0, 0, 8, 5.5, '#c89a52'), rot:0 }] }) +
+    caT(284, 192, 1, caP('M-9 -40H9L8 -32Q18 -24 14 -8Q10 2 0 2Q-10 2 -14 -8Q-18 -24 -8 -32Z', CA.clay) + caP('M9 -36Q20 -34 14 -22', 'none', 'stroke="' + CA.clay + '" stroke-width="4"')) +
+    caT(236, 192, 0.9, caP('M-13 -22L-10 0H10L13 -22Z', CA.wood) + caE(0, -22, 13, 4, '#7ab8d8') + caL(-12, -8, 12, -8, CA.iron, 2))),
+  innenhof: () => caArt('plain', '<rect width="320" height="200" fill="#ecdcb8"/>' + caR(-4, 96, 328, 58, 0, '#c87a5a') + '<path d="M0 110H320M0 124H320M0 138H320M30 96V110M100 96V110M170 96V110M240 96V110M300 96V110M65 110V124M135 110V124M205 110V124M275 110V124M30 124V138M100 124V138M170 124V138M240 124V138" stroke="#a85a3e" stroke-width="1.2"/>' +
+    caR(-4, 152, 328, 52, 0, '#d6cbb2') + '<path d="M0 168H320M0 186H320M80 152V168M220 152V168M150 168V186M290 168V186" stroke="#b8ac90" stroke-width="1.4"/>' +
+    caR(64, 34, 26, 54, 2, '#6e4825') + caR(206, 34, 26, 54, 2, '#6e4825') + caR(112, 44, 18, 18, 1, '#3a2a20') + caR(254, 44, 18, 18, 1, '#3a2a20') +
+    caR(-4, 88, 328, 9, 0, CA.wood2) + '<path d="M0 64H320M0 76H320" stroke="' + CA.ol + '" stroke-width="5.4"/><path d="M0 64H320M0 76H320" stroke="' + CA.wood + '" stroke-width="3"/>' +
+    [26, 160, 294].map(x => caR(x - 5, -4, 10, 160, 1, CA.wood2)).join('') +
+    caL(31, 20, 155, 26, '#c8b890', 1.6) + caR(48, 21, 20, 26, 1, '#e8e0d0') + caR(78, 23, 18, 24, 1, '#8a3a2a') + caR(108, 24, 20, 26, 1, '#3a5a8a') +
+    caT(248, 192, 1, caR(-9, -78, 18, 50, 2, RC.marble) + caR(-13, -82, 26, 6, 1, RC.marble) + caP('M0 -58Q14 -56 14 -30', 'none', 'stroke="#5aa8d0" stroke-width="4"') + caR(-44, -30, 88, 30, 3, RC.marble) + caR(-38, -27, 76, 9, 2, CA.water)) +
+    caWho(178, 192, 1, { tunic:'#7a8a5a', dress:true, bun:true, hair:CA.hair[0], arms:[78, 10], bend:[10, 10], hold:[{ svg:caP('M-7 -22H7L6 -16Q13 -10 10 0Q7 6 0 6Q-7 6 -10 0Q-13 -10 -6 -16Z', CA.clay), rot:0 }] }) +
+    caT(108, 192, 1, caP('M-22 -22L-17 0H17L22 -22Z', CA.wood) + caE(0, -22, 22, 6, '#9ad0e8') + caL(-20, -10, 20, -10, CA.iron, 2) + caE(4, -24, 10, 4, '#f4f0e6')) +
+    caWho(62, 192, 0.95, { kneel:true, tunic:'#b8a070', pants:CA.skin[1], bun:true, hair:CA.hair[1], arms:[52, 40], bend:[8, 8] })),
   amphitheater: 'bilder/roemer-kolosseum.webp',
   aquaedukt: 'bilder/roemer-aquaedukt.webp',
   thermen: () => caArt('plain', caRomanWall() + caColumn(40, 150, 120, 14) + caColumn(280, 150, 120, 14) + caPool(160, 186, 170, 30) +
@@ -760,7 +803,10 @@ const QUIZ = [
  { q:"Womit kämpfte der Netzkämpfer in der Arena?", a:["Mit Netz und Dreizack","Mit Pfeil und Bogen","Mit einer Lanze auf dem Pferd","Mit einer Steinschleuder"], why:"Er trug keinen Helm. Sein Gegner, der Verfolger, hatte Helm, Schild und Schwert." },
  { q:"Wer hatte das letzte Wort, wenn ein Gladiator aufgab?", a:["Der Kaiser","Der Sieger","Der Bäcker","Die Legionäre"], why:"Das Volk gab Handzeichen, aber der Kaiser entschied, ob der Verlierer begnadigt wurde." },
  { q:"Welche Tiere zeigte man bei der Tierhetze?", a:["Wilde Tiere wie Löwen und Bären","Nur Hühner und Gänse","Pinguine und Eisbären","Dinosaurier"], why:"Die Tiere kamen aus dem ganzen Reich und warteten in Käfigen." },
- { q:"Was brauchte es für einen Seekampf im Amphitheater?", a:["Die Arena wurde mit Wasser gefüllt","Die Zuschauer fuhren ans Meer","Die Schiffe rollten auf Rädern","Es musste tagelang regnen"], why:"Das war teuer und aufwendig. Darum gab es Seekämpfe nur selten." }
+ { q:"Was brauchte es für einen Seekampf im Amphitheater?", a:["Die Arena wurde mit Wasser gefüllt","Die Zuschauer fuhren ans Meer","Die Schiffe rollten auf Rädern","Es musste tagelang regnen"], why:"Das war teuer und aufwendig. Darum gab es Seekämpfe nur selten." },
+ { q:"Womit wurde in einer römischen Mietwohnung gekocht und geheizt?", a:["Mit einem Kohlebecken","Mit einem Kamin aus Marmor","Mit heisser Luft unter dem Boden","Mit einem Backofen in jeder Wohnung"], why:"Eine Küche gab es nicht. Der Rauch zog durch die Fenster ab." },
+ { q:"Wer wohnte in der Insula ganz oben unter dem Dach?", a:["Die ärmsten Leute","Der Besitzer des Hauses","Die Senatoren","Niemand, dort war nur ein Lager"], why:"Die Kammern waren klein, aus Holz gebaut und bei einem Brand gefährlich." },
+ { q:"Wo holten die Bewohner einer Insula ihr Wasser?", a:["Am Brunnen im Hof oder in der Strasse","An einem Wasserhahn in jeder Wohnung","Auf dem Dach","Im Amphitheater"], why:"Jeder Krug musste die Treppe hinaufgetragen werden." },
 ];
 /* ===================== GRUNDLAGEN ===================== */
 const TAU = Math.PI * 2;
