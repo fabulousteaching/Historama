@@ -6559,7 +6559,8 @@ function buildLatrine(){
   const sitBlend = (p, k) => { p.hips.position.y = 0.88 + (BH + 0.08 - 0.88)*k; for (const l of p.legs){ l.hip.rotation.x = -1.5*k; l.knee.rotation.x = 1.5*k; } if (p.skirt){ p.skirt.rotation.x = -1.1*k; p.skirt.scale.set(1, 1 - 0.28*k, 1); } };
   const takeSeat = (v, q) => { q.busy = v; v.seat = q; };
   // Eine Öffnung für die Richtung dir belegen (die nächste beim Platz, durch die gerade niemand entgegenkommt) und wieder freigeben
-  const nimm = (v, dir, fx, nicht) => { let best = null, bd = 1e9; for (const o of OEFF){ if (o === nicht || (o.dir && o.dir !== dir)) continue; const d = Math.abs(o.x - fx) + o.n*0.4; if (d < bd){ bd = d; best = o; } }
+  const zu = o => Math.hypot(player.x - wx(o.x), player.z - wz(1.8)) < 1.1;   // der Besucher steht in dieser Öffnung
+  const nimm = (v, dir, fx, nicht) => { let best = null, bd = 1e9; for (const o of OEFF){ if (o === nicht || (o.dir && o.dir !== dir)) continue; const d = Math.abs(o.x - fx) + o.n*0.4 + (zu(o) ? 9 : 0); if (d < bd){ bd = d; best = o; } }
     if (best){ best.dir = dir; best.n++; v.oe = best; } return best; };
   const lass = v => { const o = v.oe; if (o){ o.n = Math.max(0, o.n - 1); if (!o.n) o.dir = 0; v.oe = null; } };
   // Von welcher Seite kommen und gehen? Wenn es geht, von dort, wo der Besucher gerade nicht hinschaut.
@@ -6569,22 +6570,24 @@ function buildLatrine(){
   const fuss = q => { const r = HIND.push(wx(q.fx), wz(q.fz), 0.34); return [r[0] - g.position.x, r[1] - g.position.z]; };   // Punkt vor dem Sitz, an dem man stehen kann
   // Zu Beginn sitzen schon drei auf der Bank
   [[0, 7], [2, 1], [3, 3]].forEach(([i, si], n) => { const v = vis[i], q = i === 0 ? SEATS[9] : SEATS[si]; takeSeat(v, q); v.st = 'sit'; v.t = 6 + n*7; v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.p.g.visible = true; sitBlend(v.p, 1); });
+  // Eine andere Öffnung nehmen, wenn die eigene versperrt ist; true = es gibt einen neuen Weg
+  const umweg = v => { const dir = v.st === 'in' ? 1 : -1, alt = v.oe; if (!alt || v.wp > v.tor) return false; lass(v); const o = nimm(v, dir, v.x, alt);
+    if (!o){ alt.dir = dir; alt.n++; v.oe = alt; return false; }
+    if (dir > 0) los(v, 'in', hin(v.side, o).concat([[o.x, 1.15], fuss(v.seat)]), 5, v.z > 2.15 ? Math.min(v.wp, 4) : 5); else los(v, 'out', [[o.x, 1.15]].concat(weg(v.side, o)), 1, v.z < 2.15 ? 0 : 1); return true; };
   // Ein Schritt auf dem Weg; true = am Ende angekommen
   const geh = (v, dt, t) => { const a = v.ag, last = v.wp === v.path.length - 1, tx = v.path[v.wp][0], tz = v.path[v.wp][1], dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
     if (d < (last ? 0.15 : 0.45)){ v.wp++; if (v.oe && v.wp > v.tor) lass(v); return v.wp >= v.path.length; }
-    const spx = player.x - a.x, spz = player.z - a.z, spd = Math.hypot(spx, spz);
-    if (v.halt > 0){ v.halt -= dt; if (spd < 1.8) v.yaw = angLerp(v.yaw, Math.atan2(spx, spz), Math.min(1, dt*3)); return false; }
+    const spx = player.x - a.x, spz = player.z - a.z, spd = Math.hypot(spx, spz), imWeg = spd < 1.3 && spx*dx + spz*dz > 0;
+    /* Der Besucher steht im Weg: ruhig warten und ihn anschauen; macht er nicht Platz, eine andere Öffnung nehmen oder weiter warten */
+    if (v.halt > 0){ v.halt -= dt; if (spd < 1.8) v.yaw = angLerp(v.yaw, Math.atan2(spx, spz), Math.min(1, dt*3)); if (v.halt <= 0 && imWeg && !umweg(v)) v.halt = 0.7; return false; }
     const lenk = v.durch > 0 ? [Math.atan2(dx, dz), 1] : geherLenk(a, dx/d, dz/d, d, t), want = lenk[0];
     v.yaw = angLerp(v.yaw, want, Math.min(1, dt*5)); const st = Math.min(d, a.speed*lenk[1]*dt*Math.max(0.25, Math.cos(want - v.yaw)));
     const r = geherSetz(a, a.x + Math.sin(v.yaw)*st, a.z + Math.cos(v.yaw)*st, t, v.durch > 0), nx = r[0] - g.position.x, nz = r[1] - g.position.z, moved = Math.hypot(nx - v.x, nz - v.z); v.x = nx; v.z = nz; a.x = r[0]; a.z = r[1];
     v.durch = Math.max(0, v.durch - dt); v.stuck = moved < st*0.3 ? v.stuck + dt : lenk[1] < 0.3 ? v.stuck + dt*0.4 : Math.max(0, v.stuck - dt);
-    if (v.stuck > 0.7 && spd < 1.3 && spx*dx + spz*dz > 0){ v.halt = 1.3; v.stuck = 0; return false; }   /* der Besucher steht im Weg: ruhig warten, bis er Platz macht */
+    if (v.stuck > 0.7 && imWeg){ v.halt = 1.3; v.stuck = 0; return false; }
     if (v.stuck > 2.2){ v.stuck = 0;
       if (last && d < 1.0) return true;                                   // fast am Platz, aber jemand steht davor: von hier aus hinsetzen
-      const dir = v.st === 'in' ? 1 : -1, alt = v.oe;
-      if (alt && v.wp <= v.tor){ lass(v); const o = nimm(v, dir, v.x, alt);   // eine andere Öffnung nehmen
-        if (o){ if (dir > 0) los(v, 'in', hin(v.side, o).concat([[o.x, 1.15], fuss(v.seat)]), 5, v.z > 2.15 ? 4 : 5); else los(v, 'out', [[o.x, 1.15]].concat(weg(v.side, o)), 1, v.z < 2.15 ? 0 : 1); return false; }
-        alt.dir = dir; alt.n++; v.oe = alt; }
+      if (umweg(v)) return false;                                         // eine andere Öffnung nehmen
       if (Math.hypot(player.x - a.x, player.z - a.z) > 1.4) v.durch = 1.6; }   // sonst: an den anderen vorbeischieben
     return false; };
   const H = new THREE.Vector3(), Dv = new THREE.Vector3();
@@ -6592,7 +6595,7 @@ function buildLatrine(){
   anims.push((t, dt) => { g.updateWorldMatrix(true, false); HIND.frisch(t);
     for (const v of vis){ const p = v.p, a = v.ag; v.t -= dt; let go = false;
       if (v.st === 'off'){ a.da = false; v.col.r = 0; if (v.t > 0) continue; const fr = SEATS.filter(q => !q.busy); if (!fr.length){ v.t = 3; continue; }
-        const q = v.i === 0 ? (fr.find(s => s.yaw !== 0) || fr[0]) : fr[Math.floor(rr()*fr.length)], o = nimm(v, 1, q.fx); if (!o){ v.t = 1.5; continue; }
+        const q = v.i === 0 ? (fr.find(s => s.yaw !== 0) || fr[0]) : fr[Math.floor(rr()*fr.length)], o = nimm(v, 1, q.fx); if (!o || zu(o)){ if (o) lass(v); v.t = 1.5; continue; }
         let sd = seite(); const platz = s => { const p0 = hin(s, o)[0], X = wx(p0[0]), Z = wz(p0[1]); return Math.hypot(player.x - X, player.z - Z) > 2.5 && !GEHER.some(b => b !== a && b.da && b.live > t - 0.3 && Math.hypot(b.x - X, b.z - Z) < 1.3); };
         if (!platz(sd)){ sd = -sd; if (!platz(sd)){ lass(v); v.t = 1; continue; } }   /* am Startpunkt steht schon jemand: von der anderen Seite kommen oder kurz warten */
         takeSeat(v, q); v.side = sd; los(v, 'in', hin(v.side, o).concat([[o.x, 1.15], fuss(q)]), 5, 1); v.x = v.path[0][0]; v.z = v.path[0][1]; a.x = wx(v.x); a.z = wz(v.z); v.yaw = Math.PI; v.mv = 0; p.g.visible = true; standPose(p); sitBlend(p, 0); }
@@ -6610,7 +6613,7 @@ function buildLatrine(){
         else { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.5 - gst - v.tw*0.4, 0, 0.2); p.arms[1].el.rotation.x = -0.6 - v.tw*0.6; }
         /* aufstehen: erst wenn eine Öffnung frei ist und niemand direkt vor den Füssen steht */
         if (v.t <= 0){ const q = v.seat, vorn = Math.hypot(player.x - wx(q.fx), player.z - wz(q.fz)) < 0.85 || GEHER.some(o => o !== a && o.da && o.live > t - 0.3 && Math.hypot(o.x - wx(q.fx), o.z - wz(q.fz)) < 0.6);
-          if (vorn || !nimm(v, -1, q.fx)) v.t = 1.2; else { p.face.talk = 0; v.tw = 0; v.st = 'up'; v.k = 1; for (const ar of p.arms){ ar.sh.quaternion.identity(); ar.sh.rotation.set(0, 0, 0); ar.el.rotation.x = -0.3; } p.spine.rotation.x = 0; } } }
+          if (vorn || !nimm(v, -1, q.fx)) v.t = 1.2; else if (zu(v.oe)){ lass(v); v.t = 1.2; } else { p.face.talk = 0; v.tw = 0; v.st = 'up'; v.k = 1; for (const ar of p.arms){ ar.sh.quaternion.identity(); ar.sh.rotation.set(0, 0, 0); ar.el.rotation.x = -0.3; } p.spine.rotation.x = 0; } } }
       if (v.st === 'up'){ v.k = Math.max(0, v.k - dt/1.0); const q = v.seat, b = sstep(0, 0.7, v.k); v.x = q.fx + (q.x - q.fx)*b; v.z = q.fz + (q.z - q.fz)*b; sitBlend(p, b);
         if (v.k <= 0){ q.busy = null; v.seat = null; v.side = seite(); const o = v.oe; los(v, 'out', [[o.x, 1.15]].concat(weg(v.side, o)), 1, 0); } }
       if (v.st === 'out'){ go = !(v.halt > 0); if (geh(v, dt, t)){ go = false; lass(v); v.st = 'off'; v.t = 3 + rr()*9; p.g.visible = false; } }
@@ -7120,11 +7123,35 @@ function buildTownsfolk(){
     const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map:salve, transparent:true, depthWrite:false })); bub.scale.set(0.7, 0.3, 1); bub.position.set(0, 2.2, 0); bub.visible = false; g.add(bub);
     const loaf = mk(new THREE.SphereGeometry(0.08, 10, 8).scale(1, 0.6, 1), breadMat(), p.arms[1].hand, 0, -0.08, 0.05); loaf.visible = false;
     const w = { p, g, x:x0, z:z0, yaw:rr()*TAU, node:n0, path:[], wp:0, mode:'wait', t:1 + rr()*4, place:null, speed:kid ? 1.25 : 0.95 + rr()*0.25, lane:(0.55 + rr()*0.5),
-      col:{ x:x0, z:z0, r:0.3, geher:true }, trail:[], stuck:0, gait:0, mv:0, follow:kid ? people[people.length - 1] : null, chat:null, chatT:0, greetT:0, bub, loaf, fade:1, da:true, live:0, skip:false, halt:0, halts:0, rr:mulberry32(99 + i*13) };
+      col:{ x:x0, z:z0, r:0.3, geher:true }, trail:[], stuck:0, gait:0, mv:0, follow:kid ? people[people.length - 1] : null, chat:null, chatT:0, greetT:0, bub, loaf, fade:1, da:true, live:0, skip:false, halt:0, halts:0, anf:0, ende:0, rr:mulberry32(99 + i*13) };
     colliders.push(w.col); people.push(w); GEHER.push(w); }
   // Ausweichen und Hindernisse: gemeinsam mit allen anderen Gehenden (GEHER, HIND, geherLenk, geherSetz)
-  const clear = HIND.clear; let jetzt = 0;
+  const clear = HIND.clear; let jetzt = 0, nachgeholt = false;
   const steer = (w, fx, fz, d) => geherLenk(w, fx, fz, d, jetzt), settle = (w, x, z) => geherSetz(w, x, z, jetzt);
+  // Feste Dinge im Weg (offene Türflügel, Krüge, Statuen, Hausecken): schon beim Planen einen Bogen darum legen, statt erst davor stehen zu bleiben.
+  // Die Strecke wird alle 25 cm geprüft. Für jedes verstellte Stück sucht raster() auf einem feinen Raster den kürzesten freien Weg darum herum (A*) und begradigt ihn.
+  const frei2 = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az)/0.2); for (let k = 0; k <= n; k++) if (!clear(ax + (bx - ax)*k/n, az + (bz - az)*k/n, 0.36)) return false; return true; };
+  const raster = (ax, az, bx, bz) => { const C = 0.25, M = 2.6, x0 = Math.min(ax, bx) - M, z0 = Math.min(az, bz) - M, nx = Math.ceil((Math.abs(bx - ax) + 2*M)/C) + 1, nz = Math.ceil((Math.abs(bz - az) + 2*M)/C) + 1; if (nx*nz > 6000) return null;
+    const id = (i, j) => i + j*nx, si = Math.round((ax - x0)/C), sj = Math.round((az - z0)/C), ti = Math.round((bx - x0)/C), tj = Math.round((bz - z0)/C), ziel = id(ti, tj);
+    const gk = new Float32Array(nx*nz).fill(1e9), von = new Int32Array(nx*nz).fill(-1), ok = new Int8Array(nx*nz), offen = [[0, si, sj]]; gk[id(si, sj)] = 0; ok[id(si, sj)] = 1; ok[ziel] = 1;   /* ok: 0 = noch nicht geprüft, 1 = frei, 2 = verstellt */
+    const geht = (i, j) => { const k = id(i, j); if (!ok[k]) ok[k] = clear(x0 + i*C, z0 + j*C, 0.38) ? 1 : 2; return ok[k] === 1; };
+    while (offen.length){ let bi = 0; for (let k = 1; k < offen.length; k++) if (offen[k][0] < offen[bi][0]) bi = k; const e = offen[bi]; offen[bi] = offen[offen.length - 1]; offen.pop(); const i = e[1], j = e[2]; if (i === ti && j === tj) break;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++){ if (!di && !dj) continue; const p = i + di, q = j + dj; if (p < 0 || q < 0 || p >= nx || q >= nz || !geht(p, q)) continue; if (di && dj && (!geht(p, j) || !geht(i, q))) continue;
+        const c = gk[id(i, j)] + (di && dj ? 1.414 : 1); if (c < gk[id(p, q)]){ gk[id(p, q)] = c; von[id(p, q)] = id(i, j); offen.push([c + Math.hypot(ti - p, tj - q), p, q]); } } }
+    if (von[ziel] < 0) return null; const pts = []; for (let k = ziel; k >= 0; k = von[k]) pts.unshift([x0 + (k % nx)*C, z0 + Math.floor(k/nx)*C]); pts[0] = [ax, az]; pts[pts.length - 1] = [bx, bz];
+    const res = [pts[0]]; let s = 0; while (s < pts.length - 1){ let t = pts.length - 1; while (t > s + 1 && !frei2(pts[s][0], pts[s][1], pts[t][0], pts[t][1])) t--; res.push(pts[t]); s = t; } return res; };   /* begradigt: Zwischenpunkte fallen weg, wo die gerade Linie frei ist */
+  const umgehen = (x0, z0, pts) => { const res = []; let ax = x0, az = z0;
+    for (const b of pts){ const dx = b[0] - ax, dz = b[1] - az, l = Math.hypot(dx, dz), n = Math.floor(l/0.25);
+      if (n > 4){ const zu = []; for (let k = 0; k <= n; k++) zu.push(!clear(ax + dx*k/n, az + dz*k/n, 0.36));
+        let n0 = 0, n1 = n; while (n0 < n && zu[n0]) n0++; while (n1 > n0 && zu[n1]) n1--;   /* liegt der Anfang oder das Ende selbst an einem Hindernis, zählt nur das Stück dazwischen */
+        for (let k = n0 + 1; k < n1; k++){ if (!zu[k]) continue; let e = k; for (let m = k + 1; m < n1 && m <= e + 6; m++) if (zu[m]) e = m;   /* verstelltes Stück k…e; Lücken bis 1,5 m gehören dazu */
+          const i0 = Math.max(n0, k - 4), i1 = Math.min(n1, e + 4), r = raster(ax + dx*i0/n, az + dz*i0/n, ax + dx*i1/n, az + dz*i1/n);
+          if (r) for (let m = i0 === 0 ? 1 : 0; m < r.length - (i1 === n ? 1 : 0); m++) res.push([r[m][0], r[m][1], 1]); k = i1; } }
+      res.push(b); ax = b[0]; az = b[1]; }
+    return res; };
+  // Nur die Strecken von Knoten zu Knoten verfeinern (nicht das erste Stück vom Standort weg, nicht das letzte zu einem Ort und nicht die Stücke durch eine Tür)
+  const fein = w => { const a = Math.max(w.wp, w.anf), b = w.path.length - w.ende; if (b - a < 1) return; const von = a === w.wp ? [w.x, w.z] : w.path[a - 1];
+    w.path = w.path.slice(0, a).concat(umgehen(von[0], von[1], w.path.slice(a, b)), w.path.slice(b)); };
   // Weg zum nächsten Ort planen: über die Knoten, rechts versetzt wie auf einer Fahrbahn (in schmalen Gassen weniger weit);
   // wer drinnen war, geht zuerst durch die Tür wieder hinaus
   const plan = w => { const cand = places.filter(pl => !pl.busy && pl !== w.place); const pl = cand.length && w.rr() < 0.8 ? cand[Math.floor(w.rr()*cand.length)] : null;
@@ -7138,11 +7165,12 @@ function buildTownsfolk(){
       let bx = ux + vx, bz = uz + vz; const bl = Math.hypot(bx, bz); if (bl < 1e-3) continue; bx /= bl; bz /= bl;
       const cs = Math.max(0.7, lu > 1e-3 ? bx*ux + bz*uz : bx*vx + bz*vz), lane = Math.max(0, Math.min(w.lane, (G.W[ids[k]] || 3)/2 - 0.62))/cs;
       pts[k][0] -= bz*lane; pts[k][1] += bx*lane; }
-    if (pl){ if (pl.via) pts.push(...pl.via.map(q => q.slice())); pts.push([pl.x, pl.z]); pl.busy = w; } w.place = pl; w.path = out.map(q => q.slice()).concat(pts); w.wp = 0; w.mode = 'walk'; w.stuck = 0; w.skip = false; w.halts = 0; w.halt = 0; };
+    if (pl){ if (pl.via) pts.push(...pl.via.map(q => q.slice())); pts.push([pl.x, pl.z]); pl.busy = w; } w.place = pl; w.path = out.map(q => q.slice()).concat(pts); w.wp = 0; w.mode = 'walk'; w.stuck = 0; w.skip = false; w.halts = 0; w.halt = 0; w.anf = out.length + 1; w.ende = pl ? (pl.via ? pl.via.length + 1 : 1) : 0; fein(w); };
   const V = new THREE.Vector3(), PL = new THREE.Vector3();
   const armsDown = p => { for (const a of p.arms){ a.sh.quaternion.identity(); a.sh.rotation.set(0, 0, 0); a.el.rotation.x = -0.25; freeHand(p, p.arms.indexOf(a)); } };
   anims.push((t, dt) => {
     HIND.frisch(t); jetzt = t;
+    if (!nachgeholt){ nachgeholt = true; for (const w of people) if (!w.follow && w.mode === 'walk') fein(w); }   /* die ersten Wege entstanden, bevor alle Hindernisse standen */
     for (const w of people){ const p = w.p; let go = false, tx = w.x, tz = w.z;
       // Kinder gehen neben der Mutter oder dem Vater her, auf der Seite, wo Platz ist (sonst dahinter);
       // sind sie zurückgeblieben, gehen sie den Weg nach, den die Eltern gegangen sind
@@ -7153,7 +7181,7 @@ function buildTownsfolk(){
         go = Math.hypot(tx - w.x, tz - w.z) > 0.35 && f.fade > 0.5; w.fade = f.fade; }
       else if (w.mode === 'walk'){ const [px, pz] = w.path[w.wp]; tx = px; tz = pz; go = true;
         const dw = Math.hypot(px - w.x, pz - w.z);
-        if (dw < (w.wp === w.path.length - 1 && w.place ? 0.15 : dw < 1.7 && (!clear(px, pz, 0.36) || geherBesetzt(w, px, pz, jetzt)) ? 1.7 : 0.6)){ w.wp++; w.halts = 0; if (w.wp >= w.path.length){ go = false; if (w.place){ w.mode = 'act'; w.t = w.place.dur*(0.8 + w.rr()*0.5); w.act0 = t; } else { w.mode = 'wait'; w.t = 1 + w.rr()*4; } } } }
+        if (dw < (w.wp === w.path.length - 1 && w.place ? 0.15 : dw < 1.7 && (!clear(px, pz, 0.36) || geherBesetzt(w, px, pz, jetzt)) ? 1.7 : w.path[w.wp][2] ? 0.35 : 0.6)){ w.wp++; w.halts = 0; if (w.wp >= w.path.length){ go = false; if (w.place){ w.mode = 'act'; w.t = w.place.dur*(0.8 + w.rr()*0.5); w.act0 = t; } else { w.mode = 'wait'; w.t = 1 + w.rr()*4; } } } }
       else if (w.mode === 'act' || w.mode === 'wait' || w.mode === 'chat'){ w.t -= dt; if (w.t <= 0){ if (w.place) w.place.busy = null; if (w.chat){ w.chat.chat = null; w.chat = null; } w.loaf.visible = w.mode === 'act' && w.place && w.place.act === 'buy' ? true : w.loaf.visible && w.rr() < 0.6; plan(w); } }
       // Begegnung: zwei, die sich nahe kommen, bleiben manchmal stehen und plaudern
       if (!w.follow && w.mode === 'walk' && !w.chat && w.chatT < t) for (const o of people){ if (o === w || o.follow || o.mode !== 'walk' || o.chat || !o.da || Math.hypot(o.x - w.x, o.z - w.z) > 1.6) continue;
