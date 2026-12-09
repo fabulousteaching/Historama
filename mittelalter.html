@@ -7422,12 +7422,15 @@ addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camer
 function zoned(fn, R, center){
   return function(...args){
     const z = { members:[], R:R || 48, active:true, center:new THREE.Vector3(), radius:0 };
-    const c0 = scene.children.length, a0 = anims.length, prev = curZone; curZone = z;
+    const c0 = scene.children.length, a0 = anims.length, k0 = colliders.length, prev = curZone; curZone = z;
     let res; try { res = fn.apply(this, args); } finally { curZone = prev; }
     const made = []; for (let i = c0; i < scene.children.length; i++){ const o = scene.children[i]; made.push(o); if (!o.userData.keep) z.members.push(o); }
     const lights = []; for (const m of z.members) m.traverse(o => { if (o.isLight) lights.push(o); });
     for (const l of lights){ l.updateWorldMatrix(true, false); scene.attach(l); l.userData.keep = true; }
-    for (let i = a0; i < anims.length; i++){ const f = anims[i]; anims[i] = (t, dt) => { if (z.active) f(t, dt); }; }
+    /* Bewegliche Hindernisse (Tiere, Wagen, Reiter) entstehen am Nullpunkt und werden erst von der Bewegung ihrer Szene an ihren Platz gesetzt.
+       Solange die Szene noch nie lief, wirken sie nicht: sonst liegt ein unsichtbares Hindernis am Nullpunkt der Welt. */
+    const ruh = anims.length > a0 ? colliders.slice(k0).filter(c => c.ax === undefined && c.x === 0 && c.z === 0 && c.r > 0).map(c => [c, c.r]) : []; for (const q of ruh) q[0].r = 0;
+    for (let i = a0; i < anims.length; i++){ const f = anims[i]; anims[i] = (t, dt) => { if (!z.active) return; if (ruh.length){ for (const q of ruh) q[0].r = q[1]; ruh.length = 0; } f(t, dt); }; }
     if (center){ z.center.set(center[0], groundH(center[0], center[1]), center[1]); z.radius = 6; }
     else if (made.length){ const box = new THREE.Box3(), sph = new THREE.Sphere(); for (const m of (z.members.length ? z.members : made)){ m.updateWorldMatrix(true, true); box.expandByObject(m); }
       if (!box.isEmpty()){ box.getBoundingSphere(sph); z.center.copy(sph.center); z.radius = Math.min(sph.radius, 45); } }

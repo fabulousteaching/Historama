@@ -6469,6 +6469,51 @@ function buildFountain(){
 }
 
 /* ===================== DIE LATRINE ===================== */
+/* ===================== GEHENDE FIGUREN: GEMEINSAMES AUSWEICHEN ===================== */
+/* Alle, die in der Stadt frei zu Fuss unterwegs sind (Passanten, Besucher der Latrine), tragen sich in GEHER ein:
+   { x, z, yaw, speed, mv (0 = steht … 1 = geht), da (sichtbar und im Weg), live (Zeit des letzten Bildes), follow }.
+   So sehen sie einander kommen und weichen aus, statt sich wie Hindernisse wegzuschieben. Wessen Szene gerade ruht (live ist alt), zählt nicht. */
+const GEHER = [];
+/* Feste Hindernisse nach Ort sortiert (Raster mit 4 m Feldern), damit das Vorausschauen schnell geht; die Gehenden selbst (geher) sind nicht drin */
+const HIND = (() => { const GRID = new Map(), NONE = [], CS = 4; let gt = -9;
+  const key = (x, z) => Math.floor(x/CS)*65537 + Math.floor(z/CS);
+  const dist = (c, x, z) => { if (c.ax === undefined) return Math.hypot(x - c.x, z - c.z); const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let u = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; return Math.hypot(x - c.ax - ex*u, z - c.az - ez*u); };
+  const rebuild = () => { const BX = CITY.hw + 8, BZ = CITY.hl + 8; GRID.clear(); for (const c of colliders){ if (c.geher || !(c.r > 0)) continue; const m = c.r + 1.2, seg = c.ax !== undefined;
+      const x0 = Math.max(-BX, (seg ? Math.min(c.ax, c.bx) : c.x) - m), x1 = Math.min(BX, (seg ? Math.max(c.ax, c.bx) : c.x) + m), z0 = Math.max(-BZ, (seg ? Math.min(c.az, c.bz) : c.z) - m), z1 = Math.min(BZ, (seg ? Math.max(c.az, c.bz) : c.z) + m);
+      for (let x = Math.floor(x0/CS)*CS; x <= x1; x += CS) for (let z = Math.floor(z0/CS)*CS; z <= z1; z += CS){ const k = key(x + 0.5, z + 0.5); let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(c); } } };
+  return { frisch(t){ if (t - gt > 0.5 || t < gt){ gt = t; rebuild(); } },
+    clear(x, z, rad){ for (const c of GRID.get(key(x, z)) || NONE) if (c.r > 0 && dist(c, x, z) < c.r + rad) return false; return true; },
+    push(x, z, rad){ for (let it=0; it<2; it++) for (const c of GRID.get(key(x, z)) || NONE){ if (!(c.r > 0)) continue; const m = c.r + rad;
+        let px, pz; if (c.ax === undefined){ px = c.x; pz = c.z; } else { const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let u = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; px = c.ax + ex*u; pz = c.az + ez*u; }
+        const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < m && d > 1e-5){ x = px + dx/d*m; z = pz + dz/d*m; } } return [x, z]; } }; })();
+/* Ist dieser Punkt gerade im Bild (und nicht weiter als 70 m weg)? Figuren tauchen nur dort auf und holen nur dort mit einem Sprung auf, wo niemand hinschaut. */
+const GEHER_FR = new THREE.Frustum(), GEHER_FM = new THREE.Matrix4(), GEHER_FP = new THREE.Vector3();
+function geherSicht(x, y, z){ GEHER_FP.set(x, y, z); if (GEHER_FP.distanceTo(camera.position) > 70) return false; GEHER_FM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); GEHER_FR.setFromProjectionMatrix(GEHER_FM); return GEHER_FR.containsPoint(GEHER_FP); }
+/* Steht an diesem Punkt gerade jemand (zum Beispiel zwei, die plaudern)? Dann gilt ein Wegpunkt dort schon aus der Nähe als erreicht. */
+function geherBesetzt(a, x, z, t){ for (const o of GEHER){ if (o === a || !o.da || o.live < t - 0.3 || o.mv > 0.3) continue; if (Math.hypot(o.x - x, o.z - z) < 0.75) return true; } return false; }
+function geherFrei(a, w){ const sx = Math.sin(w), sz = Math.cos(w); return HIND.clear(a.x + sx*0.45, a.z + sz*0.45, 0.3) && HIND.clear(a.x + sx*0.9, a.z + sz*0.9, 0.3); }
+/* Vorausschauen: Richtung und Tempo für den nächsten Schritt. (fx, fz) = Wunschrichtung, d = Weg bis zum Ziel.
+   Wer einem anderen begegnet, weicht nach rechts aus; wer jemanden dicht vor sich hat, wird langsamer. Ist der Weg verbaut, sucht die Figur links und rechts eine freie Richtung. */
+function geherLenk(a, fx, fz, d, t){ const rx = -fz, rz = fx; let sx = 0, sz = 0, slow = 1;
+  for (let i = -1; i < GEHER.length; i++){ let ox, oz, ovx = 0, ovz = 0, rad = 0;
+    if (i < 0){ ox = player.x; oz = player.z; rad = 0.15; }
+    else { const o = GEHER[i]; if (o === a || !o.da || o.live < t - 0.3 || o === a.follow || o.follow === a) continue; ox = o.x; oz = o.z; if (o.mv > 0.3){ ovx = Math.sin(o.yaw)*o.speed; ovz = Math.cos(o.yaw)*o.speed; } }
+    const ax = ox - a.x, az = oz - a.z; if (ax > 4 || ax < -4 || az > 4 || az < -4) continue;
+    const ahead = ax*fx + az*fz; if (ahead < -0.1 || Math.hypot(ax, az) > 4) continue;
+    const rvx = ovx - fx*a.speed, rvz = ovz - fz*a.speed, rv2 = rvx*rvx + rvz*rvz, tc = rv2 > 1e-4 ? Math.max(0, Math.min(3, -(ax*rvx + az*rvz)/rv2)) : 0;
+    const cx = ax + rvx*tc, cz = az + rvz*tc, dm = Math.hypot(cx, cz), lim = 0.8 + rad;
+    if (dm < lim){ const urg = (lim - dm)/lim*(1 - tc/3.3), s = cx*rx + cz*rz > 0.2 ? -1 : 1; sx += rx*s*urg*1.8; sz += rz*s*urg*1.8; }
+    const side = ax*rx + az*rz; if (ahead > 0 && ahead < 1.4 && Math.abs(side) < 0.55 + rad){ const mit = ovx*fx + ovz*fz > 0.3;   /* geht vor mir in meine Richtung: hinterhergehen; sonst im Bogen vorbei */
+      slow = Math.min(slow, Math.max(mit ? 0.15 : 0.45, (ahead - 0.55)/0.85)); } }
+  let hx = fx + sx, hz = fz + sz; const hl = Math.hypot(hx, hz) || 1; let want = Math.atan2(hx/hl, hz/hl);
+  if (d > 0.9 && !geherFrei(a, want)){ const pref = sx*rx + sz*rz < -0.05 ? 1 : -1;   // −1: rechts herum
+    for (const k of [0.35, 0.7, 1.05, 1.4]){ if (geherFrei(a, want + pref*k)){ want += pref*k; break; } if (geherFrei(a, want - pref*k)){ want -= pref*k; break; } } }
+  return [want, slow]; }
+/* Nach dem Schritt: nicht in Wände, nicht in andere Leute und nicht in den Besucher hinein. durch = an den anderen vorbeischieben (letzter Ausweg aus einem Stau) */
+function geherSetz(a, x, z, t, durch){ let r = HIND.push(x, z, 0.33); x = r[0]; z = r[1];
+  if (!durch) for (const o of GEHER){ if (o === a || !o.da || o.live < t - 0.3 || o === a.follow || o.follow === a) continue; const dx = x - o.x, dz = z - o.z, dd = Math.hypot(dx, dz); if (dd < 0.62 && dd > 1e-4){ x = o.x + dx/dd*0.62; z = o.z + dz/dd*0.62; } }
+  { const dx = x - player.x, dz = z - player.z, dd = Math.hypot(dx, dz); if (dd < 0.75 && dd > 1e-4){ x = player.x + dx/dd*0.75; z = player.z + dz/dd*0.75; } }
+  return HIND.push(x, z, 0.33); }
 function buildLatrine(){
   const R = romMats(), g = keep(grp(LATRINE[0], LATRINE[1])), W = 8, D = 4, BH = 0.45;
   wbox(g, W, 3.2, 0.3, R.plaster, 0, 0, -D/2 + 0.15, 0, 2); for (const sx of [-1, 1]) wbox(g, 0.3, 3.2, D, R.plaster, sx*(W/2 - 0.15), 0, 0, 0, 2);
@@ -6492,35 +6537,67 @@ function buildLatrine(){
     mk(new THREE.PlaneGeometry(len, 0.18).rotateX(-Math.PI/2), flowMat(len/0.8, 0.25, 0.4), b, 0, 0.045, 0.54).renderOrder = 2;
     return b; };
   bench(0, -D/2 + 0.6, W - 1.2, 0); bench(-W/2 + 0.6, 0.1, 2.4, Math.PI/2); bench(W/2 - 0.6, 0.1, 2.4, -Math.PI/2);
-  // Besucher kommen von der Gasse herein, setzen sich auf einen freien Platz, plaudern mit den Nachbarn, stehen wieder auf und gehen.
-  // Einer hat den Schwamm am Stock dabei und spült ihn im Wasser der Rinne aus.
+  // Besucher kommen aus der Seitengasse oder von der Strasse, gehen durch eine der drei Öffnungen zwischen den Säulen zu einem freien Platz,
+  // plaudern mit den Nachbarn, stehen wieder auf und gehen. Einer hat den Schwamm am Stock dabei und spült ihn im Wasser der Rinne aus.
+  // Damit sich niemand festläuft: Durch eine Öffnung geht man gleichzeitig nur in einer Richtung, in der Gasse hält man sich rechts,
+  // und alle weichen einander und dem Besucher aus (geherLenk). Wer trotzdem nicht weiterkommt, nimmt eine andere Öffnung.
   const wx = lx => g.position.x + lx, wz = lz => g.position.z + lz;
   const SEATS = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0].map(x => ({ x, z:-D/2 + 0.55, yaw:0, fx:x, fz:-D/2 + 1.32 }))
     .concat([-0.2, 0.8].map(z => ({ x:-W/2 + 0.55, z, yaw:Math.PI/2, fx:-W/2 + 1.32, fz:z })), [-0.2, 0.8].map(z => ({ x:W/2 - 0.55, z, yaw:-Math.PI/2, fx:W/2 - 1.32, fz:z })));
   for (const q of SEATS) q.busy = null;
+  const OEFF = [-1.93, 0, 1.93].map(x => ({ x, dir:0, n:0 }));   // Öffnungen zwischen den Säulen; dir: 1 = es kommt jemand herein, −1 = es geht jemand hinaus
+  const ZN = 2.85, ZS = 3.6;   // die Gasse vor der Latrine: nach Westen geht man nahe an den Säulen, nach Osten an der Hauswand gegenüber
+  // Wege im Raum der Latrine: von der Seitengasse im Westen (side −1) oder von der Strasse im Osten (side +1) bis vor die Öffnung o, und zurück
+  const hin = (side, o) => side < 0 ? [[-6.6, 8.9], [-6.5, 5.2], [-4.9, ZS], [o.x - 1.1, ZS], [o.x, 2.5]] : [[12.4, 9.0], [12.2, 4.7], [10.4, ZN], [o.x + 1.1, ZN], [o.x, 2.5]];
+  const weg = (side, o) => side < 0 ? [[o.x, 2.5], [o.x - 1.1, ZN], [-5.0, ZN], [-7.5, 4.9], [-7.6, 9.2]] : [[o.x, 2.5], [o.x + 1.1, ZS], [8.3, ZS], [9.7, 3.9], [10.3, 5.4], [10.3, 9.0]];
   const OUTF = [{ skin:'#b98260', hair:'#5a3a22', cloth:'#a89070' }, { skin:'#c48f6c', hair:'#3a2616', cloth:'#c8b890' }, { skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true, cloth:'#3a5a8a', long:true },
     { skin:'#c99068', hair:'#9a948a', beard:true, cloth:'#f0ece2', toga:'#f2efe6' }, { skin:'#a87050', hair:'#2b1d12', cloth:'#8a3a2a' }, { skin:'#b07a58', hair:'#3a2616', female:true, bun:true, cloth:'#6a5a8a', long:true }];
   const rr = mulberry32(919), vis = OUTF.map((o, i) => { const p = person(g, Object.assign({ sandals:true }, o), 0, 6, 0); p.g.position.y = 0; p.g.visible = false;
-    const v = { p, i, st:'off', t:2 + i*3, seat:null, path:[], wp:0, x:0, z:6, yaw:0, k:0, gait:0, side:1, col:{ x:wx(0), z:wz(6), r:0 } }; colliders.push(v.col); return v; });
+    const v = { p, i, st:'off', t:2 + i*3, seat:null, path:[], wp:0, tor:0, x:0, z:6, x0:0, z0:0, yaw:0, k:0, gait:0, mv:0, side:1, oe:null, stuck:0, durch:0, halt:0,
+      col:{ x:wx(0), z:wz(6), r:0, geher:true }, ag:{ x:wx(0), z:wz(6), yaw:0, speed:1.0, mv:0, da:false, live:-9, follow:null } }; colliders.push(v.col); GEHER.push(v.ag); return v; });
   const stick = fist(new THREE.Group(), vis[0].p.arms[1].hand, 0.25); mk(new THREE.CylinderGeometry(0.01, 0.01, 0.7, 6), R.wood, stick); mk(jitter(new THREE.SphereGeometry(0.06, 10, 8), 0.02, 4, 3), M('#d8c070', { tex:'grain', roughness:1 }), stick, 0, -0.38, 0);
   const sitBlend = (p, k) => { p.hips.position.y = 0.88 + (BH + 0.08 - 0.88)*k; for (const l of p.legs){ l.hip.rotation.x = -1.5*k; l.knee.rotation.x = 1.5*k; } if (p.skirt){ p.skirt.rotation.x = -1.1*k; p.skirt.scale.set(1, 1 - 0.28*k, 1); } };
   const takeSeat = (v, q) => { q.busy = v; v.seat = q; };
+  // Eine Öffnung für die Richtung dir belegen (die nächste beim Platz, durch die gerade niemand entgegenkommt) und wieder freigeben
+  const nimm = (v, dir, fx, nicht) => { let best = null, bd = 1e9; for (const o of OEFF){ if (o === nicht || (o.dir && o.dir !== dir)) continue; const d = Math.abs(o.x - fx) + o.n*0.4; if (d < bd){ bd = d; best = o; } }
+    if (best){ best.dir = dir; best.n++; v.oe = best; } return best; };
+  const lass = v => { const o = v.oe; if (o){ o.n = Math.max(0, o.n - 1); if (!o.n) o.dir = 0; v.oe = null; } };
+  // Von welcher Seite kommen und gehen? Wenn es geht, von dort, wo der Besucher gerade nicht hinschaut.
+  const sieht = (lx, lz) => geherSicht(wx(lx), g.position.y + 1, wz(lz));
+  const seite = () => { const a = sieht(-7, 9), b = sieht(11.4, 9); return a !== b ? (a ? 1 : -1) : rr() < 0.5 ? -1 : 1; };
+  const los = (v, st, path, tor, wp) => { v.st = st; v.path = path; v.tor = tor; v.wp = wp; v.stuck = 0; v.durch = 0; v.halt = 0; };
+  const fuss = q => { const r = HIND.push(wx(q.fx), wz(q.fz), 0.34); return [r[0] - g.position.x, r[1] - g.position.z]; };   // Punkt vor dem Sitz, an dem man stehen kann
   // Zu Beginn sitzen schon drei auf der Bank
   [[0, 7], [2, 1], [3, 3]].forEach(([i, si], n) => { const v = vis[i], q = i === 0 ? SEATS[9] : SEATS[si]; takeSeat(v, q); v.st = 'sit'; v.t = 6 + n*7; v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.p.g.visible = true; sitBlend(v.p, 1); });
-  const walk = (v, dt) => { const [tx, tz] = v.path[v.wp], dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
-    if (d < 0.15){ v.wp++; return v.wp >= v.path.length; }
-    const want = Math.atan2(dx, dz); v.yaw = angLerp(v.yaw, want, Math.min(1, dt*5)); const st = Math.min(d, 1.0*dt*Math.max(0.3, Math.cos(want - v.yaw)));
-    let nx = v.x + Math.sin(v.yaw)*st, nz = v.z + Math.cos(v.yaw)*st; for (const o of vis) if (o !== v && o.p.g.visible){ const ex = nx - o.x, ez = nz - o.z, e = Math.hypot(ex, ez); if (e < 0.6 && e > 1e-4){ nx = o.x + ex/e*0.6; nz = o.z + ez/e*0.6; } }
-    v.x = nx; v.z = nz; v.gait += dt*6.5; walkPose(v.p, v.gait, 1, 0.42, true); return false; };
+  // Ein Schritt auf dem Weg; true = am Ende angekommen
+  const geh = (v, dt, t) => { const a = v.ag, last = v.wp === v.path.length - 1, tx = v.path[v.wp][0], tz = v.path[v.wp][1], dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+    if (d < (last ? 0.15 : 0.45)){ v.wp++; if (v.oe && v.wp > v.tor) lass(v); return v.wp >= v.path.length; }
+    const spx = player.x - a.x, spz = player.z - a.z, spd = Math.hypot(spx, spz);
+    if (v.halt > 0){ v.halt -= dt; if (spd < 1.8) v.yaw = angLerp(v.yaw, Math.atan2(spx, spz), Math.min(1, dt*3)); return false; }
+    const lenk = v.durch > 0 ? [Math.atan2(dx, dz), 1] : geherLenk(a, dx/d, dz/d, d, t), want = lenk[0];
+    v.yaw = angLerp(v.yaw, want, Math.min(1, dt*5)); const st = Math.min(d, a.speed*lenk[1]*dt*Math.max(0.25, Math.cos(want - v.yaw)));
+    const r = geherSetz(a, a.x + Math.sin(v.yaw)*st, a.z + Math.cos(v.yaw)*st, t, v.durch > 0), nx = r[0] - g.position.x, nz = r[1] - g.position.z, moved = Math.hypot(nx - v.x, nz - v.z); v.x = nx; v.z = nz; a.x = r[0]; a.z = r[1];
+    v.durch = Math.max(0, v.durch - dt); v.stuck = moved < st*0.3 ? v.stuck + dt : lenk[1] < 0.3 ? v.stuck + dt*0.4 : Math.max(0, v.stuck - dt);
+    if (v.stuck > 0.7 && spd < 1.3 && spx*dx + spz*dz > 0){ v.halt = 1.3; v.stuck = 0; return false; }   /* der Besucher steht im Weg: ruhig warten, bis er Platz macht */
+    if (v.stuck > 2.2){ v.stuck = 0;
+      if (last && d < 1.0) return true;                                   // fast am Platz, aber jemand steht davor: von hier aus hinsetzen
+      const dir = v.st === 'in' ? 1 : -1, alt = v.oe;
+      if (alt && v.wp <= v.tor){ lass(v); const o = nimm(v, dir, v.x, alt);   // eine andere Öffnung nehmen
+        if (o){ if (dir > 0) los(v, 'in', hin(v.side, o).concat([[o.x, 1.15], fuss(v.seat)]), 5, v.z > 2.15 ? 4 : 5); else los(v, 'out', [[o.x, 1.15]].concat(weg(v.side, o)), 1, v.z < 2.15 ? 0 : 1); return false; }
+        alt.dir = dir; alt.n++; v.oe = alt; }
+      if (Math.hypot(player.x - a.x, player.z - a.z) > 1.4) v.durch = 1.6; }   // sonst: an den anderen vorbeischieben
+    return false; };
   const H = new THREE.Vector3(), Dv = new THREE.Vector3();
   const tkL = LEB.takt({ d:TAU/1.6, form:'zug', hin:0.5, zahl:[3, 6], pause:[1.5, 3.0], seed:71 });   /* Schwamm ausspülen: ein paar Mal tunken, dann ruhen */
-  anims.push((t, dt) => { g.updateWorldMatrix(true, false);
-    for (const v of vis){ const p = v.p; v.t -= dt;
-      if (v.st === 'off'){ if (v.t > 0) continue; const fr = SEATS.filter(q => !q.busy); if (!fr.length){ v.t = 3; continue; }
-        const q = v.i === 0 ? (fr.find(s => s.yaw !== 0) || fr[0]) : fr[Math.floor(rr()*fr.length)]; takeSeat(v, q); v.side = rr() < 0.5 ? -1 : 1;
-        v.x = v.side*10; v.z = 4.1; v.yaw = -v.side*Math.PI/2; v.path = [[v.side*1.3, 3.3], [0, 2.6], [0, 1.0], [q.fx, q.fz]]; v.wp = 0; v.st = 'in'; p.g.visible = true; standPose(p); sitBlend(p, 0); }
-      if (v.st === 'in' && walk(v, dt)){ v.st = 'down'; v.k = 0; standPose(p); }
-      if (v.st === 'down'){ v.k = Math.min(1, v.k + dt/1.1); const q = v.seat, b = sstep(0.3, 1, v.k); v.yaw = angLerp(v.yaw, q.yaw, Math.min(1, dt*6)); v.x = q.fx + (q.x - q.fx)*b; v.z = q.fz + (q.z - q.fz)*b; sitBlend(p, b);
+  anims.push((t, dt) => { g.updateWorldMatrix(true, false); HIND.frisch(t);
+    for (const v of vis){ const p = v.p, a = v.ag; v.t -= dt; let go = false;
+      if (v.st === 'off'){ a.da = false; v.col.r = 0; if (v.t > 0) continue; const fr = SEATS.filter(q => !q.busy); if (!fr.length){ v.t = 3; continue; }
+        const q = v.i === 0 ? (fr.find(s => s.yaw !== 0) || fr[0]) : fr[Math.floor(rr()*fr.length)], o = nimm(v, 1, q.fx); if (!o){ v.t = 1.5; continue; }
+        let sd = seite(); const platz = s => { const p0 = hin(s, o)[0], X = wx(p0[0]), Z = wz(p0[1]); return Math.hypot(player.x - X, player.z - Z) > 2.5 && !GEHER.some(b => b !== a && b.da && b.live > t - 0.3 && Math.hypot(b.x - X, b.z - Z) < 1.3); };
+        if (!platz(sd)){ sd = -sd; if (!platz(sd)){ lass(v); v.t = 1; continue; } }   /* am Startpunkt steht schon jemand: von der anderen Seite kommen oder kurz warten */
+        takeSeat(v, q); v.side = sd; los(v, 'in', hin(v.side, o).concat([[o.x, 1.15], fuss(q)]), 5, 1); v.x = v.path[0][0]; v.z = v.path[0][1]; a.x = wx(v.x); a.z = wz(v.z); v.yaw = Math.PI; v.mv = 0; p.g.visible = true; standPose(p); sitBlend(p, 0); }
+      if (v.st === 'in'){ go = !(v.halt > 0); if (geh(v, dt, t)){ go = false; lass(v); v.st = 'down'; v.k = 0; v.x0 = v.x; v.z0 = v.z; standPose(p); } }
+      if (v.st === 'down'){ v.k = Math.min(1, v.k + dt/1.1); const q = v.seat, b = sstep(0.3, 1, v.k); v.yaw = angLerp(v.yaw, q.yaw, Math.min(1, dt*6)); v.x = v.x0 + (q.x - v.x0)*b; v.z = v.z0 + (q.z - v.z0)*b; sitBlend(p, b);
         if (v.k >= 1){ v.st = 'sit'; v.t = 12 + rr()*16; } }
       if (v.st === 'sit'){ sitBlend(p, 1);
         // mit dem nächsten Nachbarn auf der Bank plaudern
@@ -6531,11 +6608,17 @@ function buildLatrine(){
         if (v.i === 0){ // den Schwamm im fliessenden Wasser ausspülen
           tkL.bei(t, p); const q = v.seat, dip = 1 - tkL.k, c = Math.cos(q.yaw), sn = Math.sin(q.yaw); H.set(q.x + sn*0.62 + c*0.3, 0.35 + dip*0.15, q.z + c*0.62 - sn*0.3); g.localToWorld(H); Dv.set(sn*0.5, 1.2, c*0.5).normalize(); gripAt(p, 1, H, Dv); p.spine.rotation.x = 0.25; if (!talk) LEB.schau(p, H); }
         else { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.5 - gst - v.tw*0.4, 0, 0.2); p.arms[1].el.rotation.x = -0.6 - v.tw*0.6; }
-        if (v.t <= 0){ p.face.talk = 0; v.tw = 0; v.st = 'up'; v.k = 1; for (const a of p.arms){ a.sh.quaternion.identity(); a.sh.rotation.set(0, 0, 0); a.el.rotation.x = -0.3; } p.spine.rotation.x = 0; } }
+        /* aufstehen: erst wenn eine Öffnung frei ist und niemand direkt vor den Füssen steht */
+        if (v.t <= 0){ const q = v.seat, vorn = Math.hypot(player.x - wx(q.fx), player.z - wz(q.fz)) < 0.85 || GEHER.some(o => o !== a && o.da && o.live > t - 0.3 && Math.hypot(o.x - wx(q.fx), o.z - wz(q.fz)) < 0.6);
+          if (vorn || !nimm(v, -1, q.fx)) v.t = 1.2; else { p.face.talk = 0; v.tw = 0; v.st = 'up'; v.k = 1; for (const ar of p.arms){ ar.sh.quaternion.identity(); ar.sh.rotation.set(0, 0, 0); ar.el.rotation.x = -0.3; } p.spine.rotation.x = 0; } } }
       if (v.st === 'up'){ v.k = Math.max(0, v.k - dt/1.0); const q = v.seat, b = sstep(0, 0.7, v.k); v.x = q.fx + (q.x - q.fx)*b; v.z = q.fz + (q.z - q.fz)*b; sitBlend(p, b);
-        if (v.k <= 0){ q.busy = null; v.seat = null; v.side = rr() < 0.5 ? -1 : 1; v.path = [[0, 1.0], [0, 2.6], [v.side*1.3, 3.3], [v.side*10, 4.1]]; v.wp = 0; v.st = 'out'; } }
-      if (v.st === 'out' && walk(v, dt)){ v.st = 'off'; v.t = 3 + rr()*9; p.g.visible = false; }
-      p.g.position.set(v.x, 0, v.z); p.g.rotation.y = v.yaw; v.col.x = wx(v.x); v.col.z = wz(v.z); v.col.r = p.g.visible && (v.st === 'in' || v.st === 'out') ? 0.3 : 0; }
+        if (v.k <= 0){ q.busy = null; v.seat = null; v.side = seite(); const o = v.oe; los(v, 'out', [[o.x, 1.15]].concat(weg(v.side, o)), 1, 0); } }
+      if (v.st === 'out'){ go = !(v.halt > 0); if (geh(v, dt, t)){ go = false; lass(v); v.st = 'off'; v.t = 3 + rr()*9; p.g.visible = false; } }
+      const unterwegs = v.st === 'in' || v.st === 'out'; v.mv += ((go ? 1 : 0) - v.mv)*Math.min(1, dt*6);
+      if (unterwegs){ v.gait += dt*6.5*v.mv; walkPose(p, v.gait, 1, 0.42*v.mv, v.mv > 0.2); }
+      const X = wx(v.x), Z = wz(v.z), drin = v.z < 2.05 && Math.abs(v.x) < 3.9;
+      p.g.position.set(v.x, drin ? 0 : groundH(X, Z) - g.position.y, v.z); p.g.rotation.y = v.yaw;
+      a.x = X; a.z = Z; a.yaw = v.yaw; a.mv = v.mv; a.live = t; a.da = p.g.visible && v.st !== 'sit'; v.col.x = X; v.col.z = Z; v.col.r = p.g.visible && unterwegs ? 0.3 : 0; }
   });
   wallSeg(g, -W/2, -D/2 + 0.15, W/2, -D/2 + 0.15, 0.2); for (const sx of [-1, 1]) wallSeg(g, sx*(W/2 - 0.15), -D/2, sx*(W/2 - 0.15), D/2, 0.2);
   wallSeg(g, -W/2 + 0.6, -D/2 + 0.6, W/2 - 0.6, -D/2 + 0.6, 0.35); for (const sx of [-1, 1]) wallSeg(g, sx*(W/2 - 0.6), -D/2 + 0.6, sx*(W/2 - 0.6), 1.3, 0.35);
@@ -7028,49 +7111,20 @@ function buildTownsfolk(){
     { skin:'#d4a07a', hair:'#7a4a22', cloth:'#3a5a8a', sandals:true }, { skin:'#c48f6c', hair:'#3a2616', female:true, bun:true, cloth:'#5a6a3a', long:true, palla:'#d8c8a8', sandals:true },
     { skin:'#a87050', hair:'#2b1d12', cloth:'#c8402a', armor:true, galea:true, crest:false, sandals:true }, { skin:'#c99068', hair:'#5a3a22', cloth:'#c8a060', sandals:true, apron:'#e8dcc0' },
     { skin:'#b07a58', hair:'#a8a29a', female:true, bun:true, cloth:'#7a5a8a', long:true, palla:'#a87a5a', sandals:true }, { skin:'#d0996e', hair:'#3a2616', toga:'#f2efe6', cloth:'#ece6d8', sandals:true } ];
-  const NW = HQ ? 22 : 14, people = [];
+  const NW = HQ ? 22 : 14, people = [], belegt = new Set();
   const salve = canvasTex(256, 112, (x, W, H) => { x.fillStyle = '#fffdf7'; x.strokeStyle = '#2b2118'; x.lineWidth = 6; x.beginPath(); x.roundRect ? x.roundRect(6, 6, W - 12, H - 30, 26) : x.rect(6, 6, W - 12, H - 30); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(W/2 - 14, H - 26); x.lineTo(W/2, H - 4); x.lineTo(W/2 + 14, H - 26); x.fill(); x.fillStyle = '#2b2118'; x.font = 'bold 50px Fredoka, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Salve!', W/2, (H - 24)/2 + 4); });
   for (let i=0;i<NW;i++){ const kid = i % 7 === 6 && people.length, o = kid ? { scale:0.72, skin:CA.skin[i % 3], hair:CA.hair[i % 5], cloth:['#c8b890', '#e0c0c8', '#a8c0d8'][i % 3], sandals:true } : OUT[i % OUT.length];
     const p = makePerson(o), g = new THREE.Group(); g.add(p.root); scene.add(g); p.g = g;
-    const n0 = nodes[Math.floor(rr()*nodes.length)], par = kid ? people[people.length - 1] : null, [x0, z0] = par ? [par.x + 0.7, par.z] : G.N[n0];   // Kinder beginnen neben den Eltern
+    let n0 = nodes[Math.floor(rr()*nodes.length)]; for (let k = 0; k < 40 && belegt.has(n0); k++) n0 = nodes[Math.floor(rr()*nodes.length)]; const par = kid ? people[people.length - 1] : null, [x0, z0] = par ? [par.x + 0.7, par.z] : G.N[n0]; if (!par) belegt.add(n0);   // Kinder beginnen neben den Eltern
     const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map:salve, transparent:true, depthWrite:false })); bub.scale.set(0.7, 0.3, 1); bub.position.set(0, 2.2, 0); bub.visible = false; g.add(bub);
     const loaf = mk(new THREE.SphereGeometry(0.08, 10, 8).scale(1, 0.6, 1), breadMat(), p.arms[1].hand, 0, -0.08, 0.05); loaf.visible = false;
     const w = { p, g, x:x0, z:z0, yaw:rr()*TAU, node:n0, path:[], wp:0, mode:'wait', t:1 + rr()*4, place:null, speed:kid ? 1.25 : 0.95 + rr()*0.25, lane:(0.55 + rr()*0.5),
-      col:{ x:x0, z:z0, r:0.3 }, trail:[], stuck:0, gait:0, mv:0, follow:kid ? people[people.length - 1] : null, chat:null, chatT:0, greetT:0, bub, loaf, fade:1, rr:mulberry32(99 + i*13) };
-    colliders.push(w.col); people.push(w); }
-  // Hindernisse nach Ort sortiert (Raster mit 4 m Feldern), damit das Vorausschauen schnell geht; die Passanten selbst sind nicht drin
-  const PCOL = new Set(people.map(w => w.col)), GRID = new Map(), NONE = [], CS = 4, BX = CITY.hw + 8, BZ = CITY.hl + 8; let gridT = -9;
-  const gkey = (x, z) => Math.floor(x/CS)*65537 + Math.floor(z/CS);
-  const rebuild = () => { GRID.clear(); for (const c of colliders){ if (PCOL.has(c) || !(c.r > 0)) continue; const m = c.r + 1.2, seg = c.ax !== undefined;
-      const x0 = Math.max(-BX, (seg ? Math.min(c.ax, c.bx) : c.x) - m), x1 = Math.min(BX, (seg ? Math.max(c.ax, c.bx) : c.x) + m), z0 = Math.max(-BZ, (seg ? Math.min(c.az, c.bz) : c.z) - m), z1 = Math.min(BZ, (seg ? Math.max(c.az, c.bz) : c.z) + m);
-      for (let x = Math.floor(x0/CS)*CS; x <= x1; x += CS) for (let z = Math.floor(z0/CS)*CS; z <= z1; z += CS){ const k = gkey(x + 0.5, z + 0.5); let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(c); } } };
-  const dist = (c, x, z) => { if (c.ax === undefined) return Math.hypot(x - c.x, z - c.z); const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let u = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; return Math.hypot(x - c.ax - ex*u, z - c.az - ez*u); };
-  const clear = (x, z, rad) => { for (const c of GRID.get(gkey(x, z)) || NONE) if (c.r > 0 && dist(c, x, z) < c.r + rad) return false; return true; };
-  const pushOutG = (x, z, rad) => { for (let it=0; it<2; it++) for (const c of GRID.get(gkey(x, z)) || NONE){ if (!(c.r > 0)) continue; const m = c.r + rad;
-      let px, pz; if (c.ax === undefined){ px = c.x; pz = c.z; } else { const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let u = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; px = c.ax + ex*u; pz = c.az + ez*u; }
-      const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < m && d > 1e-5){ x = px + dx/d*m; z = pz + dz/d*m; } } return [x, z]; };
-  const others = w => people.filter(o => o !== w && o.g.visible && o !== w.follow && o.follow !== w);
-  // Vorausschauen: Richtung und Tempo für den nächsten Schritt
-  const free = (w, a) => { const sx = Math.sin(a), sz = Math.cos(a); return clear(w.x + sx*0.45, w.z + sz*0.45, 0.3) && clear(w.x + sx*0.9, w.z + sz*0.9, 0.3); };
-  const steer = (w, fx, fz, d) => { const rx = -fz, rz = fx; let sx = 0, sz = 0, slow = 1;
-    const consider = (ox, oz, ovx, ovz, rad) => { const ax = ox - w.x, az = oz - w.z; if (ax > 4 || ax < -4 || az > 4 || az < -4) return;
-      const ahead = ax*fx + az*fz; if (ahead < -0.1 || Math.hypot(ax, az) > 4) return;
-      const rvx = ovx - fx*w.speed, rvz = ovz - fz*w.speed, rv2 = rvx*rvx + rvz*rvz, tc = rv2 > 1e-4 ? Math.max(0, Math.min(3, -(ax*rvx + az*rvz)/rv2)) : 0;
-      const cx = ax + rvx*tc, cz = az + rvz*tc, dm = Math.hypot(cx, cz), lim = 0.8 + rad;
-      if (dm < lim){ const urg = (lim - dm)/lim*(1 - tc/3.3), s = cx*rx + cz*rz > 0.2 ? -1 : 1; sx += rx*s*urg*1.8; sz += rz*s*urg*1.8; }
-      const side = ax*rx + az*rz; if (ahead > 0 && ahead < 1.4 && Math.abs(side) < 0.55 + rad) slow = Math.min(slow, Math.max(0.15, (ahead - 0.55)/0.85)); };
-    for (const o of others(w)){ const v = o.mv > 0.3 ? o.speed : 0; consider(o.x, o.z, Math.sin(o.yaw)*v, Math.cos(o.yaw)*v, 0); }
-    consider(player.x, player.z, 0, 0, 0.15);
-    let hx = fx + sx, hz = fz + sz; const hl = Math.hypot(hx, hz) || 1; let want = Math.atan2(hx/hl, hz/hl);
-    if (d > 0.9 && !free(w, want)){ const pref = sx*rx + sz*rz < -0.05 ? 1 : -1;   // −1: rechts herum
-      for (const k of [0.35, 0.7, 1.05, 1.4]){ if (free(w, want + pref*k)){ want += pref*k; break; } if (free(w, want - pref*k)){ want -= pref*k; break; } } }
-    return [want, slow]; };
-  // Nach dem Schritt: nicht in Wände, nicht in andere Leute und nicht in den Spieler hinein
-  const settle = (w, x, z) => { [x, z] = pushOutG(x, z, 0.33);
-    for (const o of others(w)){ const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 1e-4){ x = o.x + dx/d*0.62; z = o.z + dz/d*0.62; } }
-    { const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 1e-4){ x = player.x + dx/d*0.75; z = player.z + dz/d*0.75; } }
-    return pushOutG(x, z, 0.33); };
+      col:{ x:x0, z:z0, r:0.3, geher:true }, trail:[], stuck:0, gait:0, mv:0, follow:kid ? people[people.length - 1] : null, chat:null, chatT:0, greetT:0, bub, loaf, fade:1, da:true, live:0, skip:false, halt:0, halts:0, rr:mulberry32(99 + i*13) };
+    colliders.push(w.col); people.push(w); GEHER.push(w); }
+  // Ausweichen und Hindernisse: gemeinsam mit allen anderen Gehenden (GEHER, HIND, geherLenk, geherSetz)
+  const clear = HIND.clear; let jetzt = 0;
+  const steer = (w, fx, fz, d) => geherLenk(w, fx, fz, d, jetzt), settle = (w, x, z) => geherSetz(w, x, z, jetzt);
   // Weg zum nächsten Ort planen: über die Knoten, rechts versetzt wie auf einer Fahrbahn (in schmalen Gassen weniger weit);
   // wer drinnen war, geht zuerst durch die Tür wieder hinaus
   const plan = w => { const cand = places.filter(pl => !pl.busy && pl !== w.place); const pl = cand.length && w.rr() < 0.8 ? cand[Math.floor(w.rr()*cand.length)] : null;
@@ -7084,11 +7138,11 @@ function buildTownsfolk(){
       let bx = ux + vx, bz = uz + vz; const bl = Math.hypot(bx, bz); if (bl < 1e-3) continue; bx /= bl; bz /= bl;
       const cs = Math.max(0.7, lu > 1e-3 ? bx*ux + bz*uz : bx*vx + bz*vz), lane = Math.max(0, Math.min(w.lane, (G.W[ids[k]] || 3)/2 - 0.62))/cs;
       pts[k][0] -= bz*lane; pts[k][1] += bx*lane; }
-    if (pl){ if (pl.via) pts.push(...pl.via.map(q => q.slice())); pts.push([pl.x, pl.z]); pl.busy = w; } w.place = pl; w.path = out.map(q => q.slice()).concat(pts); w.wp = 0; w.mode = 'walk'; w.stuck = 0; };
+    if (pl){ if (pl.via) pts.push(...pl.via.map(q => q.slice())); pts.push([pl.x, pl.z]); pl.busy = w; } w.place = pl; w.path = out.map(q => q.slice()).concat(pts); w.wp = 0; w.mode = 'walk'; w.stuck = 0; w.skip = false; w.halts = 0; w.halt = 0; };
   const V = new THREE.Vector3(), PL = new THREE.Vector3();
   const armsDown = p => { for (const a of p.arms){ a.sh.quaternion.identity(); a.sh.rotation.set(0, 0, 0); a.el.rotation.x = -0.25; freeHand(p, p.arms.indexOf(a)); } };
   anims.push((t, dt) => {
-    if (t - gridT > 0.5 || t < gridT){ gridT = t; rebuild(); }
+    HIND.frisch(t); jetzt = t;
     for (const w of people){ const p = w.p; let go = false, tx = w.x, tz = w.z;
       // Kinder gehen neben der Mutter oder dem Vater her, auf der Seite, wo Platz ist (sonst dahinter);
       // sind sie zurückgeblieben, gehen sie den Weg nach, den die Eltern gegangen sind
@@ -7098,23 +7152,26 @@ function buildTownsfolk(){
           const q = f.trail[Math.min(f.trail.length - 1, bi + 1)]; tx = q[0]; tz = q[1]; }
         go = Math.hypot(tx - w.x, tz - w.z) > 0.35 && f.fade > 0.5; w.fade = f.fade; }
       else if (w.mode === 'walk'){ const [px, pz] = w.path[w.wp]; tx = px; tz = pz; go = true;
-        if (Math.hypot(px - w.x, pz - w.z) < (w.wp === w.path.length - 1 ? 0.15 : 0.6)){ w.wp++; if (w.wp >= w.path.length){ go = false; if (w.place){ w.mode = 'act'; w.t = w.place.dur*(0.8 + w.rr()*0.5); w.act0 = t; } else { w.mode = 'wait'; w.t = 1 + w.rr()*4; } } } }
+        const dw = Math.hypot(px - w.x, pz - w.z);
+        if (dw < (w.wp === w.path.length - 1 && w.place ? 0.15 : dw < 1.7 && (!clear(px, pz, 0.36) || geherBesetzt(w, px, pz, jetzt)) ? 1.7 : 0.6)){ w.wp++; w.halts = 0; if (w.wp >= w.path.length){ go = false; if (w.place){ w.mode = 'act'; w.t = w.place.dur*(0.8 + w.rr()*0.5); w.act0 = t; } else { w.mode = 'wait'; w.t = 1 + w.rr()*4; } } } }
       else if (w.mode === 'act' || w.mode === 'wait' || w.mode === 'chat'){ w.t -= dt; if (w.t <= 0){ if (w.place) w.place.busy = null; if (w.chat){ w.chat.chat = null; w.chat = null; } w.loaf.visible = w.mode === 'act' && w.place && w.place.act === 'buy' ? true : w.loaf.visible && w.rr() < 0.6; plan(w); } }
       // Begegnung: zwei, die sich nahe kommen, bleiben manchmal stehen und plaudern
-      if (!w.follow && w.mode === 'walk' && !w.chat && w.chatT < t) for (const o of people){ if (o === w || o.follow || o.mode !== 'walk' || o.chat || Math.hypot(o.x - w.x, o.z - w.z) > 1.6) continue;
+      if (!w.follow && w.mode === 'walk' && !w.chat && w.chatT < t) for (const o of people){ if (o === w || o.follow || o.mode !== 'walk' || o.chat || !o.da || Math.hypot(o.x - w.x, o.z - w.z) > 1.6) continue;
         w.chatT = o.chatT = t + 25; if (w.rr() < 0.5){ for (const q of [w, o]){ q.mode = 'chat'; q.t = 4 + q.rr()*3; q.chatWith = q === w ? o : w; if (q.place){ q.place.busy = null; q.place = null; } } w.chat = o; o.chat = w; } break; }
       // Den Spieler grüssen
-      const dpx = player.x - w.x, dpz = player.z - w.z, dp = Math.hypot(dpx, dpz), greet = dp < 2.6 && w.fade > 0.9 && w.mode !== 'act';
+      const dpx = player.x - w.x, dpz = player.z - w.z, dp = Math.hypot(dpx, dpz), greet = dp < 2.6 && w.fade > 0.9 && w.mode !== 'act' && !(w.follow && w.follow.mv > 0.3);
       if (greet && w.greetT < t - 8){ w.greetT = t; } const greeting = t - w.greetT < 2.2;
       if (greeting) go = false;
+      if (w.halt > 0){ w.halt -= dt; go = false; }   // kurz warten, bis der Weg frei wird
       // Bewegen mit Ausweichen
       if (go){ const dx = tx - w.x, dz = tz - w.z, d = Math.hypot(dx, dz) || 1e-6, [want, slow] = steer(w, dx/d, dz/d, d);
-        w.yaw = angLerp(w.yaw, want, Math.min(1, dt*4)); const st = Math.min(d, w.speed*slow*dt*Math.max(0.2, Math.cos(want - w.yaw))*(w.follow ? Math.min(1.4, d + 0.3) : 1));
-        const r = settle(w, w.x + Math.sin(w.yaw)*st, w.z + Math.cos(w.yaw)*st), moved = Math.hypot(r[0] - w.x, r[1] - w.z); w.x = r[0]; w.z = r[1];
-        if (!w.follow){ w.stuck = moved < st*0.3 ? w.stuck + dt : slow < 0.3 ? w.stuck + dt*0.3 : Math.max(0, w.stuck - dt); if (w.stuck > 2.0){ if (w.place){ w.place.busy = null; w.place = null; } w.mode = 'wait'; w.t = 0.5; w.stuck = 0; } }
+        w.yaw = angLerp(w.yaw, want, Math.min(1, dt*4)); const st = Math.min(d, w.speed*slow*dt*Math.max(0.2, Math.cos(want - w.yaw))*(w.follow ? (Math.hypot(w.follow.x - w.x, w.follow.z - w.z) > 2.2 ? 1.7 : Math.min(1.4, d + 0.3)) : 1));
+        const nx = w.x + Math.sin(w.yaw)*st, nz = w.z + Math.cos(w.yaw)*st, r = w.follow && w.stuck > 1.2 ? geherSetz(w, nx, nz, jetzt, true) : settle(w, nx, nz), moved = Math.hypot(r[0] - w.x, r[1] - w.z); w.x = r[0]; w.z = r[1];
+        if (!w.follow){ w.stuck = moved < st*0.3 ? w.stuck + dt : slow < 0.3 ? w.stuck + dt*0.3 : Math.max(0, w.stuck - dt); if (w.stuck > 0.9 && w.halts < 2){ w.halts++; w.halt = 0.9 + w.halts*0.4; w.stuck = 0.5; }
+          else if (w.stuck > 2.0){ if (!w.skip && w.wp < w.path.length - 1 && d < 3){ w.skip = true; w.wp++; w.stuck = 0.6; } else { if (w.place){ w.place.busy = null; w.place = null; } w.mode = 'wait'; w.t = 0.5; w.stuck = 0; } } }
         else { // ein Kind, das irgendwo hängen bleibt, holt die Eltern wieder ein
           w.stuck = moved < st*0.3 ? w.stuck + dt : Math.max(0, w.stuck - dt); const f = w.follow, bx = f.x - Math.sin(f.yaw)*0.8, bz = f.z - Math.cos(f.yaw)*0.8;
-          if ((w.stuck > 3 || Math.hypot(f.x - w.x, f.z - w.z) > 8) && clear(bx, bz, 0.4)){ w.x = bx; w.z = bz; w.stuck = 0; } } }
+          if ((w.stuck > 3 || Math.hypot(f.x - w.x, f.z - w.z) > 8) && clear(bx, bz, 0.4) && !geherSicht(w.x, w.g.position.y + 0.8, w.z) && !geherSicht(bx, w.g.position.y + 0.8, bz)){ w.x = bx; w.z = bz; w.stuck = 0; } } }
       else if (w.mode === 'act' && w.place) w.yaw = angLerp(w.yaw, w.place.ry, Math.min(1, dt*3));
       else if (w.mode === 'chat' && w.chatWith) w.yaw = angLerp(w.yaw, Math.atan2(w.chatWith.x - w.x, w.chatWith.z - w.z), Math.min(1, dt*3));
       else if (greeting) w.yaw = angLerp(w.yaw, Math.atan2(dpx, dpz), Math.min(1, dt*4));
@@ -7124,7 +7181,7 @@ function buildTownsfolk(){
       // Hineingehen: am Eingang verschwinden und später wieder herauskommen
       const inside = w.mode === 'act' && w.place && w.place.act === 'enter';
       w.fade = w.follow ? w.follow.fade : inside ? Math.max(Math.max(0, 1 - (t - w.act0)/0.7), Math.max(0, 1 - w.t/0.7)) : 1;
-      w.g.visible = w.fade > 0.5;
+      w.g.visible = w.da = w.fade > 0.5; w.live = t;
       { const dk = onDeck(w.x, w.z); w.g.position.set(w.x, dk !== null ? dk : groundH(w.x, w.z), w.z); } w.g.rotation.y = w.yaw; w.col.x = w.x; w.col.z = w.z; w.col.r = w.fade > 0.5 ? 0.3 : 0;
       if (!w.g.visible) continue;
       walkPose(p, w.gait, 1, 0.42*w.mv, w.mv > 0.2 && !greeting);
@@ -8666,12 +8723,15 @@ addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camer
 function zoned(fn, R, center){
   return function(...args){
     const z = { members:[], R:R || 48, active:true, center:new THREE.Vector3(), radius:0 };
-    const c0 = scene.children.length, a0 = anims.length, prev = curZone; curZone = z;
+    const c0 = scene.children.length, a0 = anims.length, k0 = colliders.length, prev = curZone; curZone = z;
     let res; try { res = fn.apply(this, args); } finally { curZone = prev; }
     const made = []; for (let i = c0; i < scene.children.length; i++){ const o = scene.children[i]; made.push(o); if (!o.userData.keep) z.members.push(o); }
     const lights = []; for (const m of z.members) m.traverse(o => { if (o.isLight) lights.push(o); });
     for (const l of lights){ l.updateWorldMatrix(true, false); scene.attach(l); l.userData.keep = true; }
-    for (let i = a0; i < anims.length; i++){ const f = anims[i]; anims[i] = (t, dt) => { if (z.active) f(t, dt); }; }
+    /* Bewegliche Hindernisse (Tiere, Wagen, Soldaten) entstehen am Nullpunkt und werden erst von der Bewegung ihrer Szene an ihren Platz gesetzt.
+       Solange die Szene noch nie lief, wirken sie nicht: sonst liegt ein unsichtbares Hindernis mitten auf der Kreuzung in der Stadtmitte. */
+    const ruh = anims.length > a0 ? colliders.slice(k0).filter(c => c.ax === undefined && c.x === 0 && c.z === 0 && c.r > 0).map(c => [c, c.r]) : []; for (const q of ruh) q[0].r = 0;
+    for (let i = a0; i < anims.length; i++){ const f = anims[i]; anims[i] = (t, dt) => { if (!z.active) return; if (ruh.length){ for (const q of ruh) q[0].r = q[1]; ruh.length = 0; } f(t, dt); }; }
     if (center){ z.center.set(center[0], groundH(center[0], center[1]), center[1]); z.radius = 6; }
     else if (made.length){ const box = new THREE.Box3(), sph = new THREE.Sphere(); for (const m of (z.members.length ? z.members : made)){ m.updateWorldMatrix(true, true); box.expandByObject(m); }
       if (!box.isEmpty()){ box.getBoundingSphere(sph); z.center.copy(sph.center); z.radius = Math.min(sph.radius, 45); } }
