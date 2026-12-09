@@ -1483,7 +1483,7 @@ const P = {
   romulus:[111, 60], gruendung:[100.6, -57.5], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
   toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[9.6, -3.6], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
-  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.4, -8.4], amphitheater:[68.5, 50],
+  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.0, -1.2], amphitheater:[68.5, 50],
   aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.56, -15.6], latrine:[16, -24.2]
 };
 const START = { x:0, z:104, yaw:0 };
@@ -1604,7 +1604,7 @@ function drawMinimapBase(){
   for (const b of CITY_BLOCKS) box(b.x0, b.z0, b.x1, b.z1, '#c0583a');
   c.strokeStyle = '#9a948a'; for (const [a, b, w] of STREETS){ c.lineWidth = Math.max(1.5, w*MSC); c.beginPath(); c.moveTo(...w2m(a[0], a[1])); c.lineTo(...w2m(b[0], b[1])); c.stroke(); }
   box(FORUM.cx - FORUM.hw, FORUM.cz - FORUM.hl, FORUM.cx + FORUM.hw, FORUM.cz + FORUM.hl, '#f2ecdc');
-  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0], INSULA[1], 5, 4], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], TH_W + 0.2, TH_D + 0.2], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
+  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0] + 1.65, INSULA[1], 6.65, 4], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], TH_W + 0.2, TH_D + 0.2], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
     box(x - hw, z - hl, x + hw, z + hl, '#b04a30');
   box(THERMEN[0] + TH_POOL.x0, THERMEN[1] + TH_POOL.z0, THERMEN[0] + TH_POOL.x1, THERMEN[1] + TH_POOL.z1, '#6aa08a');
   c.fillStyle = '#e0cc9a'; c.strokeStyle = '#8a6a42'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(...w2m(AMPHI.x, AMPHI.z), AMPHI.rx*MSC, AMPHI.rz*MSC, 0, 0, TAU); c.fill(); c.stroke();
@@ -3612,7 +3612,17 @@ function makeCrow(){ const g = new THREE.Group(), m = M('#18181c', { tex:null, r
 
 const DECKS = [];
 /* Begehbare Flächen über dem Boden (Böden, Stufen); { fn } rechnet die Höhe selbst aus (oder null). Eine Rampe { ramp:{ axis:'x'|'z', a0, a1, y0, y1 } } steigt gleichmässig an: so klettert man Leitern hinauf. */
-function onDeck(x, z){ for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; } if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1){   /* die Kanten gehören dazu: zwischen zwei Flächen, die aneinanderstossen, bleibt so kein Spalt */ if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); return r.y0 + (r.y1 - r.y0)*u; } return d.y; } } return null; }
+/* Stockwerke: Böden mit lv:true zählen nur, wenn man sie von der jetzigen Fusshöhe aus erreicht (höchstens 0.8 m höher). So geht man unter einem
+   oberen Stockwerk durch und steigt über Treppen hinauf. ref = Fusshöhe dessen, der fragt (beim Besucher ETAGE.y); ohne ref gilt das Gelände:
+   Leute und Tiere bleiben so am Boden. Hindernisse mit y0/y1 gelten nur auf dieser Höhe. */
+const ETAGE = { y:null };
+function onDeck(x, z, ref){ let best = null;
+  for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; }
+    if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1){   /* die Kanten gehören dazu: zwischen zwei Flächen, die aneinanderstossen, bleibt so kein Spalt */
+      let h = d.y; if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); h = r.y0 + (r.y1 - r.y0)*u; }
+      if (!d.lv) return h;
+      const r0 = ref !== undefined && ref !== null ? ref : groundH(x, z); if (h > r0 + 0.8) continue; if (best === null || h > best) best = h; } }
+  return best; }
 function onRamp(x, z){ for (const d of DECKS) if (d.ramp && !d.ramp.stairs && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) return true; return false; }
 function makeGate(rc, lz){
   const HMt = houseMats(), [gx0, gz0] = rcW(rc, rc.hw + 0.25, lz), gate = new THREE.Group(); gate.position.set(gx0, groundH(gx0, gz0), gz0); gate.rotation.y = rc.yaw + Math.PI/2 + 0.05; scene.add(gate);
@@ -5082,37 +5092,172 @@ function buildTemple(){
 
 /* ===================== DIE INSULA (GEBÄUDE) ===================== */
 function buildInsulaHouse(){
-  const R = romMats(), g = keep(grp(INSULA[0], INSULA[1])); g.rotation.y = -Math.PI/2;   // lokale +z zeigt nach Westen (Strasse)
-  const W = 8, D = 10, G0 = 3.4, F = 2.8;
-  // Erdgeschoss aus Ziegeln mit drei Läden, darüber verputzte Stockwerke, oben ein Geschoss aus Holz
-  const front = archWall(W, G0, 0.4, [[-2.6, 1.0, 2.7], [0, 1.0, 2.7], [2.6, 1.0, 2.7]]); mk(front, R.brick, g, 0, 0, D/2 - 0.2);
-  wbox(g, W, G0, 0.4, R.brick, 0, 0, -D/2 + 0.2, 0, 2); for (const sx of [-1, 1]) wbox(g, 0.4, G0, D - 0.8, R.brick, sx*(W/2 - 0.2), 0, 0, 0, 2);   /* die Seitenmauern stehen zwischen Front und Rückwand: an den Ecken überdeckt sich nichts (sonst flimmern dort die Ziegel) */
-  for (const sx of [-1.3, 1.3]) wbox(g, 0.25, G0, 2.6, R.brick, sx, 0, D/2 - 1.5, 0, 2);
-  wbox(g, W - 0.8, 0.06, 2.6, R.dark, 0, 0.02, D/2 - 1.5, 0, 2); wbox(g, W - 0.8, 0.1, 2.6, R.wood, 0, G0 - 0.12, D/2 - 1.5, 0, 2); wbox(g, W - 0.8, G0, 0.2, R.plaster, 0, 0, D/2 - 2.9, 0, 2);
-  for (let f=0; f<3; f++){ const y = G0 + f*F, top = f === 2, mat = top ? R.wood : (f ? R.plaster : R.ochre);
-    wbox(g, W, F, D, mat, 0, y, 0, 0, top ? 1.2 : 2);
-    for (const [face, n, len] of [[0, 4, W], [1, 5, D], [2, 4, W], [3, 5, D]]) for (let i=0;i<n;i++){ const u = (i + 0.5)/n*len - len/2, ww = top ? 0.5 : 0.7, wh = top ? 0.8 : 1.1, yy = y + 0.9;
-      const [px, pz, ry] = face === 0 ? [u, D/2 + 0.01, 0] : face === 2 ? [u, -D/2 - 0.01, Math.PI] : face === 1 ? [W/2 + 0.01, u, Math.PI/2] : [-W/2 - 0.01, u, -Math.PI/2];
-      mk(new THREE.PlaneGeometry(ww, wh), R.dark, g, px, yy + wh/2, pz, 0, ry, 0);
-      if (!top) for (const sd of [-1, 1]) mk(new THREE.PlaneGeometry(ww/2, wh), R.wood, g, px + Math.cos(ry)*sd*ww*0.78, yy + wh/2, pz - Math.sin(ry)*sd*ww*0.78 + (face === 0 ? 0.005 : 0), 0, ry + sd*0.6, 0).material.side = THREE.DoubleSide; } }
-  // Holzbalkon im ersten Stock mit Wäsche
-  { const w = [part(new THREE.BoxGeometry(W - 0.6, 0.1, 1.0), '#6a4a2a', 0, G0 + F - 0.1, D/2 + 0.5)]; for (let i=0;i<9;i++) w.push(part(new THREE.BoxGeometry(0.05, 0.8, 0.05), '#5a3b22', -W/2 + 0.6 + i*(W - 1.2)/8, G0 + F + 0.35, D/2 + 0.98));
-    w.push(part(new THREE.BoxGeometry(W - 0.6, 0.06, 0.08), '#5a3b22', 0, G0 + F + 0.76, D/2 + 0.98)); for (const sx of [-W/2 + 0.4, W/2 - 0.4]) w.push(part(new THREE.BoxGeometry(0.12, 1.0, 0.12), '#4a301c', sx, G0 + F - 0.6, D/2 + 0.9)); vmesh(w, g);
-    const cl = ['#e8e0d0', '#8a3a2a', '#3a5a8a', '#e8d8a0']; cl.forEach((c, i) => mk(new THREE.PlaneGeometry(0.5, 0.7), M(c, { tex:'weave', side:THREE.DoubleSide }), g, -2.4 + i*1.5, G0 + F + 1.45, D/2 + 0.7, 0, 0.1*i, 0));
-    mk(new THREE.CylinderGeometry(0.008, 0.008, W - 1, 4).rotateZ(Math.PI/2), M('#c8b890', { tex:null }), g, 0, G0 + F + 1.82, D/2 + 0.7); }
-  gableRoof(g, W, D, 1.6, 0.4, G0 + 3*F, 0, 0, Math.PI/2);
-  // Eine Frau schüttelt ein Tuch aus dem Fenster
-  const wf = new THREE.Group(); wf.position.set(-1, G0 + F + 0.9, D/2 + 0.2); g.add(wf);
-  const wo = makePerson({ skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true, cloth:'#8a6a9a' }); wf.add(wo.root); wo.root.position.set(0, -0.8, -0.35);
-  const cloth = mk(new THREE.PlaneGeometry(0.5, 0.4, 4, 3), M('#e8dcc0', { tex:'weave', side:THREE.DoubleSide }), wf);
-  const W3 = new THREE.Vector3();
-  const tkI = LEB.takt({ d:TAU/7, form:'zug', hin:0.5, zahl:[4, 8], pause:[1.5, 3.5], seed:55 });   /* sie schüttelt das Tuch in kurzen Stössen aus und hält zwischendurch inne */
-  anims.push(t => { tkI.bei(t, wo); const s = tkI.k; for (const i of [0, 1]){ W3.set(i ? -0.18 : 0.18, 0.15 + s*0.05, 0.35); wf.localToWorld(W3); ikWorld(wo, i, W3); }
-    cloth.position.set(0, -0.05 + s*0.05, 0.4); cloth.rotation.set(0.4 + s*0.6, 0, (s*2 - 1)*0.1); wo.spine.rotation.x = 0.3; });
-  { g.updateWorldMatrix(true, false); wallSeg(g, -W/2, -D/2, W/2, -D/2, 0.25); wallSeg(g, -W/2, -D/2, -W/2, D/2, 0.25); wallSeg(g, W/2, -D/2, W/2, D/2, 0.25);
-    for (const sx of [-3.8, -1.3, 1.3, 3.8]) wallSeg(g, sx, D/2 - 2.9, sx, D/2, 0.2); wallSeg(g, -W/2, D/2 - 2.9, W/2, D/2 - 2.9, 0.2); }
+  /* Die Insula: ein Mietshaus mit vier Geschossen um einen Innenhof.
+     Unten Läden mit Zwischengeschoss, dahinter das Treppenhaus; im ersten Stock die beste Wohnung mit Balkon,
+     darüber die einfache Wohnung, zuoberst die Kammern aus Holz unter dem Dach.
+     Achsen des Hauses: x nach Osten, z nach Süden, Nullpunkt in der Mitte. Im Westen liegt die Gasse zum Forum (Läden), im Süden die Hauptstrasse (Eingang).
+     Alle Mauern und Böden sind Quader, die aneinanderstossen und sich nie überdecken: so flimmert nichts. Je Baustoff entsteht ein einziges Bauteil. */
+  const R = romMats(), OX = INSULA[0] + 1.65, OZ = INSULA[1], g = keep(grp(OX, OZ)), g0 = g.position.y;
+  const X0 = -6.65, X1 = 6.65, Z0 = -4, Z1 = 4;                    /* Aussenmasse */
+  const XR = -2.85, XS = -1.4, XC = -0.05, XG = 3.55, XE = 5.15;   /* Rückwand der Wohnungen, Treppenspindel, Hofkante, Kante und Wand des Ostgangs */
+  const ZL = -2.2, ZH = 0.9, ZG = 2.4, ZS = 2.5;                   /* Podest, Flur, Kante und Wand des Südgangs */
+  const F = [0.08, 4.5, 7.5, 10.3], MID = [2.29, 6.0, 8.9], HT = 12.9, HM = 2.4, SL = 0.42;   /* Fussböden, Treppenpodeste, Mauerkrone, Zwischengeschoss, Dachneigung */
+  const SHOPS = [-2.6, 0, 2.6];
+  const MAT = { brick:R.brick, ochre:R.ochre, plaster:R.plaster, wood:R.wood, tiles:R.tiles, dark:R.dark, red:R.red, ashlar:R.ashlar, cobble:R.cobble,
+    planke:M('#8a6a4a', { tex:'wood', rep:3 }), balken:M('#5a3f26', { tex:'wood' }), erde:M('#8a7458', { tex:'dirt' }) };
+  const B = {}, add = (k, geo) => { (B[k] || (B[k] = [])).push(geo); return geo; };
+  const box = (k, x0, x1, y0, y1, z0, z1, tile) => add(k, xf(boxUV(x1 - x0, y1 - y0, z1 - z0, tile || 2), (x0 + x1)/2, (y0 + y1)/2, (z0 + z1)/2));
+  /* Mauer entlang x (bei z = c) oder entlang z (bei x = c) mit Öffnungen [Mitte, Unterkante, halbe Breite, Höhe] */
+  const wall = (k, ax, a0, a1, y0, y1, c, th, holes, tile) => {
+    const put = (p, q, lo, hi) => { if (q - p < 0.005 || hi - lo < 0.005) return; if (ax === 'x') box(k, p, q, lo, hi, c - th/2, c + th/2, tile); else box(k, c - th/2, c + th/2, lo, hi, p, q, tile); };
+    let a = a0; for (const [m, b, hw, hh] of (holes || []).slice().sort((p, q) => p[0] - q[0])){ put(a, m - hw, y0, y1); put(m - hw, m + hw, y0, b); put(m - hw, m + hw, b + hh, y1); a = m + hw; } put(a, a1, y0, y1); };
+  /* Stab zwischen zwei Punkten (Handlauf, Strebe) */
+  const stabB = (k, a, b, d) => { const L = stabLage(a, b); add(k, xf(new THREE.BoxGeometry(d, L, d), (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z)); };
+  /* Begehbare Flächen und Hindernisse in Weltmassen; Höhen ab dem Boden des Hauses */
+  const wx = x => OX + x, wz = z => OZ + z;
+  const deck = (x0, x1, z0, z1, y, ramp) => DECKS.push(Object.assign({ x0:wx(x0), x1:wx(x1), z0:wz(z0), z1:wz(z1), lv:true },
+    ramp ? { ramp:{ axis:ramp[0], a0:ramp[0] === 'x' ? wx(ramp[1]) : wz(ramp[1]), a1:ramp[0] === 'x' ? wx(ramp[2]) : wz(ramp[2]), y0:g0 + ramp[3], y1:g0 + ramp[4], stairs:ramp[5] } } : { y:g0 + y }));
+  const seg = (ax, az, bx, bz, r, lo, hi) => colliders.push(Object.assign({ ax:wx(ax), az:wz(az), bx:wx(bx), bz:wz(bz), r }, lo === undefined ? {} : { y0:g0 + lo, y1:g0 + hi }));
+  const rund = (x, z, r, lo, hi) => colliders.push(Object.assign({ x:wx(x), z:wz(z), r }, lo === undefined ? {} : { y0:g0 + lo, y1:g0 + hi }));
+  /* Mauer als Hindernis mit Türlücken [Mitte, halbe Breite]. Die Lücke ist etwas weiter als die Tür, damit man bequem hindurchkommt. */
+  const mauer = (ax, c, a0, a1, r, gaps, lo, hi) => { const put = (p, q) => { if (q - p > 0.02){ if (ax === 'x') seg(p, c, q, c, r, lo, hi); else seg(c, p, c, q, r, lo, hi); } };
+    let a = a0; for (const [m, hw] of (gaps || []).slice().sort((p, q) => p[0] - q[0])){ put(a, m - hw - 0.15 - r); a = m + hw + 0.15 + r; } put(a, a1); };
+  const U = 3.5, O = 6.0;   /* Grenzen der Höhenbereiche: bis U gilt das Erdgeschoss (mit Zwischengeschoss), bis O der erste Stock, darüber die oberen Stockwerke */
+
+  /* ---------- Aussenmauern: unten Ziegel, dann Ocker, heller Putz, zuoberst Holz ---------- */
+  const SM = ['brick', 'ochre', 'plaster', 'planke'], SY = [-0.3, F[1], F[2], F[3], HT];
+  const WEST = [[], [[0.6, F[1], 0.6, 2.1], [2.6, F[1] + 0.9, 0.45, 1.1], [-2.5, F[1] + 0.9, 0.45, 1.1]],
+    [[-2.5, F[2] + 0.9, 0.4, 1.0], [0, F[2] + 0.9, 0.4, 1.0], [2.5, F[2] + 0.9, 0.4, 1.0]], [[-2.5, F[3] + 0.9, 0.35, 0.8], [0, F[3] + 0.9, 0.35, 0.8], [2.5, F[3] + 0.9, 0.35, 0.8]]];
+  const SUED = [[[XS, F[0], 0.8, 2.6]], [[-4.6, F[1] + 0.9, 0.45, 1.1], [XS, F[1] + 0.9, 0.45, 1.1]], [[-4.6, F[2] + 0.9, 0.4, 1.0], [XS, F[2] + 0.9, 0.4, 1.0]], [[-4.6, F[3] + 0.9, 0.35, 0.8], [XS, F[3] + 0.9, 0.35, 0.8]]];
+  wall('brick', 'z', Z0, Z1, SY[0], 3.0, X0 + 0.2, 0.4, SHOPS.map(z => [z, F[0], 1.0, 2.7]));
+  wall('brick', 'z', Z0, Z1, 3.0, F[1], X0 + 0.2, 0.4, SHOPS.map(z => [z, 3.3, 0.45, 0.7]));
+  for (let n=1;n<4;n++) wall(SM[n], 'z', Z0, Z1, SY[n], SY[n + 1], X0 + 0.2, 0.4, WEST[n], n === 3 ? 1.4 : 2);
+  for (let n=0;n<4;n++){ const t = n === 3 ? 1.4 : 2;
+    wall(SM[n], 'x', X0 + 0.4, X1 - 0.4, SY[n], SY[n + 1], Z1 - 0.2, 0.4, SUED[n], t);
+    wall(SM[n], 'x', X0 + 0.4, X1 - 0.4, SY[n], SY[n + 1], Z0 + 0.2, 0.4, null, t);
+    wall(SM[n], 'z', Z0, Z1, SY[n], SY[n + 1], X1 - 0.2, 0.4, null, t); }
+
+  /* ---------- Innenmauern ---------- */
+  const IM = ['plaster', 'plaster', 'plaster', 'planke'];
+  /* Rückwand der Läden und Wohnungen; in den oberen Stockwerken führt eine Tür vom Flur in die Wohnung */
+  for (let n=0;n<4;n++) wall(IM[n], 'z', Z0 + 0.4, Z1 - 0.4, n ? F[n] : F[0], n < 3 ? F[n + 1] : HT + 1.1, XR, 0.2, n ? [[2.25, F[n], 0.6, 2.1]] : null, n === 3 ? 1.4 : 2);
+  /* Trennwände: unten zwischen den Läden; im ersten Stock nur vor der Schlafkammer; darüber drei kleine Zimmer */
+  for (const z of [-1.3, 1.3]){ wall('plaster', 'x', X0 + 0.4, XR - 0.1, F[0], F[1] - 0.2, z, 0.2);
+    if (z < 0) wall('plaster', 'x', X0 + 0.4, XR - 0.1, F[1], F[2] - 0.2, z, 0.2, [[-3.8, F[1], 0.6, 2.05]]);
+    wall('plaster', 'x', X0 + 0.4, XR - 0.1, F[2], F[3] - 0.2, z, 0.2, [[-3.8, F[2], 0.6, 2.05]]);
+    wall('planke', 'x', X0 + 0.4, XR - 0.1, F[3], F[3] + 2.45, z, 0.12, [[-3.8, F[3], 0.6, 2.0]], 1.4); }
+  /* Treppenspindel (Mauer zwischen den beiden Läufen), oben als Brüstung */
+  box('plaster', XS - 0.05, XS + 0.05, F[0], F[3] + 1.0, ZL, ZH);
+  /* Süd- und Ostflügel (andere Mieter, verschlossen): Mauern zum Hof und zu den Laubengängen */
+  wall('plaster', 'x', XC, XE - 0.1, F[0], HT + 0.5, ZS, 0.2);
+  wall('plaster', 'z', ZS + 0.1, Z1 - 0.4, F[0], HT, XC + 0.1, 0.2);
+  wall('plaster', 'z', Z0 + 0.4, ZS + 0.1, F[0], HT + 0.5, XE, 0.2);
+
+  /* ---------- Böden ---------- */
+  box('erde', X0 + 0.4, XR - 0.1, -0.3, F[0], Z0 + 0.4, Z1 - 0.4, 1.5);               /* Läden: gestampfter Lehm */
+  box('cobble', XR - 0.1, X1 - 0.4, -0.3, F[0], Z0 + 0.4, Z1 - 0.4, 2);                /* Treppenhaus und Hof: Steinpflaster */
+  for (let n=1;n<4;n++){
+    box('planke', X0 + 0.4, XR - 0.1, F[n] - 0.2, F[n], Z0 + 0.4, Z1 - 0.4, 1.4);      /* Wohnungen */
+    box('planke', XR + 0.1, XC, F[n] - 0.2, F[n], ZH, Z1 - 0.4, 1.4);                  /* Flur */
+    box('planke', XC, XE - 0.1, F[n] - 0.14, F[n], ZH, ZS - 0.1, 1.4);                 /* Laubengang im Süden */
+    box('planke', XG, XE - 0.1, F[n] - 0.14, F[n], Z0 + 0.4, ZH, 1.4); }               /* Laubengang im Osten */
+  /* Deckenbalken unter den Böden (Läden, Flure, Laubengänge) */
+  for (let n=1;n<4;n++){
+    for (let z = -3.3; z < 3.5; z += 0.6) if (Math.abs(Math.abs(z) - 1.3) > 0.2) box('balken', X0 + 0.4, XR - 0.1, F[n] - 0.32, F[n] - 0.2, z - 0.06, z + 0.06, 1);
+    for (let z = ZH + 0.3; z < 3.5; z += 0.6) box('balken', XR + 0.1, XC, F[n] - 0.32, F[n] - 0.2, z - 0.06, z + 0.06, 1);
+    for (let x = 0.35; x < XG - 0.2; x += 0.8) box('balken', x - 0.06, x + 0.06, F[n] - 0.28, F[n] - 0.14, ZH + 0.14, ZS - 0.1, 1);
+    for (let z = -3.2; z < ZH - 0.2; z += 0.8) box('balken', XG + 0.14, XE - 0.1, F[n] - 0.28, F[n] - 0.14, z - 0.06, z + 0.06, 1);
+    box('balken', XC, XG + 0.14, F[n] - 0.3, F[n] - 0.14, ZH, ZH + 0.14, 1); box('balken', XG, XG + 0.14, F[n] - 0.3, F[n] - 0.14, Z0 + 0.4, ZH, 1); }
+  deck(X0, X1, Z0, Z1, F[0]);
+  for (let n=1;n<4;n++){ deck(X0, XR + 0.1, Z0, Z1, F[n]); deck(XR - 0.1, XC + 0.1, ZH, Z1, F[n]); deck(XC, XE, ZH, ZS + 0.1, F[n]); deck(XG, XE, Z0, ZH, F[n]); }
+
+  /* ---------- Treppenhaus: zwei Läufe je Stockwerk, dazwischen ein Podest. Der erste Lauf ist gemauert, alle anderen sind aus Holz. ---------- */
+  const lauf = (ost, ya, yb, k, voll) => { const x0 = ost ? XS + 0.05 : XR + 0.1, x1 = ost ? XC : XS - 0.05, n = Math.round((yb - ya)/0.185), dz = (ZH - ZL)/n, dy = (yb - ya)/n;
+    for (let i=0;i<n;i++){ const top = ya + (i + 1)*dy, za = ost ? ZH - (i + 1)*dz : ZL + i*dz; box(k, x0, x1, voll ? F[0] : top - dy - 0.1, top, za, za + dz, 1); }
+    deck(ost ? XS : XR, ost ? XC + 0.05 : XS, ZL, ZH, 0, ost ? ['z', ZH, ZL, ya, yb, true] : ['z', ZL, ZH, ya, yb, true]); };
+  for (let n=0;n<3;n++){ lauf(true, F[n], MID[n], n ? 'planke' : 'ashlar', !n); lauf(false, MID[n], F[n + 1], 'planke', false);
+    box('planke', XR + 0.1, XC, MID[n] - 0.14, MID[n], Z0 + 0.4, ZL, 1.4); deck(XR, XC + 0.05, Z0, ZL, MID[n]);
+    for (const z of [-3.4, -2.4]) box('balken', XR + 0.1, XC, MID[n] - 0.28, MID[n] - 0.14, z - 0.06, z + 0.06, 1); }
+  /* Offene Seite zum Hof: Pfosten vom Boden bis unter das Dach, Handläufe und Stäbe */
+  for (const z of [Z0 + 0.47, ZL, ZH]) box('balken', XC - 0.07, XC + 0.07, F[0], HT - 0.1, z - 0.07, z + 0.07, 1);
+  for (let n=0;n<3;n++){ const ya = F[n], yb = MID[n];
+    for (const h of [1.0, 0.5]) stabB('balken', [XC, ya + h, ZH], [XC, yb + h, ZL], 0.07);
+    for (let i=1;i<10;i++){ const u = i/10, y = ya + (yb - ya)*u; box('balken', XC - 0.02, XC + 0.02, y - 0.1, y + 1.0, ZH + (ZL - ZH)*u - 0.02, ZH + (ZL - ZH)*u + 0.02, 1); }
+    for (const h of [1.0, 0.5]) box('balken', XC - 0.035, XC + 0.035, yb + h - 0.035, yb + h + 0.035, Z0 + 0.54, ZL - 0.07, 1); }
+  box('balken', XS + 0.05, XC - 0.07, F[3] + 0.93, F[3] + 1.0, ZH - 0.035, ZH + 0.035, 1); box('balken', XS + 0.05, XC - 0.07, F[3] + 0.45, F[3] + 0.52, ZH - 0.035, ZH + 0.035, 1);
+
+  /* ---------- Laubengänge: Pfosten und Geländer ---------- */
+  const PFO = [[1.75, ZH + 0.07], [XG + 0.07, ZH + 0.07], [XG + 0.07, -1.3], [XG + 0.07, Z0 + 0.47]];
+  for (const [x, z] of PFO){ box('balken', x - 0.08, x + 0.08, F[0], HT - 0.1, z - 0.08, z + 0.08, 1); rund(x, z, 0.1); }   /* etwas dicker als die Balken, die hindurchlaufen: keine Fläche liegt genau auf einer anderen */
+  for (let n=1;n<4;n++) for (const h of [1.0, 0.55, 0.12]){
+    box('balken', XC + 0.07, XG, F[n] + h - 0.035, F[n] + h + 0.035, ZH + 0.035, ZH + 0.105, 1);
+    box('balken', XG + 0.035, XG + 0.105, F[n] + h - 0.035, F[n] + h + 0.035, Z0 + 0.4, ZH + 0.035, 1); }
+
+  /* ---------- Zwischengeschoss (Pergula) in den Läden: ein Holzboden über dem hinteren Teil, erreichbar über eine Leiter ---------- */
+  const XM = -4.65;
+  for (const zc of SHOPS){ const za = zc < -1 ? Z0 + 0.4 : zc - 1.2, zb = zc > 1 ? Z1 - 0.4 : zc + 1.2;
+    box('planke', XM, XR - 0.1, HM - 0.1, HM, za, zb, 1.4); box('balken', XM, XM + 0.14, HM - 0.26, HM - 0.1, za, zb, 1);
+    for (const x of [-4.1, -3.4]) box('balken', x - 0.06, x + 0.06, HM - 0.22, HM - 0.1, za, zb, 1);
+    for (const h of [0.9, 0.45]) box('balken', XM + 0.03, XM + 0.1, HM + h - 0.035, HM + h + 0.035, zc < -1 ? za + 1.1 : za, zb, 1);
+    for (const z of zc < -1 ? [za + 1.1, zb - 0.04] : [za + 0.04, zc, zb - 0.04]) box('balken', XM + 0.02, XM + 0.11, HM, HM + 0.93, z - 0.04, z + 0.04, 1); }
+  { /* Leiter im Lagerraum (Laden im Norden): wer hineinläuft, klettert langsam hinauf */
+    const zl = -3.2, xa = -5.75, xb = XM + 0.24;
+    for (const s of [-1, 1]) stabB('balken', [xa, F[0], zl + s*0.22], [xb, HM + 0.5, zl + s*0.22], 0.06);
+    for (let i=1;i<9;i++){ const u = i/9.6; box('balken', xa + (xb - xa)*u - 0.02, xa + (xb - xa)*u + 0.02, F[0] + (HM + 0.5 - F[0])*u - 0.02, F[0] + (HM + 0.5 - F[0])*u + 0.02, zl - 0.22, zl + 0.22, 1); }
+    deck(xa, XM, Z0 + 0.4, -2.5, 0, ['x', xa, XM, F[0], HM, false]); deck(XM, XR + 0.1, Z0, -1.3, HM);
+    seg(XM + 0.05, -2.45, XM + 0.05, -1.4, 0.05, 1.5, U); }
+
+  /* ---------- Balkon (Maenianum) im ersten Stock über der Gasse ---------- */
+  const BX = X0 - 1.3, BZ = 3.4;
+  box('planke', BX, X0, F[1] - 0.1, F[1], -BZ, BZ, 1.4);
+  for (let z = -3.2; z < 3.3; z += 0.8){ box('balken', BX, X0, F[1] - 0.24, F[1] - 0.1, z - 0.06, z + 0.06, 1); stabB('balken', [X0, F[1] - 1.1, z], [BX + 0.15, F[1] - 0.24, z], 0.09); }
+  for (const h of [1.0, 0.55]){ box('balken', BX + 0.03, BX + 0.1, F[1] + h - 0.035, F[1] + h + 0.035, -BZ, BZ, 1);
+    for (const za of [-BZ + 0.03, BZ - 0.1]) box('balken', BX + 0.1, X0, F[1] + h - 0.035, F[1] + h + 0.035, za, za + 0.07, 1); }
+  for (let i=0;i<9;i++){ const z = -BZ + 0.07 + i*(2*BZ - 0.14)/8; box('balken', BX + 0.02, BX + 0.11, F[1], F[1] + (i % 4 === 0 ? 2.0 : 1.0), z - 0.045, z + 0.045, 1); }
+  deck(BX, X0 + 0.45, -BZ, BZ, F[1]);
+  seg(BX + 0.05, -BZ, BX + 0.05, BZ, 0.05, U, O); seg(BX + 0.05, -BZ + 0.05, X0, -BZ + 0.05, 0.05, U, O); seg(BX + 0.05, BZ - 0.05, X0, BZ - 0.05, 0.05, U, O);
+
+  /* ---------- Dach: Satteldach über dem Westbau, ein niedrigeres Dach über Süd- und Ostflügel, in der Mitte offen über dem Hof ---------- */
+  { const yo = HT - SL*0.45, yi = HT - SL*0.3, yr = HT + SL*3.3, yk = HT + SL*1.55, RX = -3.35, ZR = 2.45, KX = 5.1;
+    const FL = [   /* Dachflächen als Vielecke [x, y, z]; quer = Gefälle entlang z */
+      [[[X0 - 0.45, yo, -4.45], [X0 - 0.45, yo, 4.45], [RX, yr, 4.45], [RX, yr, -4.45]], false],
+      [[[RX, yr, -4.45], [RX, yr, 4.45], [0.25, yi, 4.45], [0.25, yi, -4.45]], false],
+      [[[0.25, yi, 0.6], [3.25, yi, 0.6], [KX, yk, ZR], [-1.6, yk, ZR]], true],
+      [[[-1.6, yk, ZR], [KX, yk, ZR], [X1 + 0.45, yo, 4.45], [0.4, yo, 4.45]], true],
+      [[[KX, yk, -4.45], [KX, yk, ZR], [X1 + 0.45, yo, 4.45], [X1 + 0.45, yo, -4.45]], false],
+      [[[KX, yk, -4.45], [3.25, yi, -4.45], [3.25, yi, 0.6], [KX, yk, ZR]], false]];
+    const haut = (dy, oben) => { const pos = [], uv = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      for (const [P, quer] of FL){ const base = pos.length/3; for (const p of P){ pos.push(p[0], p[1] + dy, p[2]); if (quer) uv.push(p[2]/1.6, p[0]/1.6); else uv.push(p[0]/1.6, p[2]/1.6); }
+        a.set(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]); b.set(P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]); c.crossVectors(a, b);
+        const auf = c.y > 0; for (let i=1;i<P.length - 1;i++){ if (auf === oben) idx.push(base, base + i, base + i + 1); else idx.push(base, base + i + 1, base + i); } }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); return geo; };
+    add('tiles', haut(0, true)); add('planke', haut(-0.1, false));
+    /* Firste und Grat */
+    for (const [p, q] of [[[RX, yr, -4.45], [RX, yr, 4.45]], [[-1.6, yk, ZR], [KX, yk, ZR]], [[KX, yk, ZR], [KX, yk, -4.45]], [[KX, yk, ZR], [X1 + 0.45, yo, 4.45]]]){ const L = stabLage(p, q);
+      add('tiles', xf(new THREE.CylinderGeometry(0.1, 0.1, L, 8), (p[0] + q[0])/2, (p[1] + q[1])/2 + 0.03, (p[2] + q[2])/2, _sbE.x, _sbE.y, _sbE.z)); }
+    /* Giebel über der Mauerkrone und die Abdeckung der Hofmauer im Norden */
+    const giebel = (xa, xb, top, zc) => { const s = new THREE.Shape(); s.moveTo(xa, HT); s.lineTo(xb, HT); s.lineTo((xa + xb)/2, top); s.closePath();
+      const e = new THREE.ExtrudeGeometry(s, { depth:0.4, bevelEnabled:false }); e.translate(0, 0, zc - 0.2); scaleUV(e, 1/1.4, 1/1.4); add('planke', e); };
+    giebel(X0, XC, yr - 0.02, Z0 + 0.2); giebel(X0, XC, yr - 0.02, Z1 - 0.2); giebel(XG, X1, yk - 0.02, Z0 + 0.2);
+    box('tiles', 0.2, 3.3, HT, HT + 0.08, Z0 - 0.06, Z0 + 0.46, 1.6);
+    /* Sparren unter dem Dach des Westbaus (in den Kammern und im Treppenhaus zu sehen) */
+    for (let z = -3.2; z < 3.5; z += 0.8){ stabB('balken', [X0 + 0.4, HT - 0.02, z], [RX, yr - 0.16, z], 0.1); stabB('balken', [RX, yr - 0.16, z], [XC, HT - 0.12, z], 0.1); } }
+
+  /* ---------- Hindernisse ---------- */
+  seg(X0, Z0 + 0.2, X1, Z0 + 0.2, 0.2); seg(X1 - 0.2, Z0, X1 - 0.2, Z1, 0.2);
+  mauer('z', X0 + 0.2, Z0, Z1, 0.2, SHOPS.map(z => [z, 1.0]), -1, U); mauer('z', X0 + 0.2, Z0, Z1, 0.05, [[0.6, 0.6]], U, O); seg(X0 + 0.2, Z0, X0 + 0.2, Z1, 0.2, O, 99);
+  mauer('x', Z1 - 0.2, X0, X1, 0.2, [[XS, 0.8]], -1, U); seg(X0, Z1 - 0.2, X1, Z1 - 0.2, 0.2, U, 99);
+  seg(XR, Z0 + 0.4, XR, 1.4, 0.1); seg(XR, 3.1, XR, Z1 - 0.4, 0.1); seg(XR, 1.4, XR, 3.1, 0.1, -1, U);
+  for (const z of [-1.3, 1.3]){ seg(X0 + 0.4, z, XR, z, 0.1, -1, U); if (z < 0) mauer('x', z, X0 + 0.4, XR, 0.1, [[-3.8, 0.6]], U, O); mauer('x', z, X0 + 0.4, XR, 0.1, [[-3.8, 0.6]], O, 99); }
+  seg(XS, ZL, XS, ZH, 0.05); seg(XC, Z0 + 0.4, XC, ZH, 0.06);
+  seg(XS, ZL + 0.05, XC, ZL + 0.05, 0.05, -1, 1.4);                 /* hinter dem gemauerten ersten Lauf */
+  seg(XS, ZH, XC, ZH, 0.06, F[3] - 0.6, 99);                         /* Brüstung im obersten Stock */
+  seg(XC + 0.1, ZS, XC + 0.1, Z1 - 0.4, 0.1); seg(XC + 0.1, ZS, XE, ZS, 0.1); seg(XE, Z0 + 0.4, XE, ZS, 0.1);
+  seg(XC, ZH, XG, ZH, 0.06, U, 99); seg(XG, ZH, XG, Z0 + 0.4, 0.06, U, 99);   /* Geländer der Laubengänge */
+
+  for (const k in B){ const m = mk(mergeGeo(B[k]), MAT[k], g); m.castShadow = m.receiveShadow = true; }
   addHotspot('insula', [g], P.insula[0], gy(P.insula[0], P.insula[1]) + 3.2, P.insula[1], 0);
-  hotspots.insula.snapZoom = 1.6;
+  hotspots.insula.snapZoom = 1.6; hotspots.insula.etage = g0 + F[0];
   return g;
 }
 
@@ -6720,7 +6865,7 @@ function buildCityWall(){
 const CITY_BLOCKS = [], COURT_TREES = [];
 /* Freie Rechtecke in der Altstadt, die mit Häusern gefüllt werden */
 const OLDTOWN_FILL = [[15.4, 4.4, 23.8, 17.8], [3.8, 14.0, 15.4, 17.8], [-23.8, -6.8, -11.5, -2.0], [-23.8, -21.5, -11.5, -15.4], [-23.8, -15.4, -21.4, -7.0], [-23.8, -35.8, -11.5, -30.4],
-  [11.5, -35.8, 23.8, -31.2], [21.2, -9.0, 23.8, -2.0], [-6.5, -35.8, 6.5, -31.2], [-23.8, 4.0, -21.2, 17.8], [-20.6, 14.8, -10.8, 17.8]];
+  [11.5, -35.8, 23.8, -31.2], [-6.5, -35.8, 6.5, -31.2], [-23.8, 4.0, -21.2, 17.8], [-20.6, 14.8, -10.8, 17.8]];
 function blockRects(){
   const XB = [-94.5, ...GX, 94.5], ZB = [-76.5, ...GZ, 76.5], out = [];
   const hwX = v => GX.includes(v) ? (v === 0 ? 2.1 : 2) : 0, hwZ = v => GZ.includes(v) ? (v === 1 ? 1.8 : 2) : 0;
@@ -8386,11 +8531,13 @@ const raycaster = new THREE.Raycaster(); const ndc = new THREE.Vector2();
 function pick(cx, cy){
   ndc.set(cx/innerWidth*2-1, -(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc, camera); raycaster.far = 90;
   const hits = raycaster.intersectObjects(pickables.concat(occluders), false);
-  for (const h of hits){ let o = h.object, vis = true; while (o){ if (!o.visible){ vis = false; break; } o = o.parent; } if (!vis) continue; if (h.object.userData.hotspot) return h.object.userData.hotspot; return null; }
+  for (const h of hits){ let o = h.object, vis = true; while (o){ if (!o.visible){ vis = false; break; } o = o.parent; } if (!vis) continue; if (h.object.userData.hotspot) return andereEtage(hotspots[h.object.userData.hotspot]) ? null : h.object.userData.hotspot; return null; }
   return null;
 }
 const CLICK_RANGE = 15;
-function distTo(id){ const h = hotspots[id]; return Math.hypot(player.x - h.x, player.z - h.z)*(h.range ? CLICK_RANGE/h.range : 1); }   /* range: aus dieser Entfernung darf man das Zeichen anklicken */
+/* etage: Fusshöhe des Stockwerks, auf dem eine Station liegt. Von einem anderen Stockwerk aus gibt es weder Hinweis noch Klick. */
+function andereEtage(h){ return h.etage !== undefined && Math.abs(h.etage - (ETAGE.y === null ? groundH(player.x, player.z) : ETAGE.y)) > (h.etageTol || 1.8); }
+function distTo(id){ const h = hotspots[id]; if (andereEtage(h)) return 1e3; return Math.hypot(player.x - h.x, player.z - h.z)*(h.range ? CLICK_RANGE/h.range : 1); }   /* range: aus dieser Entfernung darf man das Zeichen anklicken */
 function handleClick(cx, cy){
   const id = pick(cx, cy); if (!id) return;
   if (distTo(id) > CLICK_RANGE){ toast('Komm näher heran, dann kannst du es anschauen!'); return; }
@@ -8398,18 +8545,19 @@ function handleClick(cx, cy){
 }
 
 /* Hindernisse: Kreise {x,z,r} und Wände als Linien {ax,az,bx,bz,r}. skip = eigenes Hindernis einer Figur */
-function pushOut(x, z, rad, skip){
+function pushOut(x, z, rad, skip, py){
   for (let it=0; it<2; it++) for (const c of colliders){ if (c === skip) continue; const m = c.r + rad;
+    if (c.y0 !== undefined){ const q = py !== undefined && py !== null ? py : groundH(x, z); if (q < c.y0 || q > c.y1) continue; }   /* gilt nur auf seinem Stockwerk */
     if (c.ax !== undefined){ const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let t = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = c.ax + ex*t, pz = c.az + ez*t, dx = x - px, dz = z - pz; if (dx > m || dx < -m || dz > m || dz < -m) continue;
       const d = Math.hypot(dx, dz); if (d < m && d > 1e-5){ x = px + dx/d*m; z = pz + dz/d*m; } }
     else { const dx = x - c.x, dz = z - c.z; if (dx > m || dx < -m || dz > m || dz < -m) continue; const d = Math.hypot(dx, dz); if (d < m && d > 1e-5){ x = c.x + dx/d*m; z = c.z + dz/d*m; } } }
   return [x, z];
 }
-function collide(nx, nz, ox, oz){
+function collide(nx, nz, ox, oz, py){
   /* in kleinen Schritten, damit man auch beim Rennen nicht durch eine Wand springt */
   { const mx = nx - ox, mz = nz - oz, n = Math.max(1, Math.ceil(Math.hypot(mx, mz)/0.15)); let x = ox, z = oz;
-    for (let i=0;i<n;i++){ const r = pushOut(x + mx/n, z + mz/n, 0.45); x = r[0]; z = r[1]; } nx = x; nz = z; }
+    for (let i=0;i<n;i++){ const r = pushOut(x + mx/n, z + mz/n, 0.45, undefined, py); x = r[0]; z = r[1]; } nx = x; nz = z; }
   const r = Math.hypot(nx,nz); let edge = false; const RW = typeof WORLD_R !== 'undefined' ? WORLD_R : 54; if (r > RW){ nx *= RW/r; nz *= RW/r; edge = true; }
   let wet = false;
   const deep = (x, z) => onDeck(x, z) === null && Math.abs(x - riverX(z)) < 24 && RIVER_Y - groundH(x, z) > 0.5;
@@ -8426,16 +8574,17 @@ function updatePlayer(dt, t){
   f += joy.y; s += joy.x;
   const mag = Math.hypot(f, s); if (mag > 1){ f /= mag; s /= mag; }
   player.yaw += turn * 1.9 * dt;
-  const deck = onDeck(player.x, player.z);
+  const deck = onDeck(player.x, player.z, ETAGE.y);
   const speed = (keys.ShiftLeft || keys.ShiftRight ? 10 : 5.2) * (deck === null && RIVER_Y - groundH(player.x, player.z) > 0.05 ? 0.6 : 1) * (onRamp(player.x, player.z) ? 0.2 : 1);
   const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
   const tvx = (-sy*f + cy*s) * speed, tvz = (-cy*f - sy*s) * speed;
   const k = 1 - Math.exp(-dt*10); player.vx += (tvx - player.vx)*k; player.vz += (tvz - player.vz)*k;
-  const [nx, nz, edge, wet] = collide(player.x + player.vx*dt, player.z + player.vz*dt, player.x, player.z);
+  const [nx, nz, edge, wet] = collide(player.x + player.vx*dt, player.z + player.vz*dt, player.x, player.z, ETAGE.y);
   if ((edge || wet) && mag > 0.3 && t - edgeToastT > 6){ edgeToastT = t; toast(wet ? 'Hier wird das Wasser zu tief. Bleib im flachen Wasser!' : 'Hier endet das Land der Römer. Kehr um und entdecke mehr!'); }
   player.x = nx; player.z = nz;
   const v = Math.hypot(player.vx, player.vz); player.bob += v*dt*1.9;
-  let feet = groundH(player.x, player.z); const dk = onDeck(player.x, player.z); if (dk !== null) feet = Math.max(feet, dk);
+  let feet = groundH(player.x, player.z); const dk = onDeck(player.x, player.z, ETAGE.y); if (dk !== null) feet = Math.max(feet, dk);
+  ETAGE.y = feet;   /* das Stockwerk, auf dem man steht */
   feet = Math.max(feet, RIVER_Y - 0.6);
   const target = feet + 1.5 + Math.sin(player.bob)*0.045*Math.min(1, v/5);
   player.camY = player.camY ? player.camY + (target - player.camY)*(1 - Math.exp(-dt*12)) : target;
@@ -8456,7 +8605,7 @@ function updateHover(t){
 }
 function updatePrompt(){
   let best = null, bd = 6.5; const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
-  for (const id in hotspots){ const h = hotspots[id]; if (h.off) continue; const dx = h.x - player.x, dz = h.z - player.z, d = Math.hypot(dx,dz);
+  for (const id in hotspots){ const h = hotspots[id]; if (h.off || andereEtage(h)) continue; const dx = h.x - player.x, dz = h.z - player.z, d = Math.hypot(dx,dz);
     /* nah: Zeichen, die man von weit her sieht (über der Arena). Der Hinweis erscheint bis zu dieser Entfernung, und zwar für das Zeichen, auf das man am genauesten schaut */
     if (h.nah){ if (d > h.nah) continue; const dy = h.baseY - camera.position.y, dot = ((dx*fx + dz*fz)*cp + dy*sp)/Math.hypot(d, dy), dn = 2.6 + 3.8*(1 - dot)/0.7; if (dot > 0.3 && dn < bd){ bd = dn; best = id; } continue; }
     if (d < bd && (d < 2.5 || (dx*fx + dz*fz)/d > 0.3)){ bd = d; best = id; } }
@@ -8561,7 +8710,8 @@ function travelTo(id){
   closeModal(); const fd = $('#fade'); fd.classList.add('on'); keys = {};
   setTimeout(() => {
     if (h.vor){ try { h.vor(); } catch(e){ console.error(e); } }
-    const [x, z] = standSpot(h); player.x = x; player.z = z; player.vx = player.vz = 0; player.yaw = Math.atan2(x - h.x, z - h.z); player.pitch = lookUp(h, x, z); player.camY = 0;
+    const sp = standSpot(h), [x, z] = sp; player.x = x; player.z = z; player.vx = player.vz = 0; player.yaw = Math.atan2(x - h.x, z - h.z); player.pitch = lookUp(h, x, z); player.camY = 0;
+    ETAGE.y = sp[2] !== undefined ? sp[2] : null;   /* dritter Wert eines Standorts: Fusshöhe (für Stationen in einem oberen Stockwerk) */
     if (typeof trans !== 'undefined') trans = null;
     setTimeout(() => { fd.classList.remove('on'); traveling = false; toast('📍 ' + (visited.has(id) ? BY_ID[id].title : 'Hier gibt es etwas zu entdecken!')); }, 260);
   }, 400);
