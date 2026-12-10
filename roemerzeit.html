@@ -3433,6 +3433,7 @@ const VILLAS = [
 /* Weinberg zwischen der Stadt und dem Fluss */
 const VINEYARD = rect(48, 104, 4.2, 7.5, 0.06);
 /* Platz für die Szene mit Korb, Wölfin und Hirte am Ufer */
+const ROM_HUT = [P.romulus[0] - 2.4, P.romulus[1] + 9.4];   // die Hütte des Hirten Faustulus, daneben ein kleiner Schafpferch
 function romScene(x, z, m){ return Math.hypot(x - P.romulus[0] - 6, (z - P.romulus[1])*0.75) < m + 9; }
 function inBuilt(x, z, m){
   if (rectD(CITY, x, z) < m + 2.5) return true;
@@ -3445,6 +3446,7 @@ function inBuilt(x, z, m){
   if (Math.abs(z - AQUA.z) < m + 2.4 && x > AQUA.x0 - 25 && x < AQUA.x1 + 3) return true;
   if (Math.hypot(x - P.schildkroete[0] + 1, z - P.schildkroete[1] - 1.6) < m + 5) return true;
   if (m >= 1.5 ? romScene(x, z, m) : Math.hypot(x - P.romulus[0] - 2, z - P.romulus[1]) < m + 5) return true;
+  if (Math.hypot(x - ROM_HUT[0], z - ROM_HUT[1]) < m + 5.4) return true;          // Hütte und Pferch des Hirten
   if (Math.hypot(x - P.ausruestung[0] + 1.6, z - P.ausruestung[1] + 1.4) < m + 3.5) return true;
   if (Math.hypot(x - P.aquaedukt[0] - 3, z - P.aquaedukt[1]) < m + 6) return true;
   if (Math.abs(x) < 13 && Math.abs(z) > 80) return true;              // Gräberstrassen vor den Toren
@@ -3886,7 +3888,7 @@ function addCirclingBirds(cx, cz, n, rad, h, col){
 /* ===================== DIE WÖLFIN MIT ROMULUS UND REMUS ===================== */
 /* Ablauf in einer Schleife: Der Korb mit den Zwillingen treibt auf dem Fluss heran und bleibt am Ufer unter dem Feigenbaum hängen.
    Eine Wölfin kommt, zieht den Korb an Land, die Babys krabbeln heraus und die Wölfin säugt sie. Dann kommt der Hirte Faustulus,
-   die Wölfin tritt zur Seite, der Hirte nimmt die beiden auf den Arm und trägt sie davon. */
+   die Wölfin tritt zur Seite, der Hirte nimmt die beiden auf den Arm und trägt sie in seine Hütte. Dort legt er sie in die Krippe und schaut nach ihnen. */
 function buildRomulus(){
   const Z = P.romulus[1]; let xw = P.romulus[0]; while (xw < P.romulus[0] + 25 && groundH(xw, Z) > RIVER_Y + 0.05) xw += 0.1;
   const ease = k => k < 0 ? 0 : k > 1 ? 1 : k*k*(3 - 2*k), lerp = (a, b, k) => a + (b - a)*k, gyw = (x, z) => groundH(x, z);
@@ -3898,13 +3900,67 @@ function buildRomulus(){
     bake(fig, M('#e0e8d0', { tex:'leafy', rep:2 }), lv).castShadow = true;
     const fr = []; for (let i=0;i<12;i++){ const a = i*1.7; fr.push(xf(new THREE.SphereGeometry(0.05, 8, 6), Math.cos(a)*1.0 + 0.2, 2.3 + (i % 3)*0.3, Math.sin(a)*1.0)); } bake(fig, M('#5a2a4a', { tex:null, roughness:0.5 }), fr); }
   const A = [xw - 9.5, Z + 7.5], B = [xw - 13, Z - 8], Cx = [xw - 14, Z + 8.5];
-  for (const [bx, bz, n] of [[A[0] + 0.4, A[1] + 1.1, 7], [B[0] - 0.6, B[1] - 1.0, 6], [Cx[0] - 0.8, Cx[1] + 1.0, 7], [xw - 1.0, Z + 5.0, 4]]){ const bg = keep(grp(bx, bz)), parts = [];
+  for (const [bx, bz, n] of [[A[0] + 0.4, A[1] + 1.1, 7], [B[0] - 0.6, B[1] - 1.0, 6], [ROM_HUT[0] - 1.6, ROM_HUT[1] + 4.3, 6], [xw - 1.0, Z + 5.0, 4]]){ const bg = keep(grp(bx, bz)), parts = [];
     for (let k=0;k<n;k++){ const a = k*2.3; parts.push(xf(jitter(new THREE.SphereGeometry(0.75, 10, 8), 0.2, 3, k + bx|0), Math.cos(a)*0.9, 0.55 + (k % 3)*0.25, Math.sin(a)*0.7, 0, a, 0, 1, 0.8, 1)); }
     bake(bg, M('#c8d4b8', { tex:'leafy', rep:2 }), parts).castShadow = true; colliders.push({ x:bx, z:bz, r:1.4 }); }
   // Schilf am Ufer
   { const rd = []; for (let i=0;i<26;i++){ const z = Z - 9 + i*0.75 + Math.sin(i*1.7)*0.3, x = xw - 0.4 + Math.cos(i*2.1)*0.6; if (Math.abs(z - Z) < 2.2) continue;
       for (let k=0;k<4;k++) rd.push(part(new THREE.CylinderGeometry(0.008, 0.014, 1.6, 4).translate(0, 0.8, 0), k % 2 ? '#8a9a54' : '#a4a464', x + (k - 1.5)*0.07, gyw(x, z) - 0.05, z + (k % 2)*0.06, (k - 1.5)*0.06, 0, 0.08*k)); }
     keep(vmesh(rd, scene)); }
+  // Die Hütte des Hirten: runde Flechtwand mit Lehm auf einem Sockel aus Feldsteinen, spitzes Strohdach, ein Türloch zur Szene hin.
+  // Drinnen eine Krippe mit Heu, eine Feuerstelle, ein Hocker und ein Krug; draussen der Hirtenstab und ein Pferch mit zwei Schafen.
+  const HU = ROM_HUT, HY = Math.atan2(109 - HU[0], 61 - HU[1]), hut = keep(grp(HU[0], HU[1])); hut.rotation.y = HY; hut.updateMatrixWorld(true);
+  const hw = (lx, lz) => [HU[0] + lx*Math.cos(HY) + lz*Math.sin(HY), HU[1] - lx*Math.sin(HY) + lz*Math.cos(HY)];
+  const HR = 1.9, WH = 1.87, DH = 1.75, dA = 0.66/HR, a0 = -Math.PI/2 + dA, a1 = Math.PI*1.5 - dA, RR = 2.1, RB = 1.66, RA = 3.9;
+  const stab = (a, b, r) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(), geo = new THREE.CylinderGeometry(r, r*1.1, L, 6);
+    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); geo.translate((a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2); return geo; };
+  const ring = (r0, r1, b0, b1, h, y0) => { const sh2 = new THREE.Shape(); sh2.absarc(0, 0, r1, b0, b1, false); sh2.absarc(0, 0, r0, b1, b0, true);
+    const geo = new THREE.ExtrudeGeometry(sh2, { depth:h, bevelEnabled:false, curveSegments:30 }); geo.rotateX(-Math.PI/2); geo.translate(0, y0, 0); return geo; };
+  const holz = M('#6a4a2e', { tex:'wood' }), holzH = M('#8a6a44', { tex:'wood' });
+  { mk(scaleUV(ring(HR - 0.14, HR, a0, a1, WH - 0.18, 0.18), 0.9, 0.9), M('#e2cfa6', { tex:'daub' }), hut);                       // Wand aus Flechtwerk mit Lehm
+    mk(scaleUV(ring(HR - 0.2, HR + 0.06, a0 - 0.025, a1 + 0.025, 0.42, -0.12), 1.6, 1.6), M('#9a9282', { tex:'stonewall' }), hut);   // Sockel aus Feldsteinen
+    const dach = new THREE.ConeGeometry(RR, RA - RB, 30, 3, true); dach.translate(0, RB + (RA - RB)/2, 0); scaleUV(dach, 5, 2.2);
+    mk(dach, M('#b39c66', { tex:'thatch', side:THREE.DoubleSide }), hut);                                                          // Strohdach
+    mk(new THREE.CylinderGeometry(0.06, 0.2, 0.42, 10), M('#a08a58', { tex:'thatch' }), hut, 0, RA - 0.08, 0);                     // Strohschopf auf der Spitze
+    mk(new THREE.TorusGeometry(0.13, 0.025, 5, 14).rotateX(Math.PI/2), M('#7a6440', { tex:'wood' }), hut, 0, RA - 0.02, 0);
+    const pf = []; for (let i=0;i<10;i++){ const w = a0 + 0.12 + (a1 - a0 - 0.24)*i/9; pf.push(stab([0, RA - 0.3, 0], [Math.cos(w)*1.78, WH - 0.04, -Math.sin(w)*1.78], 0.03)); }   // Dachstangen
+    for (const w of [a0, a1]) pf.push(stab([Math.cos(w)*(HR - 0.07), 0, -Math.sin(w)*(HR - 0.07)], [Math.cos(w)*(HR - 0.07), DH + 0.12, -Math.sin(w)*(HR - 0.07)], 0.075));   // Türpfosten
+    bake(hut, holz, pf);
+    const lb = 2*Math.sin(dA)*(HR - 0.07) + 0.3; mk(new THREE.BoxGeometry(lb, 0.12, 0.2), holz, hut, 0, DH + 0.06, (HR - 0.07)*Math.cos(dA));                           // Sturz über der Tür
+    mk(new THREE.CylinderGeometry(0.075, 0.075, lb - 0.12, 10).rotateZ(Math.PI/2), M('#7a5a3a', { tex:'leather' }), hut, 0, DH - 0.07, (HR - 0.07)*Math.cos(dA) + 0.13);   // aufgerolltes Fell vor der Tür
+    { const fl = new THREE.CircleGeometry(HR - 0.12, 30).rotateX(-Math.PI/2); scaleUV(fl, 1.5, 1.5); mk(fl, M('#b8a07a', { tex:'dirt' }), hut, 0, 0.04, 0).castShadow = false; } }
+  // Krippe: zwei gekreuzte Beinpaare, ein Trog aus schrägen Brettern, darin Heu
+  const KZ = -0.45;
+  { const kr = []; for (const sx of [-0.42, 0.42]) for (const sz of [-1, 1]) kr.push(stab([sx, 0.02, KZ - sz*0.24], [sx, 0.6, KZ + sz*0.14], 0.028));
+    for (const sz of [-1, 1]) kr.push(xf(new THREE.BoxGeometry(0.98, 0.26, 0.03), 0, 0.47, KZ + sz*0.16, sz*0.42, 0, 0));
+    for (const sx of [-1, 1]) kr.push(xf(new THREE.BoxGeometry(0.03, 0.26, 0.4), sx*0.475, 0.47, KZ));
+    kr.push(xf(new THREE.BoxGeometry(0.92, 0.03, 0.16), 0, 0.345, KZ));
+    bake(hut, holzH, kr);
+    mk(jitter(new THREE.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI/2), 0.06, 5, 3).scale(0.45, 0.2, 0.16), M('#d4bc72', { tex:'thatch' }), hut, 0, 0.38, KZ); }
+  // Feuerstelle aus Steinen mit verkohlten Scheiten, Hocker, Krug
+  { const st = []; for (let i=0;i<8;i++){ const w = i/8*TAU; st.push(part(jitter(new THREE.SphereGeometry(0.09, 8, 6), 0.03, 4, i), i % 2 ? '#8a8478' : '#9c968a', 0.85 + Math.cos(w)*0.28, 0.06, 0.45 + Math.sin(w)*0.28, 0, w, 0, 1, 0.7, 1)); }
+    for (let i=0;i<3;i++) st.push(part(new THREE.CylinderGeometry(0.035, 0.04, 0.4, 7), '#2a2018', 0.85 + Math.cos(i*2.1)*0.06, 0.1, 0.45 + Math.sin(i*2.1)*0.06, Math.PI/2, i*2.1, 0));
+    st.push(part(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 14), '#5a5450', 0.85, 0.05, 0.45));
+    st.push(part(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12), '#7a5a3a', 1.05, 0.38, -0.75)); for (let i=0;i<3;i++) st.push(part(new THREE.CylinderGeometry(0.025, 0.03, 0.38, 6), '#5a4028', 1.05 + Math.cos(i*2.1)*0.11, 0.19, -0.75 + Math.sin(i*2.1)*0.11, Math.cos(i*2.1)*0.15, 0, -Math.sin(i*2.1)*0.15));
+    vmesh(st, hut);
+    const krug = makePot('krug', 'fired', 771); krug.position.set(1.3, 0.04, -0.2); hut.add(krug);
+    const stab2 = new THREE.Group(); stab2.position.set(0.78, 0, (HR + 0.18)); stab2.rotation.set(-0.16, 0, 0.05); hut.add(stab2);          // Hirtenstab an der Wand neben der Tür
+    mk(new THREE.CylinderGeometry(0.018, 0.022, 1.7, 6), holz, stab2, 0, 0.85, 0); mk(new THREE.TorusGeometry(0.08, 0.017, 5, 12, Math.PI*1.2), holz, stab2, 0.075, 1.72, 0, 0, 0, 0.2); }
+  // Pferch aus Flechtwerk mit zwei Schafen
+  const PX0 = 2.35, PX1 = 4.95, PZ0 = -1.05, PZ1 = 1.35;
+  { const ff = [], pfo = [], willow = M('#b89a68', { tex:'weave' });
+    const zaun = (xa, za, xb, zb) => { const L = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.round(L/1.2)), ang = Math.atan2(-(zb - za), xb - xa);
+      for (let i=0;i<=n;i++) pfo.push(stab([xa + (xb - xa)*i/n, -0.05, za + (zb - za)*i/n], [xa + (xb - xa)*i/n, 0.95, za + (zb - za)*i/n], 0.04));
+      ff.push(xf(new THREE.BoxGeometry(L, 0.62, 0.05), (xa + xb)/2, 0.5, (za + zb)/2, 0, ang, 0)); };
+    zaun(PX0, PZ0, PX1, PZ0); zaun(PX1, PZ0, PX1, PZ1); zaun(PX1, PZ1, PX0, PZ1); zaun(PX0, PZ1, PX0, PZ0);
+    mk(scaleUV(mergeGeo(ff), 2, 1), willow, hut).castShadow = true; bake(hut, holz, pfo);
+    const fc = [[PX0, PZ0, PX1, PZ0], [PX1, PZ0, PX1, PZ1], [PX1, PZ1, PX0, PZ1], [PX0, PZ1, PX0, PZ0]].map(([xa, za, xb, zb]) => { const A2 = hw(xa, za), B2 = hw(xb, zb); return { ax:A2[0], az:A2[1], bx:B2[0], bz:B2[1], r:0.1 }; });
+    colliders.push(...fc); }
+  const schafe = [0, 1].map(i => { const a = makeAnimal('sheep', 831 + i*7, i ? {} : { col:{ back:'#e6ddcc', flank:'#ebe3d4', belly:'#ddd3c0', rump:'#efe8da', leg:'#4a3a2e', face:'#5a4838' } }); a.scale.setScalar(0.95 - i*0.08); scene.add(a); return a; });
+  // Hindernisse: die runde Wand mit der Türlücke, die Krippe, die Feuerstelle
+  { const n = 14; for (let i=0;i<n;i++){ const wa = a0 + (a1 - a0)*i/n, wb = a0 + (a1 - a0)*(i + 1)/n, A2 = hw(Math.cos(wa)*(HR - 0.07), -Math.sin(wa)*(HR - 0.07)), B2 = hw(Math.cos(wb)*(HR - 0.07), -Math.sin(wb)*(HR - 0.07));
+      colliders.push({ ax:A2[0], az:A2[1], bx:B2[0], bz:B2[1], r:0.08 }); }
+    const k1 = hw(-0.3, KZ), k2 = hw(0.3, KZ); colliders.push({ ax:k1[0], az:k1[1], bx:k2[0], bz:k2[1], r:0.3 }); const fs2 = hw(0.85, 0.45); colliders.push({ x:fs2[0], z:fs2[1], r:0.35 }); }
   // Der Korb mit Tuch
   const bk = new THREE.Group(); scene.add(bk); { const b = makeBasket(0.38, 0.22, bk); b.scale.set(1.5, 1, 1); mk(new THREE.PlaneGeometry(0.6, 0.3), M('#e8dcc0', { tex:'weave', side:THREE.DoubleSide }), b, 0, 0.21, -0.12, -1.2, 0, 0.1); }
   // Die Wölfin
@@ -3915,10 +3971,17 @@ function buildRomulus(){
   // Der Hirte Faustulus
   const sh = person(scene, { skin:'#b07a58', hair:'#5a4a3a', beard:true, cloth:'#8a7a5a', cloak:'#6a5a44', sandals:true }, B[0], B[1], 0);
   const cols = [{ x:0, z:0, r:0.55 }, { x:0, z:0, r:0.35 }]; colliders.push(...cols);
-  const T = 46, L0 = [xw + 0.6, Z - 1.0], S0 = [xw + 2.6, Z - 26], W0 = [L0[0] - 1.0, L0[1] + 0.1], W1 = [xw - 2.6, Z - 0.4], W2 = [xw - 3.0, Z - 2.8], SH1 = [xw - 3.95, Z - 0.3];
+  const T = 58, L0 = [xw + 0.6, Z - 1.0], S0 = [xw + 2.6, Z - 26], W0 = [L0[0] - 1.0, L0[1] + 0.1], W1 = [xw - 2.6, Z - 0.4], W2 = [xw - 3.0, Z - 2.8], SH1 = [xw - 3.95, Z - 0.3];
   // Die Wölfin steht beim Säugen längs zum Ufer (Kopf nach Norden), die Zwillinge sitzen unter dem Euter
   const udZ = wolf.userData.rig.sp.hl*0.52*WS, BB = [[W1[0] - 0.08, W1[1] + udZ - 0.24], [W1[0] - 0.04, W1[1] + udZ + 0.26]];
   SH1[0] = W1[0] - 0.85; SH1[1] = W1[1] + udZ;
+  /* Der Weg des Hirten mit den Zwillingen: zur Tür, gebückt hinein, links an der Krippe vorbei und hinter sie. WE: hier verschwindet die Wölfin. */
+  const TUER = hw(0, 1.7), I2 = hw(-0.05, -1.15), WEG = [SH1, hw(0, 3.2), TUER, hw(-0.85, 0.3), hw(-0.9, -0.95), I2], WE = [B[0] + 1.4, B[1] + 1.8];
+  const WL = [0]; for (let i=1;i<WEG.length;i++) WL.push(WL[i - 1] + Math.hypot(WEG[i][0] - WEG[i - 1][0], WEG[i][1] - WEG[i - 1][1]));
+  const weg = k => { const d = Math.max(0, Math.min(1, k))*WL[WL.length - 1]; let i = 1; while (i < WL.length - 1 && WL[i] < d) i++; const u = (d - WL[i - 1])/Math.max(1e-6, WL[i] - WL[i - 1]);
+    return [lerp(WEG[i - 1][0], WEG[i][0], u), lerp(WEG[i - 1][1], WEG[i][1], u)]; };
+  const YL = Math.atan2(Math.cos(HY), -Math.sin(HY)), KRIPPE = [0, 1].map(i => hut.localToWorld(new THREE.Vector3(0.3, 0.6, KZ + (i ? 0.1 : -0.1)))), KMITTE = [0, 1].map(i => hut.localToWorld(new THREE.Vector3(-0.02, 0.66, KZ + (i ? 0.1 : -0.1))));
+  const HP = new THREE.Vector3(), BP = [new THREE.Vector3(), new THREE.Vector3()];
   const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion();
   let wPrev = null, sPrev = null, wYaw = 0, sYaw = 0;
   const setVis = (o, s0, k) => { o.visible = k > 0.02; o.scale.setScalar(s0*Math.max(0.02, k)); };
@@ -3929,7 +3992,9 @@ function buildRomulus(){
       const r = Math.sin(t*1.3 + i*2)*0.2; b.arms[0].sh.rotation.set(mode === 'nurse' ? -1.8 + r : -0.6 + r, 0, -0.25); b.arms[1].sh.rotation.set(mode === 'nurse' ? -1.6 - r : -0.6 - r, 0, 0.25); b.arms[0].el.rotation.x = b.arms[1].el.rotation.x = -0.5; }
     else if (mode === 'crawl'){ poseKneel(b); b.hips.position.y = 0.42; b.spine.rotation.x = 1.15; b.head.rotation.x = -0.9; const s = Math.sin(t*6 + i);
       b.arms[0].sh.rotation.set(-1.25 + s*0.35, 0, -0.1); b.arms[1].sh.rotation.set(-1.25 - s*0.35, 0, 0.1); for (const l of b.legs){ l.hip.rotation.x = -0.4; l.knee.rotation.x = 1.9; } }
-    else if (mode === 'carry'){ poseSit(b, 0); b.head.rotation.x = -0.2; b.arms[0].sh.rotation.set(-0.8, 0, -0.4); b.arms[1].sh.rotation.set(-0.8, 0, 0.4); b.arms[0].el.rotation.x = b.arms[1].el.rotation.x = -0.9; } }
+    else if (mode === 'carry'){ poseSit(b, 0); b.head.rotation.x = -0.2; b.arms[0].sh.rotation.set(-0.8, 0, -0.4); b.arms[1].sh.rotation.set(-0.8, 0, 0.4); b.arms[0].el.rotation.x = b.arms[1].el.rotation.x = -0.9; }
+    else if (mode === 'lie'){ const r = Math.sin(t*1.1 + i*2); b.head.rotation.set(0, Math.sin(t*0.45 + i*2)*0.35, 0);   /* auf dem Rücken im Heu: strampeln ein wenig */
+      b.arms[0].sh.rotation.set(-0.5 + r*0.3, 0, -0.6); b.arms[1].sh.rotation.set(-0.5 - r*0.3, 0, 0.6); b.arms[0].el.rotation.x = b.arms[1].el.rotation.x = -1.0; for (const l of b.legs){ l.hip.rotation.x = -0.6 - r*0.15; l.knee.rotation.x = 0.9; } } }
   anims.push((t, dt) => {
     const c = ((t % T) + T) % T;
     // ---- Korb: treibt heran, bleibt hängen, wird an Land gezogen
@@ -3950,38 +4015,51 @@ function buildRomulus(){
     else if (c < 27){ wx = W1[0]; wz = W1[1]; fYaw = c < 17.4 ? Math.PI/2 : Math.PI; look = c < 19 ? 0 : -0.5 + Math.sin(t*0.4)*0.35; }
     else if (c < 30){ [wx, wz] = walkTo([W1, W2], 27, 30, c); wv = 1; }
     else if (c < 36){ wx = W2[0]; wz = W2[1]; fYaw = 0.4; look = Math.sin(t*0.5)*0.4; }
-    else if (c < 43){ [wx, wz] = walkTo([W2, A], 36, 42.5, c); wv = 1; wk = c > 42.4 ? Math.max(0, 43 - c)/0.6 : 1; }
-    else { wx = A[0]; wz = A[1]; wk = 0; }
+    else if (c < 43){ [wx, wz] = walkTo([W2, WE], 36, 42.5, c); wv = 1; wk = c > 42.4 ? Math.max(0, 43 - c)/0.6 : 1; }
+    else { wx = WE[0]; wz = WE[1]; wk = 0; }
     if (wPrev){ const dx = wx - wPrev[0], dz = wz - wPrev[1]; if (fYaw !== null) wYaw = angLerp(wYaw, fYaw, Math.min(1, dt*4)); else if (Math.hypot(dx, dz) > 1e-4) wYaw = angLerp(wYaw, Math.atan2(dx, dz), Math.min(1, dt*5)); }
     wPrev = [wx, wz]; wolf.position.set(wx, gyw(wx, wz), wz); wolf.rotation.y = wYaw; setVis(wolf, WS, wk);
     animalPose(wolf.userData.rig, t, { walk:wv, graze, look });
     cols[0].x = wx; cols[0].z = wz; cols[0].r = wk > 0.5 ? 0.55 : 0;
-    // ---- Hirte
-    let sx, sz, sv = 0, sk = 1, kneel = 0, carry = false, sfy = null;
+    // ---- Hirte: holt die Zwillinge, trägt sie in seine Hütte und legt sie in die Krippe
+    let sx, sz, sv = 0, sk = 1, kneel = 0, carry = false, sfy = null, buck = 0, lay = 0, tuck = 0, kk = 0;
     if (c < 25){ sx = B[0]; sz = B[1]; sk = 0; }
     else if (c < 31){ [sx, sz] = walkTo([B, SH1], 25, 31, c); sv = 1; sk = Math.min(1, (c - 25)/0.6); }
     else if (c < 34.5){ sx = SH1[0]; sz = SH1[1]; kneel = c < 32 ? ease((c - 31)/1) : c < 33.6 ? 1 : 1 - ease((c - 33.6)/0.9); carry = c >= 32.6; sfy = Math.PI/2; }
-    else if (c < 42){ [sx, sz] = walkTo([SH1, Cx], 34.5, 42, c); sv = 1; carry = true; sk = c > 41.4 ? Math.max(0, 42 - c)/0.6 : 1; }
-    else { sx = Cx[0]; sz = Cx[1]; sk = 0; carry = false; }
+    else if (c < 47){ [sx, sz] = weg((c - 34.5)/12.5); sv = 1; carry = true; buck = Math.max(0, 1 - Math.hypot(sx - TUER[0], sz - TUER[1])/1.0); }
+    else { sx = I2[0]; sz = I2[1]; sfy = HY; kk = c < 47.9 ? 0 : ease((c - 47.9)/1.0); carry = kk < 1;
+      lay = c < 47.6 ? 0 : c < 48.3 ? ease((c - 47.6)/0.7) : c < 49.0 ? 1 : 1 - ease((c - 49.0)/0.7); tuck = sstep(52, 52.6, c)*(1 - sstep(53.4, 54.0, c)); sk = c < 56 ? 1 : Math.max(0, 57 - c); }
     if (sPrev){ const dx = sx - sPrev[0], dz = sz - sPrev[1]; if (sfy !== null) sYaw = angLerp(sYaw, sfy, Math.min(1, dt*4)); else if (Math.hypot(dx, dz) > 1e-4) sYaw = angLerp(sYaw, Math.atan2(dx, dz), Math.min(1, dt*5)); }
     sPrev = [sx, sz]; sh.g.position.set(sx, gyw(sx, sz), sz); sh.g.rotation.y = sYaw; setVis(sh.g, 1, sk);
     cols[1].x = sx; cols[1].z = sz; cols[1].r = sk > 0.5 ? 0.35 : 0;
     if (sv > 0.5) walkPose(sh, t*6, 1, 0.38, !carry); else standPose(sh);
     sh.spine.rotation.set(0, 0, 0);
     if (kneel > 0){ sh.hips.position.y = 0.88 - 0.4*kneel; for (const l of sh.legs){ l.hip.rotation.x = -0.1*kneel; l.knee.rotation.x = 1.5*kneel; } sh.spine.rotation.x = 0.45*kneel; }
+    const bend = Math.max(lay, tuck*0.55);
+    if (bend > 0){ sh.hips.position.y = 0.88 - 0.2*bend; for (const l of sh.legs){ l.hip.rotation.x = -0.25*bend; l.knee.rotation.x = 0.5*bend; } sh.spine.rotation.x = 0.62*bend; }
+    if (buck > 0) sh.spine.rotation.x += 0.42*buck;                                   /* unter dem tiefen Strohdach bückt er sich */
     sh.g.updateWorldMatrix(true, false);
-    if (carry){ for (const i of [0, 1]){ V.set(i ? -0.16 : 0.16, 0.98 - (kneel ? 0.3*kneel : 0), 0.32); sh.g.localToWorld(V); ikWorld(sh, i, V); freeHand(sh, i); } }
+    // wo die Zwillinge gerade sind: auf seinen Armen, auf dem Weg in die Krippe oder in der Krippe
+    for (const i of [0, 1]){ V.set(i ? -0.2 : 0.2, 0.88 - 0.3*kneel - 0.22*lay, 0.36 + 0.12*lay); sh.g.localToWorld(V); BP[i].lerpVectors(V, KRIPPE[i], kk); }
+    if (carry){ for (const i of [0, 1]){ V.set(i ? -0.16 : 0.16, 0.98 - 0.3*kneel - 0.22*lay, 0.32 + 0.12*lay); sh.g.localToWorld(V); V.lerp(KMITTE[i], kk); V.y += 0.05*kk; ikWorld(sh, i, V); freeHand(sh, i); } }
     else if (kneel > 0.3){ for (const i of [0, 1]){ const [px, pz] = BB[i]; V.set(px, gyw(px, pz) + 0.3, pz); ikWorld(sh, i, V); freeHand(sh, i); } }
     else if (sv < 0.5 && c > 30.5 && c < 31.5){ for (const i of [0, 1]){ sh.arms[i].sh.quaternion.identity(); sh.arms[i].sh.rotation.set(-0.3, 0, i ? 0.2 : -0.2); sh.arms[i].el.rotation.x = -0.8; freeHand(sh, i); } }
+    else if (c > 47){ for (const i of [0, 1]){ const a2 = sh.arms[i]; a2.sh.quaternion.identity(); a2.sh.rotation.set(0.04, 0, i ? 0.07 : -0.07); a2.el.rotation.x = -0.18; freeHand(sh, i); }   /* Arme hängen locker */
+      if (tuck > 0.05){ V.copy(KMITTE[1]).lerp(KMITTE[0], 0.5 + 0.5*Math.sin(t*3)); V.y += 0.02; ikWorld(sh, 0, V); freeHand(sh, 0); } }   /* streicht das Heu um die Kinder zurecht */
     if (c > 30 && c < 32 && !carry){ V.set(BB[0][0], gyw(BB[0][0], BB[0][1]) + 0.3, BB[0][1]); lookAtW(sh, V, 0.1); }
+    else if (c > 46.5 && c < 56.5){ V.copy(KMITTE[0]).lerp(KMITTE[1], 0.5); lookAtW(sh, V, 0.1); }
     // ---- Zwillinge
-    babies.forEach((b, i) => { let mode, x, z, y, yaw = Math.PI/2;
+    babies.forEach((b, i) => { let mode, x, z, y, yaw = Math.PI/2, pitch = 0;
       if (c < 17){ mode = 'basket'; bk.updateWorldMatrix(true, false); V.set(i ? -0.16 : 0.16, 0.05, 0.02); bk.localToWorld(V); x = V.x; z = V.z; y = V.y; yaw = byaw + (i ? -0.4 : 0.5); }
       else if (c < 19.5){ mode = 'crawl'; const k = ease((c - 17)/2.5), sx0 = bx + (i ? -0.16 : 0.16)*0.3, sz0 = bz + (i ? 0.2 : -0.2); x = lerp(sx0, BB[i][0], k); z = lerp(sz0, BB[i][1], k); y = gyw(x, z); yaw = -Math.PI/2; }
-      else if (!carry){ mode = c < 27 ? 'nurse' : 'sit'; x = BB[i][0]; z = BB[i][1]; y = gyw(x, z); yaw = mode === 'nurse' ? (i ? Math.PI : 0) : -Math.PI/2; }
-      else { mode = 'carry'; V.set(i ? -0.2 : 0.2, 0.88 - 0.3*kneel, 0.36); sh.g.localToWorld(V); x = V.x; y = V.y; z = V.z; yaw = sYaw + (i ? Math.PI/2 : -Math.PI/2); }
-      b.g.position.set(x, y, z); b.g.rotation.y = yaw; b.g.visible = sk > 0.05 || !carry; babyPose(b, mode, t, i);
+      else if (c < 32.6){ mode = c < 27 ? 'nurse' : 'sit'; x = BB[i][0]; z = BB[i][1]; y = gyw(x, z); yaw = mode === 'nurse' ? (i ? Math.PI : 0) : -Math.PI/2; }
+      else { mode = kk < 0.5 ? 'carry' : 'lie'; x = BP[i].x; y = BP[i].y; z = BP[i].z; const yc = sYaw + (i ? Math.PI/2 : -Math.PI/2); yaw = kk > 0 ? angLerp(yc, YL, kk) : yc; pitch = -Math.PI/2*kk; }
+      b.g.position.set(x, y, z); b.g.rotation.set(pitch, yaw, 0, 'YXZ'); b.g.visible = c < 56.6; babyPose(b, mode, t, i);
       if (mode === 'carry') b.root.rotation.z = i ? 0.25 : -0.25; });
+    // ---- Schafe im Pferch: grasen und gehen ab und zu ein paar Schritte
+    schafe.forEach((a, i) => { const u = t*0.07 + i*3.1, lx = (PX0 + PX1)/2 + Math.sin(u)*0.75, lz = (PZ0 + PZ1)/2 + Math.sin(u*1.7 + i)*0.6, [qx, qz] = hw(lx, lz);
+      const vx = Math.cos(u)*0.75, vz = Math.cos(u*1.7 + i)*1.02, ya = HY + Math.atan2(vx, vz); a.position.set(qx, gyw(qx, qz), qz); a.rotation.y = ya;
+      animalPose(a.userData.rig, t, { walk:0.25, graze:Math.sin(t*0.3 + i*2) > -0.3, look:0 }); });
   });
   colliders.push({ x:xw - 3.4, z:Z + 3.0, r:0.35 });
   addHotspot('romulus', [fig, bk], P.romulus[0], gy(P.romulus[0], P.romulus[1]) + 2.4, P.romulus[1], 0);
