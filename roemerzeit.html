@@ -1439,7 +1439,7 @@ const ARCH = [0, 80];                                 // Triumphbogen als Stadtt
 const TEMPLE = [0, -23.5];                            // Tempel am Nordende des Forums (Front nach Süden)
 const CURIA = [-15.5, -11];                             // Senatsgebäude (Front nach Osten)
 const SCHOOL = [9.6, 9.1];                            // Schule (Ludus) an der Ecke der Hauptstrassen, Eingang im Norden
-const INSULA = [15.5, -5];                            // Häuserblock (Läden nach Westen)
+const INSULA = [9.4, 51];                             // Häuserblock am Stadtrand, gleich hinter dem Triumphbogen (Läden nach Westen zur Hauptstrasse)
 const DOMUS = [-15.5, 8.5];                           // Wohnhaus mit Atrium (Eingang nach Osten)
 const THERMEN = [17.7, -16.6];                        // Thermen: Halle mit grossem Becken, im Ostflügel das Warmbad und tiefer der Heizraum
 const LATRINE = [16, -28];                            // öffentliche Toilette (offen nach Süden)
@@ -1528,8 +1528,8 @@ function groundRaw(x,z){
 const P = {
   romulus:[111, 60], gruendung:[100.6, -57.5], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
-  toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[9.6, -3.6], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
-  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[9.0, -1.2], amphitheater:[68.5, 50],
+  toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[3.5, 52.4], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
+  strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[2.9, 54.8], amphitheater:[68.5, 50],
   aquaedukt:[-110, -25.2], thermen:[11.5, -14.4], hypokaustum:[21.56, -15.6], latrine:[16, -24.2]
 };
 const START = { x:0, z:104, yaw:0 };
@@ -1650,7 +1650,7 @@ function drawMinimapBase(){
   for (const b of CITY_BLOCKS) box(b.x0, b.z0, b.x1, b.z1, '#c0583a');
   c.strokeStyle = '#9a948a'; for (const [a, b, w] of STREETS){ c.lineWidth = Math.max(1.5, w*MSC); c.beginPath(); c.moveTo(...w2m(a[0], a[1])); c.lineTo(...w2m(b[0], b[1])); c.stroke(); }
   box(FORUM.cx - FORUM.hw, FORUM.cz - FORUM.hl, FORUM.cx + FORUM.hw, FORUM.cz + FORUM.hl, '#f2ecdc');
-  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0] + 1.65, INSULA[1], 6.65, 4], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], TH_W + 0.2, TH_D + 0.2], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
+  for (const [x, z, hw, hl] of [[TEMPLE[0], TEMPLE[1] - 0.5, 4.5, 6.5], [CURIA[0], CURIA[1], 5.5, 4.1], [INSULA[0] + 5.1, INSULA[1], 10.1, 7.6], [DOMUS[0], DOMUS[1], 5, 5.5], [THERMEN[0], THERMEN[1], TH_W + 0.2, TH_D + 0.2], [LATRINE[0], LATRINE[1], 4, 2], [TEMPLE2.cx, TEMPLE2.cz, TEMPLE2.hw, TEMPLE2.hl]])
     box(x - hw, z - hl, x + hw, z + hl, '#b04a30');
   box(THERMEN[0] + TH_POOL.x0, THERMEN[1] + TH_POOL.z0, THERMEN[0] + TH_POOL.x1, THERMEN[1] + TH_POOL.z1, '#6aa08a');
   c.fillStyle = '#e0cc9a'; c.strokeStyle = '#8a6a42'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(...w2m(AMPHI.x, AMPHI.z), AMPHI.rx*MSC, AMPHI.rz*MSC, 0, 0, TAU); c.fill(); c.stroke();
@@ -5138,25 +5138,32 @@ function buildTemple(){
 
 /* ===================== DIE INSULA (GEBÄUDE) ===================== */
 function buildInsulaHouse(){
-  /* Die Insula: ein Mietshaus mit vier Geschossen um einen Innenhof.
-     Unten Läden mit Zwischengeschoss, dahinter das Treppenhaus; im ersten Stock die beste Wohnung mit Balkon,
-     darüber die einfache Wohnung, zuoberst die Kammern aus Holz unter dem Dach.
-     Achsen des Hauses: x nach Osten, z nach Süden, Nullpunkt in der Mitte. Im Westen liegt die Gasse zum Forum (Läden), im Süden die Hauptstrasse (Eingang).
+  /* Die Insula: ein ganzer Häuserblock am Stadtrand, an der Hauptstrasse kurz hinter dem Triumphbogen. In der Mitte liegt ein offener Innenhof mit Bogengängen.
+     Im Westen steht der hohe Flügel mit vier Geschossen: unten Läden mit Zwischengeschoss, dahinter das Treppenhaus; im ersten Stock die beste Wohnung mit Balkon,
+     darüber die einfache Wohnung, zuoberst die Kammern aus Holz unter dem Dach. Im Norden und Süden stehen niedrige Flügel mit zwei Geschossen:
+     unten Bogengänge aus Stein um den Hof, darüber eine Galerie aus Holz mit den Türen der Nachbarn. Im Osten schliesst ein Säulengang den Hof ab.
+     Achsen des Hauses: x nach Osten, z nach Süden, Nullpunkt in der Mitte des hohen Flügels. Im Westen liegt die Hauptstrasse (Läden), im Süden die Querstrasse (Eingang).
      Alle Mauern und Böden sind Quader, die aneinanderstossen und sich nie überdecken: so flimmert nichts. Je Baustoff entsteht ein einziges Bauteil. */
   const R = romMats(), OX = INSULA[0] + 1.65, OZ = INSULA[1], g = keep(grp(OX, OZ)), g0 = g.position.y;
-  const X0 = -6.65, X1 = 6.65, Z0 = -4, Z1 = 4;                    /* Aussenmasse */
-  const XR = -2.85, XS = -1.4, XC = -0.05, XG = 3.55, XE = 5.15;   /* Rückwand der Wohnungen, Treppenspindel, Hofkante, Kante und Wand des Ostgangs */
-  const ZL = -2.2, ZH = 0.9, ZG = 2.4, ZS = 2.5;                   /* Podest, Flur, Kante und Wand des Südgangs */
-  const F = [0.08, 4.5, 7.5, 10.3], MID = [2.29, 6.0, 8.9], HT = 12.9, HM = 2.4, SL = 0.42;   /* Fussböden, Treppenpodeste, Mauerkrone, Zwischengeschoss, Dachneigung */
+  const X0 = -6.65, X1 = 13.55, Z0 = -4, Z1 = 4, ZN = -7.6, ZS = 7.6;   /* Westfassade, Ostfassade; Nord- und Südmauer des hohen Flügels; Nord- und Südfassade des Blocks */
+  const XR = -2.85, XS = -1.4, XC = -0.05;                          /* Rückwand der Wohnungen, Treppenspindel, Kante des Treppenhauses zum Hof */
+  const ZL = -2.2, ZH = 0.9;                                        /* Podest, Flur */
+  const ZA = 3.4, ZW = 5.5, XA = 11.35, XW = 1.35, XP = 5.8625;      /* Hofkante (±ZA), Wand der Nachbarzimmer (±ZW), Säulen im Osten, Rand des Umgangs vor dem Treppenhaus, Mitte des Eingangs */
+  const F = [0.08, 4.5, 7.5, 10.3], MID = [2.29, 6.0, 8.9], HT = 12.9, HM = 2.4, SL = 0.42, HR = 7.62;   /* Fussböden, Treppenpodeste, Mauerkrone, Zwischengeschoss, Dachneigung, Mauerkrone der niedrigen Flügel */
   const SHOPS = [-2.6, 0, 2.6];
-  const MAT = { brick:R.brick, ochre:R.ochre, plaster:R.plaster, wood:R.wood, tiles:R.tiles, dark:R.dark, red:R.red, ashlar:R.ashlar, cobble:R.cobble,
-    planke:M('#8a6a4a', { tex:'wood', rep:3 }), balken:M('#5a3f26', { tex:'wood' }), erde:M('#8a7458', { tex:'dirt' }), laden:M('#6b4a2c', { tex:'wood' }), hof:M('#d6cbb2', { tex:'ashlar' }) };
+  const PF = [0.375, 2.57, 4.765, 6.96, 9.155, 11.35];               /* Pfeiler der Bogengänge im Norden und Süden */
+  const zr = ZW, ry2 = HR + (zr - ZA)*SL, yz = z => ry2 - Math.abs(Math.abs(z) - zr)*SL, WT = ry2 - 0.1 - 0.1*SL - 0.03;   /* First der niedrigen Flügel über den Zimmerwänden; Dachfläche; Oberkante der Zimmerwände */
+  const MAT = { brick:R.brick, ochre:R.ochre, plaster:R.plaster, wood:R.wood, tiles:R.tiles, dark:R.dark, red:R.red, ashlar:R.ashlar, cobble:R.cobble, marble:R.marble,
+    planke:M('#8a6a4a', { tex:'wood', rep:3 }), balken:M('#5a3f26', { tex:'wood' }), erde:M('#8a7458', { tex:'dirt' }), laden:M('#6b4a2c', { tex:'wood' }), hof:M('#d6cbb2', { tex:'ashlar' }), bogen:M('#efe4cc', { tex:'plaster' }) };
   const B = {}, add = (k, geo) => { (B[k] || (B[k] = [])).push(geo); return geo; };
   const box = (k, x0, x1, y0, y1, z0, z1, tile) => add(k, xf(boxUV(x1 - x0, y1 - y0, z1 - z0, tile || 2), (x0 + x1)/2, (y0 + y1)/2, (z0 + z1)/2));
   /* Mauer entlang x (bei z = c) oder entlang z (bei x = c) mit Öffnungen [Mitte, Unterkante, halbe Breite, Höhe] */
   const wall = (k, ax, a0, a1, y0, y1, c, th, holes, tile) => {
     const put = (p, q, lo, hi) => { if (q - p < 0.005 || hi - lo < 0.005) return; if (ax === 'x') box(k, p, q, lo, hi, c - th/2, c + th/2, tile); else box(k, c - th/2, c + th/2, lo, hi, p, q, tile); };
     let a = a0; for (const [m, b, hw, hh] of (holes || []).slice().sort((p, q) => p[0] - q[0])){ put(a, m - hw, y0, y1); put(m - hw, m + hw, y0, b); put(m - hw, m + hw, b + hh, y1); a = m + hw; } put(a, a1, y0, y1); };
+  /* Platte quer zur x-Achse (zwischen x0 und x1) mit dem Umriss pts = [[z, y], ...]: Giebel und schräg abgeschlossene Wände */
+  const platte = (k, x0, x1, pts, tile) => { const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) s.lineTo(p[0], p[1]); s.closePath();
+    const e = new THREE.ExtrudeGeometry(s, { depth:x1 - x0, bevelEnabled:false }); e.rotateY(-Math.PI/2); e.translate(x1, 0, 0); scaleUV(e, 1/(tile || 2), 1/(tile || 2)); add(k, e); };
   /* Stab zwischen zwei Punkten (Handlauf, Strebe) */
   const stabB = (k, a, b, d) => { const L = stabLage(a, b); add(k, xf(new THREE.BoxGeometry(d, L, d), (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z)); };
   /* Begehbare Flächen und Hindernisse in Weltmassen; Höhen ab dem Boden des Hauses */
@@ -5170,18 +5177,26 @@ function buildInsulaHouse(){
     let a = a0; for (const [m, hw] of (gaps || []).slice().sort((p, q) => p[0] - q[0])){ put(a, m - hw - 0.15 - r); a = m + hw + 0.15 + r; } put(a, a1); };
   const U = 3.5, O = 6.0;   /* Grenzen der Höhenbereiche: bis U gilt das Erdgeschoss (mit Zwischengeschoss), bis O der erste Stock, darüber die oberen Stockwerke */
 
-  /* ---------- Aussenmauern: unten Ziegel, dann Ocker, heller Putz, zuoberst Holz ---------- */
+  /* ---------- Hoher Westflügel: Aussenmauern unten Ziegel, dann Ocker, heller Putz, zuoberst Holz ---------- */
   const SM = ['brick', 'ochre', 'plaster', 'planke'], SY = [-0.3, F[1], F[2], F[3], HT];
-  const WEST = [[], [[0.6, F[1], 0.6, 2.1], [2.6, F[1] + 0.9, 0.45, 1.1], [-2.5, F[1] + 0.9, 0.45, 1.1]],
+  const WEST = [[], [[0.6, F[1], 0.6, 2.1], [2.6, F[1] + 0.9, 0.45, 1.1], [-2.5, F[1] + 0.9, 0.45, 1.1], [1.66, F[1] + 1.05, 0.28, 0.72]],   /* im ersten Stock: Balkontür, zwei Fenster und die Nische des Hausaltars */
     [[-2.5, F[2] + 0.9, 0.4, 1.0], [0, F[2] + 0.9, 0.4, 1.0], [2.5, F[2] + 0.9, 0.4, 1.0]], [[-2.5, F[3] + 0.9, 0.35, 0.8], [0, F[3] + 0.9, 0.35, 0.8], [2.5, F[3] + 0.9, 0.35, 0.8]]];
-  const SUED = [[[XS, F[0], 0.8, 2.6]], [[-4.6, F[1] + 0.9, 0.45, 1.1], [XS, F[1] + 0.9, 0.45, 1.1]], [[-4.6, F[2] + 0.9, 0.4, 1.0], [XS, F[2] + 0.9, 0.4, 1.0]], [[-4.6, F[3] + 0.9, 0.35, 0.8], [XS, F[3] + 0.9, 0.35, 0.8]]];
+  /* Nord- und Südmauer des hohen Flügels: unten stossen die niedrigen Flügel an, darüber schauen im Süden Fenster über deren Dach */
+  const SUED = [null, null, [[-4.6, F[2] + 0.9, 0.4, 1.0], [XS, F[2] + 0.9, 0.4, 1.0]], [[-4.6, F[3] + 0.9, 0.35, 0.8], [XS, F[3] + 0.9, 0.35, 0.8]]];
   wall('brick', 'z', Z0, Z1, SY[0], 3.0, X0 + 0.2, 0.4, SHOPS.map(z => [z, F[0], 1.0, 2.7]));
   wall('brick', 'z', Z0, Z1, 3.0, F[1], X0 + 0.2, 0.4, SHOPS.map(z => [z, 3.3, 0.45, 0.7]));
   for (let n=1;n<4;n++) wall(SM[n], 'z', Z0, Z1, SY[n], SY[n + 1], X0 + 0.2, 0.4, WEST[n], n === 3 ? 1.4 : 2);
   for (let n=0;n<4;n++){ const t = n === 3 ? 1.4 : 2;
-    wall(SM[n], 'x', X0 + 0.4, X1 - 0.4, SY[n], SY[n + 1], Z1 - 0.2, 0.4, SUED[n], t);
-    wall(SM[n], 'x', X0 + 0.4, X1 - 0.4, SY[n], SY[n + 1], Z0 + 0.2, 0.4, null, t);
-    wall(SM[n], 'z', Z0, Z1, SY[n], SY[n + 1], X1 - 0.2, 0.4, null, t); }
+    wall(SM[n], 'x', X0 + 0.4, XC + 0.2, SY[n], SY[n + 1], Z1 - 0.2, 0.4, SUED[n], t);
+    wall(SM[n], 'x', X0 + 0.4, XC + 0.2, SY[n], SY[n + 1], Z0 + 0.2, 0.4, null, t); }
+
+  /* ---------- Niedrige Flügel: die Aussenmauern des Blocks (zwei Geschosse) ---------- */
+  for (const [za, zb] of [[ZN, Z0], [Z1, ZS]]){ wall('brick', 'z', za, zb, -0.3, F[1], X0 + 0.2, 0.4); wall('ochre', 'z', za, zb, F[1], HR, X0 + 0.2, 0.4); }
+  for (const s of [-1, 1]){ wall('brick', 'x', X0 + 0.4, X1 - 0.4, -0.3, F[1], s*(ZS - 0.2), 0.4, s > 0 ? [[XP, F[0], 0.8, 2.6]] : null); wall('ochre', 'x', X0 + 0.4, X1 - 0.4, F[1], HR, s*(ZS - 0.2), 0.4); }
+  /* Ostmauer: in der Mitte nur so hoch wie der Säulengang davor, mit einer Hintertür zur Strasse; an den Enden so hoch wie die Flügel */
+  wall('brick', 'z', ZN, ZS, -0.3, 4.45, X1 - 0.2, 0.4, [[0, F[0], 0.7, 2.4]]);
+  for (const [za, zb] of [[ZN, -ZA], [ZA, ZS]]){ wall('brick', 'z', za, zb, 4.45, F[1], X1 - 0.2, 0.4); wall('ochre', 'z', za, zb, F[1], HR, X1 - 0.2, 0.4); }
+  box('tiles', X1 - 0.45, X1 + 0.05, 4.45, 4.53, -ZA, ZA, 1.6);   /* Abdeckung der niedrigen Mauer */
 
   /* ---------- Innenmauern ---------- */
   const IM = ['plaster', 'plaster', 'plaster', 'planke'];
@@ -5194,29 +5209,38 @@ function buildInsulaHouse(){
     wall('planke', 'x', X0 + 0.4, XR - 0.1, F[3], F[3] + 2.45, z, 0.12, [[-3.8, F[3], 0.6, 2.0]], 1.4); }
   /* Treppenspindel (Mauer zwischen den beiden Läufen), oben als Brüstung */
   box('plaster', XS - 0.05, XS + 0.05, F[0], F[3] + 1.0, ZL, ZH);
-  /* Süd- und Ostflügel (andere Mieter, verschlossen): Mauern zum Hof und zu den Laubengängen */
-  wall('plaster', 'x', XC, XE - 0.1, F[0], HT + 0.5, ZS, 0.2);
-  wall('plaster', 'z', ZS + 0.1, Z1 - 0.4, F[0], HT, XC + 0.1, 0.2);
-  wall('plaster', 'z', Z0 + 0.4, ZS + 0.1, F[0], HT + 0.5, XE, 0.2);
+  /* Niedrige Flügel: die Wand der Nachbarzimmer hinter den Bogengängen (im Süden mit dem Durchgang vom Eingang) reicht bis unter den First;
+     am hohen Flügel schliesst eine Wand den Bogengang und die Galerie ab, oben schräg unter dem Dach */
+  for (const s of [-1, 1]){ wall('plaster', 'x', XC + 0.2, X1 - 0.4, F[0], WT, s*ZW, 0.2, s > 0 ? [[XP, F[0], 1.0, 2.7]] : null);
+    platte('plaster', XC, XC + 0.2, [[s*Z1, F[0]], [s*(ZW + 0.1), F[0]], [s*(ZW + 0.1), WT], [s*Z1, yz(Z1) - 0.13]]); }
+  /* Durchgang vom Eingang zum Hof: Seitenwände und eine Balkendecke */
+  for (const s of [-1, 1]) box('plaster', XP + s*1.1 - 0.1, XP + s*1.1 + 0.1, F[0], 3.22, ZW + 0.1, ZS - 0.4);
+  box('planke', XP - 1.0, XP + 1.0, 3.1, 3.22, ZW + 0.1, ZS - 0.4, 1.4);
+  for (const z of [6.0, 6.8]) box('balken', XP - 1.0, XP + 1.0, 2.98, 3.1, z - 0.06, z + 0.06, 1);
 
   /* ---------- Böden ---------- */
   box('erde', X0 + 0.4, XR - 0.1, -0.3, F[0], Z0 + 0.4, Z1 - 0.4, 1.5);               /* Läden: gestampfter Lehm */
   box('cobble', XR - 0.1, XC, -0.3, F[0], Z0 + 0.4, Z1 - 0.4, 2);                     /* Treppenhaus: Steinpflaster */
-  box('hof', XC, X1 - 0.4, -0.3, F[0], Z0 + 0.4, Z1 - 0.4, 2);                        /* Hof: helle Steinplatten */
+  box('hof', XC, X1 - 0.4, -0.3, F[0], -ZW + 0.1, ZW - 0.1, 2);                       /* Hof, Bogengänge und Säulengang: helle Steinplatten */
+  box('hof', XP - 1.0, XP + 1.0, -0.3, F[0], ZW + 0.1, ZS - 0.4, 2);                  /* Durchgang vom Eingang */
   for (let n=1;n<4;n++){
     box('planke', X0 + 0.4, XR - 0.1, F[n] - 0.2, F[n], Z0 + 0.4, Z1 - 0.4, 1.4);      /* Wohnungen */
-    box('planke', XR + 0.1, XC, F[n] - 0.2, F[n], ZH, Z1 - 0.4, 1.4);                  /* Flur */
-    box('planke', XC, XE - 0.1, F[n] - 0.14, F[n], ZH, ZS - 0.1, 1.4);                 /* Laubengang im Süden */
-    box('planke', XG, XE - 0.1, F[n] - 0.14, F[n], Z0 + 0.4, ZH, 1.4); }               /* Laubengang im Osten */
-  /* Deckenbalken unter den Böden (Läden, Flure, Laubengänge) */
+    box('planke', XR + 0.1, XC, F[n] - 0.2, F[n], ZH, Z1 - 0.4, 1.4); }                /* Flur */
+  /* Galerie im ersten Stock: der Umgang vor dem Treppenhaus und darüber die Gänge über den Bogengängen im Norden und Süden */
+  box('planke', XC, XW, F[1] - 0.14, F[1], -Z1 + 0.4, Z1 - 0.4, 1.4);
+  for (const s of [-1, 1]){ box('planke', XW, X1 - 0.4, F[1] - 0.14, F[1], s > 0 ? ZA : -ZW + 0.1, s > 0 ? ZW - 0.1 : -ZA, 1.4);
+    box('planke', XC + 0.2, XW, F[1] - 0.14, F[1], s > 0 ? Z1 - 0.4 : -ZW + 0.1, s > 0 ? ZW - 0.1 : -Z1 + 0.4, 1.4); }
+  /* Deckenbalken unter den Böden (Läden, Flure, Galerien) */
   for (let n=1;n<4;n++){
     for (let z = -3.3; z < 3.5; z += 0.6) if (Math.abs(Math.abs(z) - 1.3) > 0.2) box('balken', X0 + 0.4, XR - 0.1, F[n] - 0.32, F[n] - 0.2, z - 0.06, z + 0.06, 1);
-    for (let z = ZH + 0.3; z < 3.5; z += 0.6) box('balken', XR + 0.1, XC, F[n] - 0.32, F[n] - 0.2, z - 0.06, z + 0.06, 1);
-    for (let x = 0.35; x < XG - 0.2; x += 0.8) box('balken', x - 0.06, x + 0.06, F[n] - 0.28, F[n] - 0.14, ZH + 0.14, ZS - 0.1, 1);
-    for (let z = -3.2; z < ZH - 0.2; z += 0.8) box('balken', XG + 0.14, XE - 0.1, F[n] - 0.28, F[n] - 0.14, z - 0.06, z + 0.06, 1);
-    box('balken', XC, XG + 0.14, F[n] - 0.3, F[n] - 0.14, ZH, ZH + 0.14, 1); box('balken', XG, XG + 0.14, F[n] - 0.3, F[n] - 0.14, Z0 + 0.4, ZH, 1); }
-  deck(X0, X1, Z0, Z1, F[0]);
-  for (let n=1;n<4;n++){ deck(X0, XR + 0.1, Z0, Z1, F[n]); deck(XR - 0.1, XC + 0.1, ZH, Z1, F[n]); deck(XC, XE, ZH, ZS + 0.1, F[n]); deck(XG, XE, Z0, ZH, F[n]); }
+    for (let z = ZH + 0.3; z < 3.5; z += 0.6) box('balken', XR + 0.1, XC, F[n] - 0.32, F[n] - 0.2, z - 0.06, z + 0.06, 1); }
+  for (let x = 0.75; x < X1 - 0.6; x += 0.8) for (const s of [-1, 1]) box('balken', x - 0.06, x + 0.06, F[1] - 0.28, F[1] - 0.14, s > 0 ? ZA + 0.4 : -ZW + 0.1, s > 0 ? ZW - 0.1 : -ZA - 0.4, 1);
+  for (let z = -3.2; z < 3.3; z += 0.8) box('balken', XC + 0.07, XW - 0.14, F[1] - 0.28, F[1] - 0.14, z - 0.06, z + 0.06, 1);
+  box('balken', XW - 0.14, XW, F[1] - 0.3, F[1] - 0.14, -ZA, ZA, 1);
+  for (const z of [-1.15, 1.15]) box('balken', XW - 0.14, XW, F[0], F[1] - 0.3, z - 0.07, z + 0.07, 1);   /* Pfosten unter dem Umgang */
+  deck(X0, X1, ZN, ZS, F[0]);
+  for (let n=1;n<4;n++){ deck(X0, XR + 0.1, Z0, Z1, F[n]); deck(XR - 0.1, XC + 0.1, ZH, Z1, F[n]); }
+  deck(XC, XW + 0.05, -Z1 + 0.4, Z1 - 0.4, F[1]); for (const s of [-1, 1]) deck(XC + 0.2, X1, s > 0 ? ZA - 0.05 : -ZW, s > 0 ? ZW : -ZA + 0.05, F[1]);
 
   /* ---------- Treppenhaus: zwei Läufe je Stockwerk, dazwischen ein Podest. Der erste Lauf ist gemauert, alle anderen sind aus Holz. ---------- */
   const lauf = (ost, ya, yb, k, voll) => { const x0 = ost ? XS + 0.05 : XR + 0.1, x1 = ost ? XC : XS - 0.05, n = Math.round((yb - ya)/0.185), dz = (ZH - ZL)/n, dy = (yb - ya)/n;
@@ -5227,19 +5251,33 @@ function buildInsulaHouse(){
     for (const z of [-3.4, -2.4]) box('balken', XR + 0.1, XC, MID[n] - 0.28, MID[n] - 0.14, z - 0.06, z + 0.06, 1); }
   box('planke', XC, XC + 0.06, F[0], MID[0] - 0.14, Z0 + 0.54, ZL - 0.07, 1.4);   /* Bretterwand zum Hof: dahinter liegt die Latrine */
   /* Offene Seite zum Hof: Pfosten vom Boden bis unter das Dach, Handläufe und Stäbe */
-  for (const z of [Z0 + 0.47, ZL, ZH]) box('balken', XC - 0.07, XC + 0.07, F[0], HT - 0.1, z - 0.07, z + 0.07, 1);
+  for (const z of [Z0 + 0.47, ZL, ZH, Z1 - 0.47]) box('balken', XC - 0.07, XC + 0.07, F[0], HT - 0.1, z - 0.07, z + 0.07, 1);
   for (let n=0;n<3;n++){ const ya = F[n], yb = MID[n];
     for (const h of [1.0, 0.5]) stabB('balken', [XC, ya + h, ZH], [XC, yb + h, ZL], 0.07);
     for (let i=1;i<10;i++){ const u = i/10, y = ya + (yb - ya)*u; box('balken', XC - 0.02, XC + 0.02, y - 0.08, y + 1.0, ZH + (ZL - ZH)*u - 0.02, ZH + (ZL - ZH)*u + 0.02, 1); }
     for (const h of [1.0, 0.5]) box('balken', XC - 0.035, XC + 0.035, yb + h - 0.035, yb + h + 0.035, Z0 + 0.54, ZL - 0.07, 1); }
   box('balken', XS + 0.05, XC - 0.07, F[3] + 0.93, F[3] + 1.0, ZH - 0.035, ZH + 0.035, 1); box('balken', XS + 0.05, XC - 0.07, F[3] + 0.45, F[3] + 0.52, ZH - 0.035, ZH + 0.035, 1);
+  /* Im zweiten und dritten Stock ist der Flur zum Hof hin offen: ein Geländer */
+  for (const n of [2, 3]) for (const h of [1.0, 0.55, 0.12]) box('balken', XC - 0.035, XC + 0.035, F[n] + h - 0.035, F[n] + h + 0.035, ZH + 0.07, Z1 - 0.54, 1);
 
-  /* ---------- Laubengänge: Pfosten und Geländer ---------- */
-  const PFO = [[1.75, ZH + 0.07], [XG + 0.07, ZH + 0.07], [XG + 0.07, -1.3], [XG + 0.07, Z0 + 0.47]];
-  for (const [x, z] of PFO){ box('balken', x - 0.08, x + 0.08, F[0], HT - 0.1, z - 0.08, z + 0.08, 1); rund(x, z, 0.1); }   /* etwas dicker als die Balken, die hindurchlaufen: keine Fläche liegt genau auf einer anderen */
-  for (let n=1;n<4;n++) for (const h of [1.0, 0.55, 0.12]){
-    box('balken', XC + 0.07, XG, F[n] + h - 0.035, F[n] + h + 0.035, ZH + 0.035, ZH + 0.105, 1);
-    box('balken', XG + 0.035, XG + 0.105, F[n] + h - 0.035, F[n] + h + 0.035, Z0 + 0.4, ZH + 0.035, 1); }
+  /* ---------- Bogengänge um den Hof (Stein) und die Galerie darüber (Holz) ---------- */
+  { const xa = XC + 0.2, xb = PF[PF.length - 1] + 0.225, cx = (xa + xb)/2, holes = [];
+    for (let i=0;i<PF.length - 1;i++) holes.push([(PF[i] + PF[i + 1])/2 - cx, (PF[i + 1] - PF[i] - 0.45)/2, 3.5 + 0.3, F[0] - 0.03 + 0.3]);
+    for (const s of [-1, 1]){ const geo = archWall(xb - xa, F[1] - 0.14 + 0.3, 0.4, holes); geo.translate(cx, -0.3, s*(ZA + 0.2)); add('bogen', geo);
+      box('bogen', xb, X1 - 0.4, 3.5, F[1] - 0.14, s > 0 ? ZA : -ZA - 0.4, s > 0 ? ZA + 0.4 : -ZA, 1);   /* über dem Durchgang zum Säulengang ein gerader Sturz */
+      box('ashlar', xa, X1 - 0.4, F[1] - 0.34, F[1] - 0.2, s > 0 ? ZA - 0.06 : -ZA, s > 0 ? ZA : -ZA + 0.06, 1);   /* Gesims über den Bögen */
+      for (const x of PF){ const a = x - 0.26, b = x + 0.26;   /* Kämpfer: hier setzen die Bögen an */
+        box('ashlar', a, b, 2.53, 2.63, s > 0 ? ZA - 0.02 : -ZA - 0.42, s > 0 ? ZA + 0.42 : -ZA + 0.02, 1); } } }
+  /* Säulengang im Osten: zwei Säulen mit einem Balken darüber, ein Pultdach lehnt an der Ostmauer */
+  for (const z of [-1.13, 1.13]) add('marble', xf(columnGeo(3.0, 0.17).clone(), XA, F[0] - 0.02, z));
+  box('ashlar', XA - 0.17, XA + 0.17, 3.06, 3.34, -ZA, ZA, 1); box('balken', XA - 0.1, XA + 0.1, 3.34, 3.6, -ZA, ZA, 1);
+  /* Galerie: Geländer am Rand, Pfosten bis unter das Dach, ein Traufbalken */
+  for (const h of [1.0, 0.55, 0.12]){ box('balken', XW - 0.08, XW - 0.01, F[1] + h - 0.035, F[1] + h + 0.035, -ZA, ZA, 1);
+    for (const s of [-1, 1]) box('balken', XW, X1 - 0.4, F[1] + h - 0.035, F[1] + h + 0.035, s > 0 ? ZA + 0.01 : -ZA - 0.08, s > 0 ? ZA + 0.08 : -ZA - 0.01, 1); }
+  for (const z of [-1.15, 1.15]) box('balken', XW - 0.14, XW, F[1], F[1] + 1.07, z - 0.07, z + 0.07, 1);
+  for (const s of [-1, 1]){ const z0 = s > 0 ? ZA : -ZA - 0.14, z1 = s > 0 ? ZA + 0.14 : -ZA;
+    for (const x of [XW - 0.07, ...PF.slice(1)]) box('balken', x - 0.07, x + 0.07, F[1], HR - 0.32, z0, z1, 1);
+    box('balken', XW - 0.14, X1 - 0.4, HR - 0.32, HR - 0.2, z0, z1, 1); }
 
   /* ---------- Zwischengeschoss (Pergula) in den Läden: ein Holzboden über dem hinteren Teil, erreichbar über eine Leiter ---------- */
   const XM = -4.65;
@@ -5255,7 +5293,7 @@ function buildInsulaHouse(){
     deck(xa, XM, Z0 + 0.4, -2.5, 0, ['x', xa, XM, F[0], HM, false]); deck(XM, XR + 0.1, Z0, -1.3, HM);
     seg(XM + 0.05, -2.45, XM + 0.05, -1.4, 0.05, 1.5, U); }
 
-  /* ---------- Balkon (Maenianum) im ersten Stock über der Gasse ---------- */
+  /* ---------- Balkon (Maenianum) im ersten Stock über der Hauptstrasse ---------- */
   const BX = X0 - 1.3, BZ = 3.4;
   box('planke', BX, X0, F[1] - 0.1, F[1], -BZ, BZ, 1.4);
   for (let z = -3.2; z < 3.3; z += 0.8){ box('balken', BX, X0, F[1] - 0.24, F[1] - 0.1, z - 0.06, z + 0.06, 1); stabB('balken', [X0, F[1] - 1.1, z], [BX + 0.15, F[1] - 0.24, z], 0.09); }
@@ -5265,70 +5303,83 @@ function buildInsulaHouse(){
   deck(BX, X0 + 0.45, -BZ, BZ, F[1]);
   seg(BX + 0.05, -BZ, BX + 0.05, BZ, 0.05, U, O); seg(BX + 0.05, -BZ + 0.05, X0, -BZ + 0.05, 0.05, U, O); seg(BX + 0.05, BZ - 0.05, X0, BZ - 0.05, 0.05, U, O);
 
-  /* ---------- Dach: Satteldach über dem Westbau, ein niedrigeres Dach über Süd- und Ostflügel, in der Mitte offen über dem Hof ---------- */
-  { const yo = HT - SL*0.45, yi = HT - SL*0.3, yr = HT + SL*3.3, yk = HT + SL*1.55, RX = -3.35, ZR = 2.45, KX = 5.1;
+  /* ---------- Dächer: ein hohes Satteldach über dem Westflügel, Satteldächer über den niedrigen Flügeln, ein Pultdach über dem Säulengang ---------- */
+  { const yo = HT - SL*0.45, yi = HT - SL*0.3, yr = HT + SL*3.3, RX = -3.35, yl = x => 4.35 - (X1 - 0.4 - x)/3;
     const FL = [   /* Dachflächen als Vielecke [x, y, z]; quer = Gefälle entlang z */
       [[[X0 - 0.45, yo, -4.45], [X0 - 0.45, yo, 4.45], [RX, yr, 4.45], [RX, yr, -4.45]], false],
       [[[RX, yr, -4.45], [RX, yr, 4.45], [0.25, yi, 4.45], [0.25, yi, -4.45]], false],
-      [[[0.25, yi, 0.6], [3.25, yi, 0.6], [KX, yk, ZR], [-1.6, yk, ZR]], true],
-      [[[-1.6, yk, ZR], [KX, yk, ZR], [X1 + 0.45, yo, 4.45], [0.4, yo, 4.45]], true],
-      [[[KX, yk, -4.45], [KX, yk, ZR], [X1 + 0.45, yo, 4.45], [X1 + 0.45, yo, -4.45]], false],
-      [[[KX, yk, -4.45], [3.25, yi, -4.45], [3.25, yi, 0.6], [KX, yk, ZR]], false]];
+      [[[X1 - 0.4, yl(X1 - 0.4), -ZA], [X1 - 0.4, yl(X1 - 0.4), ZA], [11.0, yl(11.0), ZA], [11.0, yl(11.0), -ZA]], false]];
+    for (const s of [-1, 1]){ const o = ZS + 0.35, xa = X0 - 0.35, xb = X1 + 0.35, xm = XC + 0.2, zi = ZA - 0.3;
+      FL.push([[[xa, yz(o), s*o], [xb, yz(o), s*o], [xb, ry2, s*zr], [xa, ry2, s*zr]], true]);                  /* aussen zur Strasse */
+      FL.push([[[xm, ry2, s*zr], [xb, ry2, s*zr], [xb, yz(zi), s*zi], [xm, yz(zi), s*zi]], true]);              /* innen über der Galerie */
+      FL.push([[[xa, ry2, s*zr], [xm, ry2, s*zr], [xm, yz(Z1), s*Z1], [xa, yz(Z1), s*Z1]], true]); }            /* innen am hohen Flügel */
     const haut = (dy, oben) => { const pos = [], uv = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
       for (const [P, quer] of FL){ const base = pos.length/3; for (const p of P){ pos.push(p[0], p[1] + dy, p[2]); if (quer) uv.push(p[2]/1.6, p[0]/1.6); else uv.push(p[0]/1.6, p[2]/1.6); }
         a.set(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]); b.set(P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]); c.crossVectors(a, b);
         const auf = c.y > 0; for (let i=1;i<P.length - 1;i++){ if (auf === oben) idx.push(base, base + i, base + i + 1); else idx.push(base, base + i + 1, base + i); } }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); return geo; };
     add('tiles', haut(0, true)); add('planke', haut(-0.1, false));
-    /* Firste und Grat */
-    for (const [p, q] of [[[RX, yr, -4.45], [RX, yr, 4.45]], [[-1.6, yk, ZR], [KX, yk, ZR]], [[KX, yk, ZR], [KX, yk, -4.45]], [[KX, yk, ZR], [X1 + 0.45, yo, 4.45]]]){ const L = stabLage(p, q);
+    /* Firste */
+    for (const [p, q] of [[[RX, yr, -4.45], [RX, yr, 4.45]], [[X0 - 0.35, ry2, -zr], [X1 + 0.35, ry2, -zr]], [[X0 - 0.35, ry2, zr], [X1 + 0.35, ry2, zr]]]){ const L = stabLage(p, q);
       add('tiles', xf(new THREE.CylinderGeometry(0.1, 0.1, L, 8), (p[0] + q[0])/2, (p[1] + q[1])/2 + 0.03, (p[2] + q[2])/2, _sbE.x, _sbE.y, _sbE.z)); }
-    /* Giebel über der Mauerkrone und die Abdeckung der Hofmauer im Norden */
+    /* Giebel über der Mauerkrone: am hohen Flügel im Norden und Süden, an den Enden der niedrigen Flügel im Westen und Osten */
     const giebel = (xa, xb, top, zc) => { const s = new THREE.Shape(); s.moveTo(xa, HT); s.lineTo(xb, HT); s.lineTo((xa + xb)/2, top); s.closePath();
       const e = new THREE.ExtrudeGeometry(s, { depth:0.4, bevelEnabled:false }); e.translate(0, 0, zc - 0.2); scaleUV(e, 1/1.4, 1/1.4); add('planke', e); };
-    giebel(X0, XC, yr - 0.02, Z0 + 0.2); giebel(X0, XC, yr - 0.02, Z1 - 0.2); giebel(XG, X1, yk - 0.02, Z0 + 0.2);
-    box('tiles', 0.2, 3.3, HT, HT + 0.08, Z0 - 0.06, Z0 + 0.46, 1.6);
-    /* Sparren unter dem Dach des Westbaus (in den Kammern und im Treppenhaus zu sehen) */
-    for (let z = -3.2; z < 3.5; z += 0.8){ stabB('balken', [X0 + 0.4, HT - 0.02, z], [RX, yr - 0.16, z], 0.1); stabB('balken', [RX, yr - 0.16, z + 0.012], [XC, HT - 0.12, z + 0.012], 0.1); } }   /* leicht versetzt: am First liegt so keine Seitenfläche genau auf der anderen */
+    giebel(X0, XC, yr - 0.02, Z0 + 0.2); giebel(X0, XC, yr - 0.02, Z1 - 0.2);
+    for (const s of [-1, 1]){ platte('ochre', X0, X0 + 0.4, [[s*Z1, HR], [s*ZS, HR], [s*zr, ry2 - 0.02], [s*Z1, yz(Z1) - 0.02]]);
+      platte('ochre', X1 - 0.4, X1, [[s*ZA, HR], [s*ZS, HR], [s*zr, ry2 - 0.02]]); }
+    /* Sparren: unter dem Dach des hohen Flügels (in den Kammern und im Treppenhaus zu sehen), über der Galerie und über dem Säulengang */
+    for (let z = -3.2; z < 3.5; z += 0.8){ stabB('balken', [X0 + 0.4, HT - 0.02, z], [RX, yr - 0.16, z], 0.1); stabB('balken', [RX, yr - 0.16, z + 0.012], [XC, HT - 0.12, z + 0.012], 0.1); }   /* leicht versetzt: am First liegt so keine Seitenfläche genau auf der anderen */
+    for (const s of [-1, 1]) for (let x = 0.95; x < X1 - 0.5; x += 0.8) stabB('balken', [x, yz(ZA + 0.1) - 0.17, s*(ZA + 0.1)], [x, ry2 - 0.17, s*zr], 0.1);
+    for (let z = -2.8; z < 2.9; z += 0.8) stabB('balken', [11.25, yl(11.25) - 0.17, z], [X1 - 0.4, yl(X1 - 0.4) - 0.17, z], 0.1); }
 
   /* ---------- Fassaden: Fensterläden, die Fenster der Nachbarn, Gesimse, geschlossene Läden, Eingang ---------- */
   /* Fenster an einer Wand: ax = Richtung der Wand, c = ihre Fläche, dir = wohin sie schaut; blind = dunkle Fläche statt einer Öffnung (dort wohnen andere Mieter) */
-  const fenster = (ax, c, dir, m, y, hw, hh, blind) => { const q = (a0, a1, t, k) => { const c0 = Math.min(c, c + dir*t), c1 = Math.max(c, c + dir*t); if (ax === 'x') box(k, a0, a1, y, y + hh, c0, c1, 1); else box(k, c0, c1, y, y + hh, a0, a1, 1); };
-    if (blind) q(m - hw, m + hw, 0.02, 'dark'); q(m - hw*2 - 0.02, m - hw - 0.02, 0.035, 'laden'); q(m + hw + 0.02, m + hw*2 + 0.02, 0.035, 'laden'); };
+  const vor = (ax, c, dir, a0, a1, y0, y1, t, k) => { const c0 = Math.min(c, c + dir*t), c1 = Math.max(c, c + dir*t); if (ax === 'x') box(k, a0, a1, y0, y1, c0, c1, 1); else box(k, c0, c1, y0, y1, a0, a1, 1); };
+  const fenster = (ax, c, dir, m, y, hw, hh, blind) => { if (blind) vor(ax, c, dir, m - hw, m + hw, y, y + hh, 0.02, 'dark');
+    vor(ax, c, dir, m - hw*2 - 0.02, m - hw - 0.02, y, y + hh, 0.035, 'laden'); vor(ax, c, dir, m + hw + 0.02, m + hw*2 + 0.02, y, y + hh, 0.035, 'laden'); };
+  /* Ein Laden, der gerade geschlossen ist: Bretter vor der Öffnung, ein Balken darüber, oben ein kleines Fenster */
+  const zu = (ax, c, dir, m) => { vor(ax, c, dir, m - 1.0, m + 1.0, F[0], F[0] + 2.6, 0.03, 'planke'); vor(ax, c, dir, m - 1.15, m + 1.15, F[0] + 2.6, F[0] + 2.84, 0.05, 'balken'); vor(ax, c, dir, m - 0.45, m + 0.45, 3.3, 4.0, 0.02, 'dark'); };
   const FW = [null, [0.45, 1.1], [0.4, 1.0], [0.35, 0.8]];
   for (let n=1;n<4;n++){ const [hw, hh] = FW[n], y = F[n] + 0.9;
     for (const z of n === 1 ? [2.6, -2.5] : [-2.5, 0, 2.5]) fenster('z', X0, -1, z, y, hw, hh, false);
-    for (const x of [-4.6, XS]) fenster('x', Z1, 1, x, y, hw, hh, false);
-    for (const x of [1.2, 3.2, 5.2]) fenster('x', Z1, 1, x, y, hw, hh, true);
-    for (const z of [-2.8, -0.95, 0.95, 2.8]) fenster('z', X1, 1, z, y, hw, hh, true);
-    if (n > 1) for (const x of [-4.6, XS, 5.7]) fenster('x', Z0, -1, x, y, hw, hh, true);
-    /* Gesims unter jedem Stockwerk */
-    box('ashlar', X0 - 0.05, X0, F[n] - 0.2, F[n] - 0.05, Z0 - 0.05, Z1 + 0.05, 1); box('ashlar', X1, X1 + 0.05, F[n] - 0.2, F[n] - 0.05, Z0 - 0.05, Z1 + 0.05, 1);
-    box('ashlar', X0, X1, F[n] - 0.2, F[n] - 0.05, Z1, Z1 + 0.05, 1); box('ashlar', X0, X1, F[n] - 0.2, F[n] - 0.05, Z0 - 0.05, Z0, 1); }
-  /* Holzbalken über den offenen Läden; im Süden und Osten sind die Läden mit Brettern verschlossen */
+    if (n > 1) for (const x of [-4.6, XS]){ fenster('x', Z1, 1, x, y, hw, hh, false); fenster('x', Z0, -1, x, y, hw, hh, true); }
+    /* Gesims unter dem Stockwerk: im ersten Stock rings um den ganzen Block, darüber am hohen Flügel */
+    if (n === 1){ box('ashlar', X0 - 0.05, X0, F[1] - 0.2, F[1] - 0.05, ZN - 0.05, ZS + 0.05, 1); box('ashlar', X1, X1 + 0.05, F[1] - 0.2, F[1] - 0.05, ZN - 0.05, ZS + 0.05, 1);
+      box('ashlar', X0, X1, F[1] - 0.2, F[1] - 0.05, ZS, ZS + 0.05, 1); box('ashlar', X0, X1, F[1] - 0.2, F[1] - 0.05, ZN - 0.05, ZN, 1); }
+    else if (n === 2) box('ashlar', X0 - 0.05, X0, F[2] - 0.2, F[2] - 0.05, Z0, Z1, 1);
+    else { box('ashlar', X0 - 0.05, X0, F[3] - 0.2, F[3] - 0.05, Z0 - 0.05, Z1 + 0.05, 1); box('ashlar', X0, XC + 0.2, F[3] - 0.2, F[3] - 0.05, Z1, Z1 + 0.05, 1); box('ashlar', X0, XC + 0.2, F[3] - 0.2, F[3] - 0.05, Z0 - 0.05, Z0, 1); } }
+  /* Niedrige Flügel: im ersten Stock die Fenster der Nachbarn, unten geschlossene Läden an allen Strassen */
+  for (const s of [-1, 1]){ const c = s*ZS;
+    for (const x of [-4.7, -2.15, 0.4, 3.0, XP, 8.7, 11.4]) fenster('x', c, s, x, F[1] + 0.9, 0.4, 1.0, true);
+    for (const x of s > 0 ? [-3.15, 2.4, 8.7, 11.6] : [-3.15, 1.6, 5.0, 8.4, 11.6]) zu('x', c, s, x);
+    fenster('z', X0, -1, s*5.8, F[1] + 0.9, 0.4, 1.0, true); fenster('z', X1, 1, s*5.5, F[1] + 0.9, 0.4, 1.0, true);
+    zu('z', X0, -1, s*5.8); zu('z', X1, 1, s*5.5); }
+  /* Ostseite: kleine vergitterte Fenster und die Hintertür mit einem Balken darüber */
+  for (const z of [-2.3, 2.3]) vor('z', X1, 1, z - 0.35, z + 0.35, 2.7, 3.2, 0.02, 'dark');
+  vor('z', X1, 1, -0.85, 0.85, F[0] + 2.4, F[0] + 2.62, 0.05, 'balken');
+  box('balken', X1 - 0.43, X1 - 0.4, F[0], F[0] + 2.35, 0.72, 1.4, 1);   /* der Türflügel steht innen offen */
+  /* Holzbalken über den offenen Läden an der Hauptstrasse */
   for (const z of SHOPS) box('balken', X0 - 0.04, X0, F[0] + 2.7, 3.0, z - 1.15, z + 1.15, 1);
-  for (const x of [1.6, 4.4]){ box('planke', x - 1.0, x + 1.0, F[0], F[0] + 2.6, Z1, Z1 + 0.03, 1); box('balken', x - 1.15, x + 1.15, F[0] + 2.6, F[0] + 2.84, Z1, Z1 + 0.05, 1); box('dark', x - 0.45, x + 0.45, 3.3, 4.0, Z1, Z1 + 0.02, 1); }
-  for (const z of [-2.2, 0.9]){ box('planke', X1, X1 + 0.03, F[0], F[0] + 2.6, z - 1.0, z + 1.0, 1); box('balken', X1, X1 + 0.05, F[0] + 2.6, F[0] + 2.84, z - 1.15, z + 1.15, 1); box('dark', X1, X1 + 0.02, 3.3, 4.0, z - 0.45, z + 0.45, 1); }
   /* Das oberste Stockwerk ist aus Holz gezimmert: Schwellen, Rähm und Ständer */
-  for (const [ya, yb] of [[F[3], F[3] + 0.14], [HT - 0.14, HT]]){ box('balken', X0 - 0.03, X0, ya, yb, Z0, Z1, 1); box('balken', X1, X1 + 0.03, ya, yb, Z0, Z1, 1); box('balken', X0, X1, ya, yb, Z1, Z1 + 0.03, 1); box('balken', X0, X1, ya, yb, Z0 - 0.03, Z0, 1); }
+  for (const [ya, yb] of [[F[3], F[3] + 0.14], [HT - 0.14, HT]]){ box('balken', X0 - 0.03, X0, ya, yb, Z0, Z1, 1); box('balken', X0, XC + 0.2, ya, yb, Z1, Z1 + 0.03, 1); box('balken', X0, XC + 0.2, ya, yb, Z0 - 0.03, Z0, 1); }
   for (const z of [-3.93, -1.25, 1.25, 3.93]) box('balken', X0 - 0.03, X0, F[3] + 0.14, HT - 0.14, z - 0.07, z + 0.07, 1);
-  for (const z of [-3.93, -1.85, 0, 1.85, 3.93]) box('balken', X1, X1 + 0.03, F[3] + 0.14, HT - 0.14, z - 0.07, z + 0.07, 1);
-  for (const x of [-6.58, -3.0, 0.05, 2.2, 4.2, 6.58]) box('balken', x - 0.07, x + 0.07, F[3] + 0.14, HT - 0.14, Z1, Z1 + 0.03, 1);
-  for (const x of [-6.58, -3.0, 0.2, 3.4, 6.58]) box('balken', x - 0.07, x + 0.07, F[3] + 0.14, HT - 0.14, Z0 - 0.03, Z0, 1);
-  /* Der Eingang an der Hauptstrasse: Pfeiler, Sturz und Giebel aus hellem Stein, die Türflügel stehen offen */
+  for (const x of [-6.58, -3.0, 0.08]){ box('balken', x - 0.07, x + 0.07, F[3] + 0.14, HT - 0.14, Z1, Z1 + 0.03, 1); box('balken', x - 0.07, x + 0.07, F[3] + 0.14, HT - 0.14, Z0 - 0.03, Z0, 1); }
+  /* Der Eingang an der Querstrasse: Pfeiler, Sturz und Giebel aus hellem Stein, die Türflügel stehen offen */
   { const TY = F[0] + 2.6;
-    for (const s of [-1, 1]){ box('ashlar', XS + s*0.96 - 0.16, XS + s*0.96 + 0.16, 0, TY + 0.08, Z1, Z1 + 0.1, 1);
-      box('balken', XS + s*0.83 - 0.025, XS + s*0.83 + 0.025, F[0], F[0] + 2.5, 2.82, 3.6, 1); seg(XS + s*0.83, 2.85, XS + s*0.83, 3.6, 0.03, -1, U); }
-    box('ashlar', XS - 1.22, XS + 1.22, TY + 0.08, TY + 0.38, Z1, Z1 + 0.14, 1);
+    for (const s of [-1, 1]){ box('ashlar', XP + s*0.96 - 0.16, XP + s*0.96 + 0.16, 0, TY + 0.08, ZS, ZS + 0.1, 1);
+      box('balken', XP + s*0.83 - 0.025, XP + s*0.83 + 0.025, F[0], F[0] + 2.5, ZS - 1.16, ZS - 0.4, 1); seg(XP + s*0.83, ZS - 1.13, XP + s*0.83, ZS - 0.4, 0.03, -1, U); }
+    box('ashlar', XP - 1.22, XP + 1.22, TY + 0.08, TY + 0.38, ZS, ZS + 0.14, 1);
     const s = new THREE.Shape(); s.moveTo(-1.3, 0); s.lineTo(1.3, 0); s.lineTo(0, 0.5); s.closePath();
-    const e = new THREE.ExtrudeGeometry(s, { depth:0.12, bevelEnabled:false }); e.translate(XS, TY + 0.38, Z1); scaleUV(e, 1, 1); add('ashlar', e); }
-  /* Türen an den Laubengängen und im Hof (die Wohnungen der Nachbarn bleiben zu), kleine Fenster daneben */
-  for (let n=0;n<4;n++){ const hh = 2.0;
-    for (const x of n ? [1.0, 3.0] : [2.2]){ box('balken', x - 0.5, x + 0.5, F[n], F[n] + hh, ZG - 0.04, ZG, 1); if (n) box('dark', x + 0.75, x + 1.15, F[n] + 1.25, F[n] + 1.75, ZG - 0.02, ZG, 1); }
-    for (const z of n ? [-2.6, -0.5] : [-1.6]){ box('balken', XE - 0.14, XE - 0.1, F[n], F[n] + hh, z - 0.5, z + 0.5, 1); if (n) box('dark', XE - 0.12, XE - 0.1, F[n] + 1.25, F[n] + 1.75, z + 0.75, z + 1.15, 1); } }
+    const e = new THREE.ExtrudeGeometry(s, { depth:0.12, bevelEnabled:false }); e.translate(XP, TY + 0.38, ZS); scaleUV(e, 1, 1); add('ashlar', e); }
+  /* Türen der Nachbarn in den Bogengängen und auf der Galerie (sie bleiben zu), kleine Fenster daneben */
+  for (const s of [-1, 1]){ const z0 = s > 0 ? ZW - 0.14 : -ZW + 0.1, z1 = s > 0 ? ZW - 0.1 : -ZW + 0.14, w0 = s > 0 ? ZW - 0.12 : -ZW + 0.1, w1 = s > 0 ? ZW - 0.1 : -ZW + 0.12;
+    for (const [n, list] of [[0, s > 0 ? [1.7, 8.1, 10.6] : [2.0, 4.4, 6.8, 9.2, 11.6]], [1, [2.0, 4.4, 6.8, 9.2, 11.6]]]) for (const x of list){
+      box('balken', x - 0.5, x + 0.5, F[n], F[n] + 2.0, z0, z1, 1); box('dark', x + 0.7, x + 1.1, F[n] + 1.25, F[n] + 1.75, w0, w1, 1); } }
   /* Offene Türflügel der Wohnungen (im Flur an der Wand) und die Balkontür */
   for (let n=1;n<4;n++) for (const [za, zb] of [[1.05, 1.63], [2.87, 3.45]]) box('balken', XR + 0.1, XR + 0.14, F[n], F[n] + 2.05, za, zb, 1);
-  box('balken', X0 + 0.4, X0 + 0.44, F[1], F[1] + 2.05, 1.22, 2.1, 1);
+  box('balken', X0 - 0.04, X0, F[1], F[1] + 2.05, -0.92, -0.02, 1);   /* der Flügel der Balkontür steht aussen offen: innen ist die Wand frei für den Hausaltar */
+  box('ochre', X0, X0 + 0.2, F[1] + 1.05, F[1] + 1.77, 1.38, 1.94, 1);   /* Rückwand der Nische */
   /* Die beste Wohnung im ersten Stock hat einen bemalten Sockel in Rot */
   { const y0 = F[1], y1 = F[1] + 0.88, t = 0.012, xa = X0 + 0.4, xb = XR - 0.1;
     for (const [za, zb] of [[Z0 + 0.4, -1.4], [-1.2, 0], [1.2, Z1 - 0.4]]) box('red', xa, xa + t, y0, y1, za, zb, 1);
@@ -5337,23 +5388,36 @@ function buildInsulaHouse(){
     for (const [x0, x1] of [[xa + t, -4.4], [-3.2, xb - t]]){ box('red', x0, x1, y0, y1, -1.2, -1.2 + t, 1); box('red', x0, x1, y0, y1, -1.4 - t, -1.4, 1); } }
 
   /* ---------- Hindernisse ---------- */
-  seg(X0, Z0 + 0.2, X1, Z0 + 0.2, 0.2); seg(X1 - 0.2, Z0, X1 - 0.2, Z1, 0.2);
+  /* Aussenmauern des Blocks: Läden und Balkontür im Westen, der Eingang im Süden, die Hintertür im Osten */
+  seg(X0, ZN + 0.2, X1, ZN + 0.2, 0.2);
+  mauer('x', ZS - 0.2, X0, X1, 0.2, [[XP, 0.8]], -1, U); seg(X0, ZS - 0.2, X1, ZS - 0.2, 0.2, U, 99);
+  mauer('z', X1 - 0.2, ZN, ZS, 0.2, [[0, 0.7]], -1, U); seg(X1 - 0.2, ZN, X1 - 0.2, ZS, 0.2, U, 99);
   mauer('z', X0 + 0.2, Z0, Z1, 0.2, SHOPS.map(z => [z, 1.0]), -1, U); mauer('z', X0 + 0.2, Z0, Z1, 0.05, [[0.6, 0.6]], U, O); seg(X0 + 0.2, Z0, X0 + 0.2, Z1, 0.2, O, 99);
-  mauer('x', Z1 - 0.2, X0, X1, 0.2, [[XS, 0.8]], -1, U); seg(X0, Z1 - 0.2, X1, Z1 - 0.2, 0.2, U, 99);
+  seg(X0 + 0.2, ZN, X0 + 0.2, Z0, 0.2); seg(X0 + 0.2, Z1, X0 + 0.2, ZS, 0.2);
+  /* Hoher Flügel: Nord- und Südmauer, Rückwand, Trennwände, Treppe */
+  seg(X0, Z0 + 0.2, XC + 0.2, Z0 + 0.2, 0.2); seg(X0, Z1 - 0.2, XC + 0.2, Z1 - 0.2, 0.2);
   seg(XR, Z0 + 0.4, XR, 1.4, 0.1); seg(XR, 3.1, XR, Z1 - 0.4, 0.1); seg(XR, 1.4, XR, 3.1, 0.1, -1, U);
   for (const z of [-1.3, 1.3]){ seg(X0 + 0.4, z, XR, z, 0.1, -1, U); if (z < 0) mauer('x', z, X0 + 0.4, XR, 0.1, [[-3.8, 0.6]], U, O); mauer('x', z, X0 + 0.4, XR, 0.1, [[-3.8, 0.6]], O, 99); }
   seg(XS, ZL, XS, ZH, 0.05); seg(XC, Z0 + 0.4, XC, ZH, 0.06);
   seg(XS, ZL + 0.05, XC, ZL + 0.05, 0.05, -1, 1.4);                 /* hinter dem gemauerten ersten Lauf */
   seg(XS, ZH, XC, ZH, 0.06, F[3] - 0.6, 99);                         /* Brüstung im obersten Stock */
-  seg(XC + 0.1, ZS, XC + 0.1, Z1 - 0.4, 0.1); seg(XC + 0.1, ZS, XE, ZS, 0.1); seg(XE, Z0 + 0.4, XE, ZS, 0.1);
-  seg(XC, ZH, XG, ZH, 0.06, U, 99); seg(XG, ZH, XG, Z0 + 0.4, 0.06, U, 99);   /* Geländer der Laubengänge */
+  seg(XC, ZH, XC, Z1 - 0.4, 0.06, O, 99);                            /* Geländer am offenen Flur im zweiten und dritten Stock */
+  /* Niedrige Flügel: Abschluss am hohen Flügel, Zimmerwände, Durchgang, Pfeiler der Bögen, Säulen, Pfosten unter dem Umgang */
+  for (const s of [-1, 1]){ seg(XC + 0.1, s*Z1, XC + 0.1, s*(ZW + 0.1), 0.1);
+    if (s > 0){ mauer('x', ZW, XC, X1, 0.1, [[XP, 1.0]], -1, U); seg(XC, ZW, X1, ZW, 0.1, U, 99); } else seg(XC, -ZW, X1, -ZW, 0.1);
+    for (const x of PF) rund(x, s*(ZA + 0.2), 0.28, -1, U); }
+  for (const s of [-1, 1]) seg(XP + s*1.1, ZW, XP + s*1.1, ZS - 0.4, 0.1, -1, U);
+  for (const z of [-1.13, 1.13]) rund(XA, z, 0.2, -1, U);
+  for (const z of [-1.15, 1.15]) rund(XW - 0.07, z, 0.12, -1, U);
+  /* Galerie im ersten Stock: Geländer zum Hof */
+  seg(XW - 0.04, -ZA, XW - 0.04, ZA, 0.06, U, O); for (const s of [-1, 1]) seg(XW, s*(ZA + 0.045), X1, s*(ZA + 0.045), 0.06, U, O);
 
   /* ---------- Bauteile zusammenfügen: je Baustoff ein Stück ---------- */
   const HUELLE = []; for (const k in B){ const m = mk(mergeGeo(B[k]), MAT[k], g); m.castShadow = m.receiveShadow = true; HUELLE.push(m); }
   addHotspot('insula', HUELLE, P.insula[0], gy(P.insula[0], P.insula[1]) + 3.2, P.insula[1], 0);
-  hotspots.insula.snapZoom = 1.6; hotspots.insula.etage = g0 + F[0]; hotspots.insula.stand = [1.0, 3.5]; hotspots.insula.pitch = 0.26;   /* Standort auf dem Forum: von hier sieht man das ganze Haus bis zum Dach */
+  hotspots.insula.snapZoom = 1.6; hotspots.insula.etage = g0 + F[0]; hotspots.insula.stand = [-0.8, 65.0]; hotspots.insula.pitch = 0.26;   /* Standort auf der Hauptstrasse: von hier sieht man die Läden, den Eingang und das ganze Haus bis zum Dach */
   /* Rentafel über dem Eingang: «Läden und Wohnungen zu vermieten» */
-  mk(new THREE.PlaneGeometry(1.7, 0.5), new THREE.MeshStandardMaterial({ map:inscriptionTex(['TABERNAE · CENACVLA', 'LOCANTVR'], 512, 150, '#e8e2d6'), roughness:0.7 }), g, XS, F[0] + 3.85, Z1 + 0.012);
+  mk(new THREE.PlaneGeometry(1.7, 0.5), new THREE.MeshStandardMaterial({ map:inscriptionTex(['TABERNAE · CENACVLA', 'LOCANTVR'], 512, 150, '#e8e2d6'), roughness:0.7 }), g, XP, F[0] + 3.85, ZS + 0.012);
 
   /* ---------- Einrichtung: Möbel als bemalte Bauteile, je Raum zu einem Stück verschmolzen ---------- */
   const HOLZ = '#6b4a2b', HOLZD = '#4f3620', TON = '#b8724a', STROH = '#c9b178', LEIN = '#d8cfb8', BRZ = '#8a6a3a', STEIN = '#cfc6b4', EISEN = '#34302c';
@@ -5392,36 +5456,65 @@ function buildInsulaHouse(){
   const leute = (o, x, z, ry, y) => { const p = person(g, o, x, z, ry); p.g.position.y = y; return p; };
   const E1 = [U, O], E2 = [O, 9], E3 = [9, 99], EG = [-1, 1.5];   /* Höhenbereiche der Hindernisse je Stockwerk */
 
-  /* ===== Erdgeschoss: Flur mit dem Hausverwalter, Löscheimer, Latrine unter der Treppe ===== */
-  raum(stell(bank(1.4), XR + 0.33, F[0], 2.4, Math.PI/2), stell(eimer(), -0.35, F[0], 3.3), stell(eimer(), -0.68, F[0], 3.36));
+  /* ===== Erdgeschoss: Löscheimer im Treppenhaus, Latrine unter der Treppe ===== */
+  raum(stell(eimer(), -0.35, F[0], 3.3), stell(eimer(), -0.68, F[0], 3.36));
   raum(stell([bx(1.15, 0.45, 0.5, HOLZ, 0, 0, 0), zy(0.1, 0.1, 0.008, '#1c1612', -0.28, 0.447, 0, 12), zy(0.1, 0.1, 0.008, '#1c1612', 0.28, 0.447, 0, 12)], -0.72, F[0], -3.33),
     stell(eimer(), -1.52, F[0], -3.38), [part(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5), HOLZD, -1.47, F[0] + 0.36, -3.4, 0.2, 0, 0.15), part(new THREE.SphereGeometry(0.05, 8, 6), '#b89a6a', -1.43, F[0] + 0.66, -3.34)],
     stell(dolium(0.75), -2.4, F[0], -3.26));
-  seg(XR + 0.33, 1.9, XR + 0.33, 2.9, 0.26, -1, U); rund(-0.5, 3.32, 0.24, -1, U); seg(-1.15, -3.33, -0.3, -3.33, 0.27, EG[0], EG[1]); rund(-2.4, -3.26, 0.36, EG[0], EG[1]);
+  rund(-0.5, 3.32, 0.24, -1, U); seg(-1.15, -3.33, -0.3, -3.33, 0.27, EG[0], EG[1]); rund(-2.4, -3.26, 0.36, EG[0], EG[1]);
   lampe(-0.3, F[0] + 1.3, -3.5, 0.9); raum([bx(0.22, 0.03, 0.14, STEIN, -0.3, F[0] + 1.27, -3.52)]);
-  const verw = leute({ skin:'#c48f6c', hair:'#8a8278', beard:true, cloth:'#8a7a5a', cloak:'#5a4a3a', sandals:true }, XR + 0.36, 2.4, Math.PI/2, F[0]); poseSit(verw, 0.36);
-  const TAF = [XR + 0.72, F[0] + 0.84, 2.4], tafel = new THREE.Group(); g.add(tafel); tafel.position.set(TAF[0], TAF[1], TAF[2]); tafel.rotation.z = 0.85;
-  vmesh([bx(0.2, 0.012, 0.28, HOLZD, 0, 0, 0), bx(0.17, 0.004, 0.25, '#2e2a26', 0, 0.012, 0)], tafel);
+  /* Der Hausverwalter sitzt im Bogengang gleich beim Eingang: Er sieht, wer kommt, und zieht die Miete ein */
+  const VW = [XP - 2.05, ZW - 0.3];
+  raum(stell(bank(1.2), VW[0], F[0], VW[1]));
+  const verw = leute({ skin:'#c48f6c', hair:'#8a8278', beard:true, cloth:'#8a7a5a', cloak:'#5a4a3a', sandals:true }, VW[0], VW[1] - 0.03, Math.PI, F[0]); poseSit(verw, 0.36);
+  const TAF = [VW[0], F[0] + 0.84, VW[1] - 0.39], tafel = new THREE.Group(); g.add(tafel); tafel.position.set(TAF[0], TAF[1], TAF[2]); tafel.rotation.x = 0.85;
+  vmesh([bx(0.28, 0.012, 0.2, HOLZD, 0, 0, 0), bx(0.25, 0.004, 0.17, '#2e2a26', 0, 0.012, 0)], tafel);
+  seg(VW[0] - 0.5, VW[1] - 0.15, VW[0] + 0.5, VW[1] - 0.15, 0.3, -1, U);
 
-  /* ===== Innenhof: Brunnen an der Nordmauer, Waschtrog, Vorratsfässer, Wäscheleinen ===== */
-  const BRX = 1.7, hof = raum([bx(1.6, 0.7, 0.14, STEIN, BRX, F[0], -2.97), bx(0.14, 0.7, 0.56, STEIN, BRX - 0.73, F[0], -3.32), bx(0.14, 0.7, 0.56, STEIN, BRX + 0.73, F[0], -3.32), bx(1.32, 0.12, 0.56, STEIN, BRX, F[0], -3.32),
-    bx(0.36, 1.3, 0.18, STEIN, BRX, F[0], -3.51), bx(0.46, 0.08, 0.24, STEIN, BRX, F[0] + 1.3, -3.48)]);
-  mk(new THREE.PlaneGeometry(1.32, 0.56).rotateX(-Math.PI/2), poolMat(), g, BRX, F[0] + 0.58, -3.32).renderOrder = 2;
-  mk(new THREE.CylinderGeometry(0.022, 0.028, 0.2, 8).rotateX(Math.PI/2), R.bronze, g, BRX, F[0] + 1.0, -3.34);
-  const strahl = flowMat(1, 1.2, 0, 0.75); mk(new THREE.CylinderGeometry(0.018, 0.026, 0.42, 8, 1, true).translate(0, -0.21, 0), strahl, g, BRX, F[0] + 1.0, -3.24).renderOrder = 3;
-  seg(BRX - 0.6, -3.2, BRX + 0.6, -3.2, 0.4, EG[0], EG[1]);
-  const trog = raum([zy(0.3, 0.36, 0.34, HOLZ, 0, 0, 0, 14), zy(0.33, 0.33, 0.012, '#6f97a8', 0, 0.3, 0, 14), part(new THREE.TorusGeometry(0.335, 0.012, 4, 16), BRZ, 0, 0.1, 0, Math.PI/2, 0, 0), part(new THREE.TorusGeometry(0.355, 0.012, 4, 16), BRZ, 0, 0.26, 0, Math.PI/2, 0, 0),
-    part(new THREE.SphereGeometry(0.16, 8, 6), '#e8e0d0', 0.05, 0.3, 0.02, 0, 0, 0, 1, 0.4, 0.8)].map(p => p.translate(2.75, F[0], -0.75)));
-  raum(stell(dolium(1), 4.55, F[0], -3.1), stell(dolium(0.9), 4.55, F[0], -2.2)); raum(stell(bank(1.3), 3.0, F[0], 2.18), stell(holzstoss(), 0.42, F[0], -0.2), stell(blumentopf(), 0.3, F[0], 0.62));
-  rund(4.55, -3.1, 0.48, EG[0], EG[1]); rund(4.55, -2.2, 0.44, EG[0], EG[1]); rund(2.75, -0.75, 0.4, EG[0], EG[1]); seg(2.5, 2.2, 3.5, 2.2, 0.18, EG[0], EG[1]); rund(0.42, -0.2, 0.36, EG[0], EG[1]);
-  leine([XC, F[1] + 1.0, -0.7], [XG + 0.07, F[1] + 1.0, -0.7]); leine([XC, F[2] + 1.0, -1.7], [XG + 0.07, F[2] + 1.0, -1.7]);
-  [['#e8e0d0', 0.6], ['#8a3a2a', 1.3], ['#e8d8a0', 2.0], ['#3a5a8a', 2.75]].forEach(([c, x], i) => tuch(c, 0.55, 0.75, x, F[1] + 0.62, -0.7, 0.06*i));
-  [['#c8b890', 0.9], ['#e8e0d0', 1.7], ['#7a8a5a', 2.5]].forEach(([c, x], i) => tuch(c, 0.5, 0.7, x, F[2] + 0.64, -1.7, -0.05*i));
-  const wasser = leute({ skin:'#c99068', hair:'#3a2616', female:true, bun:true, cloth:'#7a8a5a', long:true, sandals:true }, BRX - 0.15, -2.42, Math.PI, F[0]);
+  /* ===== Innenhof: offen zum Himmel. In der Mitte ein Garten mit Statue, am Pfeiler im Norden der Brunnen, dazu Waschtrog, Vorräte und Wäscheleinen ===== */
+  const LAUB = M('#6f9048', { tex:'leafy', rep:2 }), busch = [], blueten = [], rb = mulberry32(811);
+  const kugel = (x, y, z, r, h) => { busch.push(xf(new THREE.IcosahedronGeometry(r, 2), x, y + r*h, z, 0, 0, 0, 1, h, 1)); return [x, y + r*h, z]; };
+  const blumen = (c, r, h, n, hex) => { for (let i=0;i<n;i++){ const a = rb()*TAU, b = rb()*1.2; blueten.push(part(new THREE.SphereGeometry(0.04, 6, 4), hex, c[0] + Math.cos(a)*Math.sin(b)*r, c[1] + Math.cos(b)*r*h, c[2] + Math.sin(a)*Math.sin(b)*r)); } };
+  /* Das Beet: eine niedrige Steinkante, Erde und Rasen, Buchskugeln an den Ecken, blühender Oleander an den Enden; in der Mitte die Statue einer Göttin auf einem Sockel */
+  const GX = 6.35, GW = 2.05, GD = 1.35;
+  const garten = raum(bx(GW*2, 0.2, 0.15, STEIN, GX, F[0], -GD + 0.075), bx(GW*2, 0.2, 0.15, STEIN, GX, F[0], GD - 0.075), bx(0.15, 0.2, GD*2 - 0.3, STEIN, GX - GW + 0.075, F[0], 0), bx(0.15, 0.2, GD*2 - 0.3, STEIN, GX + GW - 0.075, F[0], 0),
+    bx(GW*2 - 0.3, 0.14, GD*2 - 0.3, '#5a4630', GX, F[0], 0), bx(0.8, 0.12, 0.8, STEIN, GX, F[0] + 0.14, 0), bx(0.6, 0.95, 0.6, '#ebe5da', GX, F[0] + 0.26, 0), bx(0.74, 0.1, 0.74, '#ebe5da', GX, F[0] + 1.21, 0));
+  { const r = mk(scaleUV(new THREE.PlaneGeometry(GW*2 - 0.3, GD*2 - 0.3).rotateX(-Math.PI/2), (GW*2 - 0.3)/2, (GD*2 - 0.3)/2), new THREE.MeshStandardMaterial({ map:TEX.grassGround.map, color:C('#b8cc80'), roughness:0.95 }), g, GX, F[0] + 0.145, 0); r.receiveShadow = true; }
+  for (const sx of [-1, 1]){ for (const sz of [-1, 1]){ kugel(GX + sx*1.62, F[0] + 0.14, sz*0.88, 0.28, 0.9); kugel(GX + sx*0.86, F[0] + 0.14, sz*0.92, 0.22, 0.85); }
+    blumen(kugel(GX + sx*1.4, F[0] + 0.14, 0, 0.4, 1.3), 0.42, 1.3, 16, '#e27a9c'); }
+  const statue = makePerson({ skin:'#888', hair:'#888', female:true, bun:true, cloth:'#888', long:true, sandals:true }); toStatue(statue, R.marble);
+  { const sg = new THREE.Group(); sg.position.set(GX, F[0] + 1.31, 0); g.add(sg); sg.add(statue.root); statue.root.scale.setScalar(0.92);
+    statue.arms[0].sh.rotation.set(-0.75, 0, -0.12); statue.arms[0].el.rotation.x = -0.55; statue.arms[1].sh.rotation.set(-0.12, 0, 0.14); statue.arms[1].el.rotation.x = -0.25; statue.head.rotation.y = -0.12;
+    mk(new THREE.CylinderGeometry(0.07, 0.045, 0.025, 14), R.marble, statue.arms[0].hand, 0, -0.085, 0.03); }   /* sie hält eine Opferschale */
+  for (const [ax, az, bx2, bz] of [[GX - GW, -GD, GX + GW, -GD], [GX - GW, GD, GX + GW, GD], [GX - GW, -GD, GX - GW, GD], [GX + GW, -GD, GX + GW, GD]]) seg(ax, az, bx2, bz, 0.12, EG[0], EG[1]);
+  /* Grosse Töpfe mit Sträuchern an den Pfeilern und vor dem Säulengang */
+  const kuebel = [];
+  for (const [x, z] of [[PF[1], -3.14], [PF[4], -3.14], [PF[2], 3.14], [PF[3], 3.14], [10.9, -2.6], [10.9, 2.6]]){
+    kuebel.push(zy(0.15, 0.22, 0.4, TON, x, F[0], z, 12), part(new THREE.TorusGeometry(0.22, 0.025, 5, 14), TON, x, F[0] + 0.4, z, Math.PI/2, 0, 0), zy(0.2, 0.2, 0.02, '#4a3a2a', x, F[0] + 0.37, z, 12));
+    const c = kugel(x, F[0] + 0.36, z, 0.3, 1.15); if (z > 0) blumen(c, 0.3, 1.15, 8, z > 3 ? '#e8e0f0' : '#d84a3a'); rund(x, z, 0.26, EG[0], EG[1]); }
+  /* Der Brunnen: ein Becken aus Stein vor dem Pfeiler, das Wasser läuft aus einem Rohr aus Bronze */
+  const BRX = PF[2], hof = raum([bx(1.6, 0.7, 0.14, STEIN, BRX, F[0], -2.77), bx(1.6, 0.7, 0.14, STEIN, BRX, F[0], -3.33), bx(0.14, 0.7, 0.42, STEIN, BRX - 0.73, F[0], -3.05), bx(0.14, 0.7, 0.42, STEIN, BRX + 0.73, F[0], -3.05),
+    bx(1.32, 0.12, 0.42, STEIN, BRX, F[0], -3.05), bx(0.36, 1.3, 0.18, STEIN, BRX, F[0], -3.17), bx(0.46, 0.08, 0.24, STEIN, BRX, F[0] + 1.3, -3.14)], kuebel, blueten);
+  mk(new THREE.PlaneGeometry(1.32, 0.42).rotateX(-Math.PI/2), poolMat(), g, BRX, F[0] + 0.58, -3.05).renderOrder = 2;
+  mk(new THREE.CylinderGeometry(0.022, 0.028, 0.2, 8).rotateX(Math.PI/2), R.bronze, g, BRX, F[0] + 1.0, -3.0);
+  const strahl = flowMat(1, 1.2, 0, 0.75); mk(new THREE.CylinderGeometry(0.018, 0.026, 0.42, 8, 1, true).translate(0, -0.21, 0), strahl, g, BRX, F[0] + 1.0, -2.92).renderOrder = 3;
+  seg(BRX - 0.6, -3.05, BRX + 0.6, -3.05, 0.35, EG[0], EG[1]);
+  const hecke = mk(mergeGeo(busch), LAUB, g); hecke.castShadow = hecke.receiveShadow = true;
+  /* Waschtrog, Holzstoss unter dem Umgang, eine Bank, Vorratsfässer und Amphoren im Säulengang */
+  const TR = [2.9, -1.3], trog = raum([zy(0.3, 0.36, 0.34, HOLZ, 0, 0, 0, 14), zy(0.33, 0.33, 0.012, '#6f97a8', 0, 0.3, 0, 14), part(new THREE.TorusGeometry(0.335, 0.012, 4, 16), BRZ, 0, 0.1, 0, Math.PI/2, 0, 0), part(new THREE.TorusGeometry(0.355, 0.012, 4, 16), BRZ, 0, 0.26, 0, Math.PI/2, 0, 0),
+    part(new THREE.SphereGeometry(0.16, 8, 6), '#e8e0d0', 0.05, 0.3, 0.02, 0, 0, 0, 1, 0.4, 0.8)].map(p => p.translate(TR[0], F[0], TR[1])));
+  raum(stell(dolium(1), 12.6, F[0], -2.6), stell(dolium(0.85), 12.65, F[0], -1.55), stell(bank(1.3), 10.25, F[0], 2.95), stell(holzstoss(), 0.55, F[0], -1.0));
+  for (const [z, rz] of [[2.15, -0.1], [2.62, -0.14]]){ const a = makeRomAmphora(); a.position.set(12.9, F[0], z); a.rotation.z = rz; g.add(a); }
+  rund(12.6, -2.6, 0.48, EG[0], EG[1]); rund(12.65, -1.55, 0.42, EG[0], EG[1]); rund(12.9, 2.4, 0.38, EG[0], EG[1]); rund(TR[0], TR[1], 0.4, EG[0], EG[1]); seg(9.7, 2.95, 10.8, 2.95, 0.18, EG[0], EG[1]); rund(0.55, -1.0, 0.36, EG[0], EG[1]);
+  /* Wäscheleinen quer über den Hof, von Galerie zu Galerie */
+  for (const x of [PF[1], PF[4]]) leine([x, F[1] + 1.35, -ZA - 0.07], [x, F[1] + 1.35, ZA + 0.07]);
+  [['#e8e0d0', -2.3], ['#8a3a2a', -1.2], ['#e8d8a0', 0.1], ['#3a5a8a', 1.4]].forEach(([c, z], i) => tuch(c, 0.55, 0.75, PF[1], F[1] + 0.955, z, Math.PI/2 + 0.06*(i - 1.5)));
+  [['#c8b890', -1.9], ['#e8e0d0', -0.6], ['#7a8a5a', 0.9], ['#b8402a', 2.1]].forEach(([c, z], i) => tuch(c, 0.5, 0.7, PF[4], F[1] + 0.98, z, Math.PI/2 - 0.05*i));
+  const wasser = leute({ skin:'#c99068', hair:'#3a2616', female:true, bun:true, cloth:'#7a8a5a', long:true, sandals:true }, BRX - 0.15, -2.22, Math.PI, F[0]);
   const krug = makeJug(); krug.scale.setScalar(0.9); scene.add(krug);
-  const wasch = leute({ skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true, cloth:'#b8a070', long:true, apron:'#e8dcc0', sandals:true }, 2.75, -0.1, Math.PI, F[0]); poseKneel(wasch);
-  rund(BRX - 0.15, -2.42, 0.3, EG[0], EG[1]); rund(2.75, -0.1, 0.32, EG[0], EG[1]);
-  { const hund = makeAnimal('dog', 773, { col:{ back:'#8a6a44', flank:'#a5824c', belly:'#d8c8a8', leg:'#8a6a44', face:'#8a6a44', muzzle:'#5a4630' } }); hund.position.set(2.05, F[0], 2.05); hund.rotation.y = 2.4; g.add(hund); rund(2.05, 2.05, 0.3, EG[0], EG[1]); }
+  const wasch = leute({ skin:'#d4a07a', hair:'#7a4a22', female:true, bun:true, cloth:'#b8a070', long:true, apron:'#e8dcc0', sandals:true }, TR[0], TR[1] + 0.65, Math.PI, F[0]); poseKneel(wasch);
+  rund(BRX - 0.15, -2.22, 0.3, EG[0], EG[1]); rund(TR[0], TR[1] + 0.65, 0.32, EG[0], EG[1]);
+  { const hund = makeAnimal('dog', 773, { col:{ back:'#8a6a44', flank:'#a5824c', belly:'#d8c8a8', leg:'#8a6a44', face:'#8a6a44', muzzle:'#5a4630' } }); hund.position.set(9.3, F[0], 2.5); hund.rotation.y = 2.4; g.add(hund); rund(9.3, 2.5, 0.3, EG[0], EG[1]); }
 
   /* ===== Zwischengeschosse über den Läden: Schlafplatz und Vorräte ===== */
   raum(stell(strohsack(1.4, 0.65, '#8a5a3a'), -3.38, HM, -2.2, Math.PI/2), stell(dolium(0.5), -3.25, HM, -3.3), [zy(0.2, 0.24, 0.22, '#a5824c', -4.2, HM, -1.75, 12)]);
@@ -5431,20 +5524,50 @@ function buildInsulaHouse(){
 
   /* ===== Erster Stock: die beste Wohnung. Wohnraum mit Kohlebecken, Tisch und Hausaltar, daneben die Schlafkammer ===== */
   frescoPlane(g, 2.85, 2.8, XR - 0.112, F[1], 0.225, -Math.PI/2);
-  const w1 = raum(stell(tisch(1.1, 0.7, 0.72), -5.45, F[1], 2.78), stell(hocker(0.34), -4.62, F[1], 2.8), stell(hocker(), -5.45, F[1], 2.12), stell(truhe(1.0), -3.55, F[1], 3.33), stell(eimer(), -6.02, F[1], -0.12),
-    [bx(0.5, 0.05, 0.22, STEIN, -3.55, F[1] + 1.2, 3.48), bx(0.5, 0.42, 0.03, '#9a2a1e', -3.55, F[1] + 1.25, 3.585), bx(0.58, 0.06, 0.24, STEIN, -3.55, F[1] + 1.67, 3.48), bx(0.04, 0.42, 0.04, STEIN, -3.77, F[1] + 1.25, 3.4), bx(0.04, 0.42, 0.04, STEIN, -3.33, F[1] + 1.25, 3.4),
-      zy(0.03, 0.02, 0.14, BRZ, -3.63, F[1] + 1.25, 3.5, 6), zy(0.03, 0.02, 0.14, BRZ, -3.47, F[1] + 1.25, 3.5, 6)]);
+  const w1 = raum(stell(tisch(1.1, 0.7, 0.72), -5.45, F[1], 2.78), stell(hocker(0.34), -4.62, F[1], 2.8), stell(hocker(), -5.45, F[1], 3.36), stell(truhe(1.0), -3.55, F[1], 3.33), stell(eimer(), -6.02, F[1], -0.12));
   raum(stell(regal(1.5), -5.4, F[1] + 1.5, -1.07));
   [['krug', -6.0], ['becher', -5.65], ['schale', -5.3], ['becher', -5.0], ['krug', -4.75]].forEach(([k, x], i) => { const p = makePot(k, 'fired', 750 + i); p.position.set(x, F[1] + 1.52, -1.07); g.add(p); });
   { const a = makeRomAmphora(); a.position.set(-6.08, F[1], -1.02); a.rotation.z = -0.08; g.add(a); const s = makePot('schale', 'fired', 757); s.scale.setScalar(0.7); s.position.set(-5.5, F[1] + 0.72, 2.6); g.add(s); }
-  lampe(-5.1, F[1] + 0.72, 2.95); lampe(-3.55, F[1] + 1.25, 3.46, 0.4);
+  lampe(-5.1, F[1] + 0.72, 2.95);
   const herd = becken(-5.7, F[1], -0.55, true); addSteam(herd, 2, 0, 0.8, 0, 0.08, 0.08, 0.7);
+  /* Rauch des Kohlebeckens: Er steigt zur Decke, zieht darunter zur offenen Balkontür und zum Fenster und draussen davon.
+     Jede Wolke wandert auf einer weichen Bahn; sie wächst und wird dabei durchsichtiger. */
+  const rauchbahn = (pts, n, col, s0, s1, op, v) => { const bahn = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+    for (let i=0;i<n;i++){ const m = new THREE.SpriteMaterial({ map:TEX.smoke.map, color:C(col), transparent:true, opacity:0, depthWrite:false }), s = new THREE.Sprite(m); g.add(s); const ph = i/n, q = new THREE.Vector3();
+      anims.push(t => { const k = (t*v + ph) % 1; bahn.getPointAt(k, q); s.position.set(q.x + Math.sin(t*0.7 + i*1.7)*0.06, q.y + Math.sin(t*0.5 + i)*0.04, q.z + Math.cos(t*0.6 + i*2.3)*0.08);
+        const sc = s0 + (s1 - s0)*k; s.scale.set(sc, sc, 1); s.material.rotation = i + k*1.5; m.opacity = Math.min(1, op*Math.min(1, k*6)*(1 - k*k)); }); } };
+  rauchbahn([[-5.7, F[1] + 0.85, -0.55], [-5.75, F[1] + 1.6, -0.4], [-5.95, F[1] + 2.25, 0.05], [-6.3, F[1] + 1.95, 0.55], [-6.8, F[1] + 2.15, 0.62], [-7.6, F[1] + 2.9, 0.75], [-8.3, F[1] + 4.2, 0.95]], HQ ? 20 : SPAR ? 9 : 14, '#8a857d', 0.6, 2.4, 1.0, 0.07);
+  rauchbahn([[-5.65, F[1] + 1.7, -0.5], [-5.5, F[1] + 2.3, 0.6], [-5.85, F[1] + 2.25, 2.1], [-6.3, F[1] + 1.88, 2.6], [-7.0, F[1] + 2.4, 2.75], [-7.7, F[1] + 3.6, 2.9]], HQ ? 10 : SPAR ? 5 : 7, '#928d86', 0.6, 2.0, 0.85, 0.06);
   rund(-5.45, 2.78, 0.6, E1[0], E1[1]); rund(-4.62, 2.8, 0.28, E1[0], E1[1]); seg(-3.9, 3.33, -3.2, 3.33, 0.25, E1[0], E1[1]); rund(-5.7, -0.55, 0.34, E1[0], E1[1]);
   const mutter = leute({ skin:'#d4a07a', hair:'#3a2616', female:true, bun:true, cloth:'#8a4a5a', long:true, sandals:true, bracelet:'gold' }, -5.05, -0.55, -Math.PI/2, F[1]);
   const kelle = fist(new THREE.Group(), mutter.arms[0].hand, 0.2); mk(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 5), M('#7a5a3a', { tex:'wood' }), kelle); mk(new THREE.SphereGeometry(0.035, 8, 6).scale(1, 0.5, 1), M('#7a5a3a', { tex:'wood' }), kelle, 0, -0.22, 0);
   const kind = leute({ scale:0.7, skin:'#d0996e', hair:'#5a3a22', female:true, bun:true, cloth:'#c8a0a0', long:true, sandals:true }, -4.62, 2.8, -Math.PI/2, F[1]); poseSit(kind, 0.4);
   { const s = makePot('schale', 'fired', 733); s.scale.setScalar(0.5); kind.arms[1].hand.add(s); s.position.set(0, -0.1, 0.06); }
   rund(-5.05, -0.55, 0.3, E1[0], E1[1]);
+  /* Hausaltar (Lararium) in einer Nische der Westwand: zwei tanzende Laren mit Trinkhorn und Schale, in der Mitte der Genius des Hausherrn in der Toga.
+     Davor eine steinerne Ablage mit Lampe, Opferschale und Weihrauch; darüber ein kleiner Giebel und eine Girlande. */
+  { const NX = X0 + 0.4, NZ = 1.66, NY = F[1] + 1.05, BRZH = '#a8782e';
+    const lar = sd => [part(new THREE.CylinderGeometry(0.02, 0.045, 0.13, 8), BRZH, 0, 0.065, 0), part(new THREE.CylinderGeometry(0.024, 0.02, 0.07, 8), BRZH, 0, 0.165, 0), part(new THREE.SphereGeometry(0.022, 8, 6), BRZH, 0, 0.225, 0),
+      part(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 5), BRZH, 0, 0.23, sd*0.035, sd*0.5, 0, 0), part(new THREE.ConeGeometry(0.014, 0.07, 6), BRZH, 0, 0.3, sd*0.05, Math.PI + sd*0.3, 0, 0),
+      part(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 5), BRZH, 0.01, 0.15, -sd*0.035, -sd*0.4, 0, 0), part(new THREE.CylinderGeometry(0.018, 0.018, 0.005, 10), BRZH, 0.02, 0.12, -sd*0.045)];
+    const genius = [part(new THREE.CylinderGeometry(0.03, 0.05, 0.2, 10), BRZH, 0, 0.1, 0), part(new THREE.SphereGeometry(0.026, 8, 6), BRZH, 0, 0.225, 0), part(new THREE.SphereGeometry(0.03, 8, 6, 0, TAU, 0, Math.PI*0.6), BRZH, -0.006, 0.228, 0),
+      part(new THREE.CylinderGeometry(0.007, 0.007, 0.07, 5), BRZH, 0.03, 0.15, 0.02, 0, 0, 1.2), part(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 10), BRZH, 0.065, 0.13, 0.02)];
+    const geb = [];
+    geb.push(bx(0.008, 0.7, 0.54, '#9a2a1e', X0 + 0.204, NY, NZ));   /* rote Rückwand */
+    geb.push(bx(0.36, 0.07, 0.72, STEIN, NX - 0.03, NY - 0.05, NZ));   /* Ablage aus Stein */
+    for (const sz of [-1, 1]) geb.push(bx(0.05, 0.74, 0.06, '#e8dcc4', NX + 0.02, NY + 0.02, NZ + sz*0.33));   /* Pfeiler */
+    geb.push(bx(0.07, 0.07, 0.78, '#e8dcc4', NX + 0.03, NY + 0.76, NZ));
+    { const s = new THREE.Shape(); s.moveTo(-0.4, 0); s.lineTo(0.4, 0); s.lineTo(0, 0.2); s.closePath(); const e = new THREE.ExtrudeGeometry(s, { depth:0.05, bevelEnabled:false }); e.translate(0, 0, -0.025); geb.push(part(e, '#e8dcc4', NX + 0.035, NY + 0.83, NZ, 0, Math.PI/2, 0)); }
+    geb.push(part(new THREE.TorusGeometry(0.36, 0.022, 5, 14, Math.PI), '#4f7a3a', NX + 0.08, NY + 0.66, NZ, 0, Math.PI/2, Math.PI, 1, 0.35, 1));   /* Girlande */
+    geb.push(...stell(lar(1), X0 + 0.29, NY + 0.02, NZ + 0.19), ...stell(lar(-1), X0 + 0.29, NY + 0.02, NZ - 0.19), ...stell(genius, X0 + 0.29, NY + 0.02, NZ));
+    geb.push(part(new THREE.CylinderGeometry(0.06, 0.035, 0.03, 12), TON, NX + 0.07, NY + 0.02, NZ + 0.22), part(new THREE.SphereGeometry(0.026, 8, 6), '#b8302a', NX + 0.06, NY + 0.055, NZ + 0.21), part(new THREE.SphereGeometry(0.024, 8, 6), '#c8a040', NX + 0.085, NY + 0.055, NZ + 0.24), part(new THREE.SphereGeometry(0.022, 8, 6), '#6a8a3a', NX + 0.06, NY + 0.055, NZ + 0.245));
+    geb.push(zy(0.035, 0.03, 0.06, BRZ, NX + 0.08, NY + 0.02, NZ - 0.22, 10));   /* Weihrauchschale */
+    raum(geb); lampe(NX + 0.02, NY + 0.02, NZ + 0.02, 0.35);
+    const glut = new THREE.Group(); glut.position.set(NX + 0.08, NY + 0.09, NZ - 0.22); g.add(glut); makeFireFx(glut, 0.02, 0.15, false);
+    for (let i=0;i<3;i++){ const m = new THREE.SpriteMaterial({ map:TEX.smoke.map, color:C('#d8d4cc'), transparent:true, opacity:0, depthWrite:false }), s = new THREE.Sprite(m); g.add(s);
+      anims.push(t => { const k = (t*0.22 + i/3) % 1; s.position.set(NX + 0.08 + Math.sin(k*5 + i)*0.03, NY + 0.12 + k*0.55, NZ - 0.22 + Math.cos(k*4 + i)*0.03); const sc = 0.06 + k*0.22; s.scale.set(sc, sc, 1); m.opacity = Math.sin(k*Math.PI)*0.3; }); } }
+  const VP = [-5.7, 1.3], vater = leute({ skin:'#c48f6c', hair:'#3a2616', beard:true, toga:'#efe9dc', cloth:'#b8a888', sandals:true }, VP[0], VP[1], -0.92, F[1]);   /* er steht schräg vor der Nische, damit man den Altar sieht */
+  rund(VP[0], VP[1], 0.3, E1[0], E1[1]);
   /* Schlafkammer: Bett, Truhe, Nachttopf, Kleider am Haken, ein Tischchen mit Lampe */
   raum(stell(bett('#8a3a2a'), -5.2, F[1], -3.1), stell(nachttopf(), -4.05, F[1], -3.35), stell(truhe(0.8), -3.45, F[1], -3.33), stell(tisch(0.4, 0.4, 0.6), -5.98, F[1], -1.72), stell(haken(['#e8e0d0', '#3a5a8a', '#8a5a3a']), XR - 0.13, F[1] + 1.75, -3.0, -Math.PI/2));
   lampe(-5.98, F[1] + 0.6, -1.72);
@@ -5484,29 +5607,32 @@ function buildInsulaHouse(){
   { const j = makeJug(); j.position.set(-4.3, F[3] + 0.36, 3.2); j.scale.setScalar(0.8); g.add(j); const p = makePot('becher', 'fired', 771); p.position.set(-5.7, F[3] + 1.42, 1.1); g.add(p); }
   rund(-5.85, 2.45, 0.5, E3[0], E3[1]); rund(-4.3, 3.2, 0.26, E3[0], E3[1]); rund(-5.3, 0.85, 0.26, E3[0], E3[1]); seg(-5.75, -0.85, -4.7, -0.85, 0.28, E3[0], E3[1]); seg(-5.85, -3.2, -4.8, -3.2, 0.3, E3[0], E3[1]); rund(-3.25, -3.1, 0.36, E3[0], E3[1]);
   const knecht = leute({ skin:'#b07a58', hair:'#5a3a22', cloth:'#8a7a5a', sandals:true }, -5.6, 2.45, Math.PI/2, F[3]); poseSit(knecht, 0.14);
+  knecht.hips.position.y = 0.26; [[-2.016, 1.878], [-1.973, 1.668]].forEach(([h, k], i) => { const l = knecht.legs[i]; l.hip.rotation.x = h; l.knee.rotation.x = k; l.hip.rotation.z = Math.sign(l.hip.position.x)*0.1; });
+  knecht.skirt.rotation.x = -1.7; knecht.skirt.scale.set(1, 0.72, 1);   /* wer auf dem Strohsack am Boden sitzt, zieht die Knie an */
   const brot = mk(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 0.6, 1), M('#b8864a', { tex:'skin', roughness:0.9 }), knecht.arms[0].hand, 0, -0.08, 0.04);
   /* Löscheimer in den Fluren aller Stockwerke: Feuer ist die grösste Gefahr im Haus */
   for (let n=1;n<4;n++){ raum(stell(eimer(), -0.35, F[n], 3.3), stell(eimer(), -0.68, F[n], 3.36)); rund(-0.5, 3.32, 0.24, [E1, E2, E3][n - 1][0], [E1, E2, E3][n - 1][1]); }
-  /* Ein alter Mann schaut vom Laubengang im zweiten Stock in den Hof hinunter */
-  const alter = leute({ skin:'#c48f6c', hair:'#c8c2b8', beard:true, cloth:'#a89a7a', sandals:true }, 4.12, -3.05, -Math.PI/2, F[2]); rund(4.12, -3.05, 0.3, E2[0], E2[1]);
+  /* Ein alter Mann schaut von der Galerie im ersten Stock in den Hof hinunter */
+  const AL = [8.0, -3.8], alter = leute({ skin:'#c48f6c', hair:'#c8c2b8', beard:true, cloth:'#a89a7a', sandals:true }, AL[0], AL[1], 0, F[1]); rund(AL[0], AL[1], 0.3, E1[0], E1[1]);
 
   /* ---------- Bewegungen ---------- */
   const W = new THREE.Vector3(), V = new THREE.Vector3();
   const tkR = LEB.takt({ d:1.5, form:'kreis', zahl:[4, 8], pause:[1.4, 3.0], seed:61 });   /* die Mutter rührt ein paar Runden, dann schaut sie auf */
   const tkK = LEB.takt({ d:1.3, zahl:[3, 6], pause:[1.5, 3.5], seed:63 }), tkB = LEB.takt({ d:1.6, zahl:[2, 4], pause:[2.5, 5.0], seed:65 });
-  const tkH = LEB.takt({ d:0.5, form:'schlag', zahl:[3, 6], pause:[1.0, 2.4], seed:67 });   /* der Schuster klopft die Sohle fest */
+  const tkH = LEB.takt({ d:0.5, form:'schlag', zahl:[3, 6], pause:[1.0, 2.4], seed:67 });
+  const tkG = LEB.takt({ d:3.2, form:'zug', hin:0.5, zahl:[1, 1], pause:[5.0, 9.0], seed:73 });   /* Weihrauch nachlegen, dann wieder beten */   /* der Schuster klopft die Sohle fest */
   const tkT = LEB.takt({ d:TAU/7, form:'zug', hin:0.5, zahl:[4, 8], pause:[1.5, 3.5], seed:55 });   /* sie schüttelt das Tuch in kurzen Stössen aus und hält zwischendurch inne */
   const tkS = LEB.takt({ d:5.5, form:'zug', hin:0.5, zahl:[1, 2], pause:[2.0, 4.0], seed:69 });   /* Wasser schöpfen: Krug eintauchen und wieder heben */
   const tkW = LEB.takt({ d:0.9, form:'zug', hin:0.5, zahl:[4, 8], pause:[1.2, 2.6], seed:71 });   /* Wäsche im Trog reiben */
   anims.push((t, dt) => { g.updateWorldMatrix(true, false);
     strahl.map.offset.y = t*1.6;
     /* Hausverwalter: liest auf seiner Wachstafel, wer die Miete schon bezahlt hat */
-    for (const i of [0, 1]){ W.set(TAF[0] - 0.02, TAF[1] - 0.03, TAF[2] + (i ? 0.15 : -0.15)); g.localToWorld(W); ikWorld(verw, i, W); freeHand(verw, i); } W.set(TAF[0], TAF[1], TAF[2]); g.localToWorld(W); LEB.schau(verw, W);
-    /* Wasser schöpfen */
-    tkS.bei(t, wasser); { const k = tkS.k; W.set(BRX - 0.15, F[0] + 1.02 - k*0.36, -2.78 - k*0.3); g.localToWorld(W); krug.position.copy(W); krug.position.y -= 0.2; krug.rotation.set(-k*0.5, 0, 0);
-      V.copy(W); V.x -= 0.1; ikWorld(wasser, 0, V); freeHand(wasser, 0); V.copy(W); V.x += 0.1; ikWorld(wasser, 1, V); freeHand(wasser, 1); wasser.spine.rotation.x = 0.12 + k*0.38; LEB.schau(wasser, W); }
+    for (const i of [0, 1]){ W.set(TAF[0] + (i ? -0.15 : 0.15), TAF[1] - 0.03, TAF[2] + 0.02); g.localToWorld(W); ikWorld(verw, i, W); freeHand(verw, i); } W.set(TAF[0], TAF[1], TAF[2]); g.localToWorld(W); LEB.schau(verw, W);
+    /* Wasser schöpfen (sie schaut nach Norden: die rechte Hand ist im Osten) */
+    tkS.bei(t, wasser); { const k = tkS.k; W.set(BRX - 0.15, F[0] + 1.02 - k*0.36, -2.58 - k*0.3); g.localToWorld(W); krug.position.copy(W); krug.position.y -= 0.2; krug.rotation.set(-k*0.5, 0, 0);
+      V.copy(W); V.x += 0.1; ikWorld(wasser, 0, V); freeHand(wasser, 0); V.copy(W); V.x -= 0.1; ikWorld(wasser, 1, V); freeHand(wasser, 1); wasser.spine.rotation.x = 0.12 + k*0.38; LEB.schau(wasser, W); }
     /* Wäsche reiben */
-    tkW.bei(t, wasch); { const k = tkW.k; for (const i of [0, 1]){ W.set(2.75 + (i ? 0.1 : -0.1), F[0] + 0.4, -0.62 - k*0.16); g.localToWorld(W); ikWorld(wasch, i, W); freeHand(wasch, i); } wasch.spine.rotation.x = 0.42 + k*0.08; }
+    tkW.bei(t, wasch); { const k = tkW.k; for (const i of [0, 1]){ W.set(TR[0] + (i ? -0.1 : 0.1), F[0] + 0.4, TR[1] + 0.13 - k*0.16); g.localToWorld(W); ikWorld(wasch, i, W); freeHand(wasch, i); } wasch.spine.rotation.x = 0.42 + k*0.08; }
     /* Kochen: die Mutter rührt im Topf */
     tkR.bei(t, mutter); { const a = tkR.k*TAU; W.set(-5.7 + Math.cos(a)*0.06, F[1] + 0.98, -0.55 + Math.sin(a)*0.06); g.localToWorld(W); V.set(0.25, 1, 0).normalize(); gripAt(mutter, 0, W, V);
       mutter.arms[1].sh.rotation.set(-0.25, 0, 0.2); mutter.arms[1].el.rotation.x = -0.5; mutter.spine.rotation.x = 0.16; if (tkR.arbeitet) LEB.schau(mutter, W); }
@@ -5523,16 +5649,21 @@ function buildInsulaHouse(){
     wiege.rotation.x = Math.sin(t*1.7)*0.13;
     /* Der Tagelöhner isst sein Brot */
     tkB.bei(t, knecht); { const sp = tkB.phase, lift = sp > 0 && sp < 0.5 ? Math.sin(sp*2*Math.PI) : 0; knecht.head.updateWorldMatrix(true, false); W.set(0, -0.1 - (1 - lift)*0.3, 0.13 + (1 - lift)*0.12); knecht.head.localToWorld(W); ikWorld(knecht, 0, W); freeHand(knecht, 0);
-      knecht.arms[1].sh.rotation.set(-0.35, 0, 0.15); knecht.arms[1].el.rotation.x = -0.9; }
+      knecht.legs[1].knee.getWorldPosition(W); W.y += 0.07; ikWorld(knecht, 1, W); freeHand(knecht, 1); }   /* die andere Hand ruht auf dem Knie */
+    /* Der Vater betet am Hausaltar: Hände erhoben, die Handflächen nach oben; ab und zu streut er Weihrauch in die Schale */
+    tkG.bei(t, vater); { const k = tkG.k, a = Math.sin(t*0.9)*0.02;
+      W.set(-6.02 - k*0.09, F[1] + 1.32 - k*0.17, 1.36 + k*0.06); g.localToWorld(W); ikWorld(vater, 0, W); freeHand(vater, 0);   /* rechte Hand: Weihrauch in die Schale */
+      W.set(-5.86, F[1] + 1.34 + a, 1.72); g.localToWorld(W); ikWorld(vater, 1, W); freeHand(vater, 1);
+      W.set(-6.25, F[1] + 1.4, 1.66); g.localToWorld(W); LEB.schau(vater, W); vater.spine.rotation.x = 0.06 + k*0.08; }
     /* Der Alte stützt sich auf das Geländer */
-    for (const i of [0, 1]){ W.set(XG + 0.07, F[2] + 1.04, -3.05 + (i ? 0.22 : -0.22)); g.localToWorld(W); ikWorld(alter, i, W); freeHand(alter, i); } alter.spine.rotation.x = 0.22;
+    for (const i of [0, 1]){ W.set(AL[0] + (i ? 0.22 : -0.22), F[1] + 1.04, -ZA - 0.045); g.localToWorld(W); ikWorld(alter, i, W); freeHand(alter, i); } alter.spine.rotation.x = 0.22;
   });
 
   /* ---------- Stationen im Haus (jede auf ihrem Stockwerk; Standort mit Fusshöhe) ---------- */
   const station = (id, objs, x, y, z, sx, sz, lv, pitch, klein) => { if (!BY_ID[id]) return; const h = addHotspot(id, objs, wx(x), g0 + y, wz(z), 0); h.etage = g0 + lv; h.stand = [wx(sx), wz(sz), g0 + lv]; h.pitch = pitch; h.snapZoom = 1.2; h.klein = klein; };   /* klein: das Zeichen schwebt im Zimmer nahe vor dem Besucher und wird darum kleiner gezeichnet */
-  station('mietwohnung', [w1, herd, mutter.g], -5.5, F[1] + 2.25, 0.2, -3.6, 1.9, F[1], -0.06, 0.6);
+  station('mietwohnung', [w1, herd, mutter.g, vater.g], -5.8, F[1] + 2.25, 0.6, -3.6, 1.9, F[1], -0.06, 0.6);
   station('dachkammer', [knecht.g], -5.6, F[3] + 1.85, 2.45, -3.5, 2.3, F[3], -0.1, 0.6);
-  station('innenhof', [hof, trog, wasser.g, wasch.g], 2.4, F[0] + 2.6, -1.5, 0.6, 1.5, F[0], 0.08, 0.8);
+  station('innenhof', [hof, garten, hecke, statue.root, trog, wasser.g, wasch.g], GX, F[0] + 3.35, -0.2, 2.2, 2.6, F[0], 0.1, 0.8);
   return g;
 }
 
@@ -6907,6 +7038,12 @@ const HIND = (() => { const GRID = new Map(), NONE = [], CS = 4; let gt = -9;
   const dist = (c, x, z) => { if (c.ax === undefined) return Math.hypot(x - c.x, z - c.z); const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let u = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; u = u < 0 ? 0 : u > 1 ? 1 : u; return Math.hypot(x - c.ax - ex*u, z - c.az - ez*u); };
   const rebuild = () => { const BX = CITY.hw + 8, BZ = CITY.hl + 8; GRID.clear(); for (const c of colliders){ if (c.geher || !(c.r > 0)) continue; const m = c.r + 1.2, seg = c.ax !== undefined;
       if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
+      if (c.y0 !== undefined){ if (c.oben === undefined){ const q = seg ? groundH((c.ax + c.bx)/2, (c.az + c.bz)/2) : groundH(c.x, c.z); c.oben = q < c.y0 || q > c.y1; } if (c.oben) continue; }   /* gilt nur in einem oberen Stockwerk: auf der Strasse kein Hindernis */
       const x0 = Math.max(-BX, (seg ? Math.min(c.ax, c.bx) : c.x) - m), x1 = Math.min(BX, (seg ? Math.max(c.ax, c.bx) : c.x) + m), z0 = Math.max(-BZ, (seg ? Math.min(c.az, c.bz) : c.z) - m), z1 = Math.min(BZ, (seg ? Math.max(c.az, c.bz) : c.z) + m);
       for (let x = Math.floor(x0/CS)*CS; x <= x1; x += CS) for (let z = Math.floor(z0/CS)*CS; z <= z1; z += CS){ const k = key(x + 0.5, z + 0.5); let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(c); } } };
   return { frisch(t){ if (t - gt > 0.5 || t < gt){ gt = t; rebuild(); } },
@@ -7141,7 +7278,7 @@ function buildCityWall(){
 const CITY_BLOCKS = [], COURT_TREES = [];
 /* Freie Rechtecke in der Altstadt, die mit Häusern gefüllt werden */
 const OLDTOWN_FILL = [[15.4, 4.4, 23.8, 17.8], [3.8, 14.0, 15.4, 17.8], [-23.8, -6.8, -11.5, -2.0], [-23.8, -21.5, -11.5, -15.4], [-23.8, -15.4, -21.4, -7.0], [-23.8, -35.8, -11.5, -30.4],
-  [11.5, -35.8, 23.8, -31.2], [-6.5, -35.8, 6.5, -31.2], [-23.8, 4.0, -21.2, 17.8], [-20.6, 14.8, -10.8, 17.8]];
+  [11.5, -35.8, 23.8, -31.2], [10.6, -9.0, 23.8, -1.2], [-6.5, -35.8, 6.5, -31.2], [-23.8, 4.0, -21.2, 17.8], [-20.6, 14.8, -10.8, 17.8]];
 function blockRects(){
   const XB = [-94.5, ...GX, 94.5], ZB = [-76.5, ...GZ, 76.5], out = [];
   const hwX = v => GX.includes(v) ? (v === 0 ? 2.1 : 2) : 0, hwZ = v => GZ.includes(v) ? (v === 1 ? 1.8 : 2) : 0;
@@ -7151,6 +7288,7 @@ function blockRects(){
     if (rectD(TOWN, cx, cz) < 0) continue;                       // Altstadt: eigene Gebäude
     if (cx > 52 && cz > 21) continue;                            // Amphitheater
     if (cx > 27 && cx < 52 && cz > 41 && cz < 61) continue;      // Vorplatz mit dem Koloss
+    if (cx > 0 && cx < 27 && cz > 41 && cz < 61) continue;       // die Insula: ein ganzer Block mit Innenhof
     if (rectD(TEMPLE2, cx, cz) < 0) continue;                    // Tempelbezirk
     out.push({ x0:a + hwX(a) + swX(a), x1:b - hwX(b) - swX(b), z0:c + hwZ(c) + swZ(c), z1:d - hwZ(d) - swZ(d), por:{ w:a === 0, e:b === 0, n:c === 1, s:d === 1 } }); }
   for (const [x0, z0, x1, z1] of OLDTOWN_FILL) out.push({ x0, z0, x1, z1, por:{}, small:true });
@@ -7522,7 +7660,7 @@ function buildTownsfolk(){
   const POI = [
     [LACUS[0] + 1.1, LACUS[1] + 1.2, null, 'drink', 6, [LACUS[0], LACUS[1]]], [LACUS[0] - 1.1, LACUS[1] + 1.25, null, 'drink', 5, [LACUS[0], LACUS[1]]],
     [1.8, -13.4, Math.PI, 'pray', 7], [3.1, -13.1, Math.PI + 0.2, 'pray', 6], [-0.6, -13.6, Math.PI, 'pray', 6],
-    [9.1, -3.6, Math.PI/2, 'buy', 5], [9.2, -1.4, Math.PI/2, 'buy', 5],
+    [3.0, 52.4, Math.PI/2, 'buy', 5], [3.1, 54.6, Math.PI/2, 'buy', 5],
     [3.3, 76.0, 0, 'look', 5], [-3.3, 76.3, 0, 'look', 4],
     // Drinnen: in der Schule zuschauen, in der Kurie der Rede zuhören (durch die Tür hinein und wieder hinaus)
     [SCHOOL[0] + 1.0, SCHOOL[1] - 2.0, Math.PI/2, 'watch', 10, null, [[SCHOOL[0] - 2.4, SCHOOL[1] - 5.6], [SCHOOL[0] - 2.4, SCHOOL[1] - 3.3]]],
@@ -8963,7 +9101,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[7.8, -1], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[4.3, -2.9], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[62.2, 50] };
+const STANDS = { berufe:[1.7, 55], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[-0.8, 65], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[62.2, 50] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
