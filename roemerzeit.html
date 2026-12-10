@@ -4913,7 +4913,8 @@ function buildSchool(){
   const kids = [[-0.15, '#c8b890', '#3a2616', false], [0.6, '#e0c0c8', '#7a4a22', true], [1.35, '#a8c0d8', '#c86a2a', false]].map(([z, c, h, f], i) => { const k = person(g, { scale:0.72, skin:CA.skin[i % 3], hair:h, female:f, bun:f, cloth:c, long:f, sandals:true }, 2.3, z, Math.PI/2);
     poseSit(k, 0.42/0.72); const tab = new THREE.Group(); k.root.add(tab); tab.position.set(0, 0.62, 0.38); mk(new THREE.BoxGeometry(0.3, 0.02, 0.2), M('#7a5a32', { tex:'wood' }), tab); mk(new THREE.PlaneGeometry(0.26, 0.16).rotateX(-Math.PI/2), M('#3a2a1a', { tex:null, roughness:0.6 }), tab, 0, 0.012, 0);
     const sty = fist(new THREE.Group(), k.arms[0].hand, 0.03); mk(new THREE.CylinderGeometry(0.005, 0.004, 0.14, 5), R.bronze, sty); return { k, tab }; });
-  // ---- 2. Die Wand mit den römischen Zahlen, ein Mädchen zeigt mit dem Stab darauf und liest vor
+  // ---- 2. Die Wand mit den römischen Zahlen: ein Mädchen geht der Wand entlang, zeigt mit dem Stab auf eine Zahl,
+  //         dreht sich dann zur Klasse auf der Bank um und sagt die Zahl vor; die Klasse spricht nach
   const NUMS = [['I', 1], ['II', 2], ['III', 3], ['IV', 4], ['V', 5], ['VI', 6], ['VII', 7], ['VIII', 8], ['IX', 9], ['X', 10], ['L', 50], ['C', 100], ['D', 500], ['M', 1000]];
   const chart = canvasTex(1024, 640, (x, W, H) => { const r = mulberry32(712); x.fillStyle = '#efe4c8'; x.fillRect(0, 0, W, H); for (let i=0;i<9000;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.08)'; x.fillRect(r()*W, r()*H, 2, 2); }
     x.strokeStyle = '#9a3a28'; x.lineWidth = 12; x.strokeRect(10, 10, W - 20, H - 20); x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -4922,8 +4923,17 @@ function buildSchool(){
       x.fillStyle = '#2a201a'; x.font = 'bold 76px "Times New Roman", Georgia, serif'; x.fillText(rn, cx, cy); x.fillStyle = '#9a3a28'; x.font = 'bold 40px Georgia, serif'; x.fillText(String(v), cx, cy + 58); }); });
   const CW = 3.6, CHh = 2.25, cpos = [-2.6, 0.75, HD - 0.2];
   mk(new THREE.PlaneGeometry(CW, CHh), new THREE.MeshStandardMaterial({ map:chart, roughness:0.85 }), g, cpos[0], cpos[1] + CHh/2, cpos[2], 0, Math.PI, 0);
-  const rd = person(g, { scale:0.78, skin:'#d4a07a', hair:'#3a2616', female:true, bun:true, cloth:'#c86a4a', long:true, sandals:true }, -1.1, 2.6, Math.PI*0.9);
-  const stick = fist(new THREE.Group(), rd.arms[0].hand, 0.05); mk(new THREE.CylinderGeometry(0.008, 0.01, 0.8, 6), R.wood, stick, 0, 0.35, 0);
+  const RZ = 3.5, RL = 1.0;   // RZ: hier geht sie der Wand entlang; RL: so weit reicht der Stab über die Faust hinaus
+  const rd = person(g, { scale:0.84, skin:'#d4a07a', hair:'#3a2616', female:true, bun:true, cloth:'#c86a4a', long:true, sandals:true }, -0.66, RZ, Math.PI);
+  const stick = fist(new THREE.Group(), rd.arms[0].hand, 0.05); mk(new THREE.CylinderGeometry(0.007, 0.011, RL + 0.05, 6), R.wood, stick, 0, (RL + 0.05)/2 - 0.05, 0);
+  { const bb = [part(new THREE.BoxGeometry(2.3, 0.08, 0.36), '#6a4a2e', -2.5, 0.38, 1.3)]; for (const x of [-3.5, -1.5]) bb.push(part(new THREE.BoxGeometry(0.08, 0.38, 0.3), '#5a3b22', x, 0.19, 1.3)); vmesh(bb, g); }
+  const kl = [[-3.25, '#d8b8c8', '#2b1d12', true], [-2.5, '#b8c8a0', '#6a4022', false], [-1.75, '#e8d4a8', '#3a2616', true]].map(([x, c, h, f], i) => { const k = person(g, { scale:0.7, skin:CA.skin[(i + 1) % 3], hair:h, female:f, bun:f, cloth:c, long:f, sandals:true }, x, 1.3, 0);
+    poseSit(k, 0.42/0.7); const tab = new THREE.Group(); k.root.add(tab); tab.position.set(0, 0.62, 0.38); mk(new THREE.BoxGeometry(0.3, 0.02, 0.2), M('#7a5a32', { tex:'wood' }), tab); mk(new THREE.PlaneGeometry(0.26, 0.16).rotateX(-Math.PI/2), M('#3a2a1a', { tex:null, roughness:0.6 }), tab, 0, 0.012, 0); return { k, tab }; });
+  // Ablauf: zu jeder Zahl hingehen (rechts daneben stehen), zur Wand drehen und zeigen, zur Klasse drehen, vorsagen, nachsprechen lassen
+  const nPos = n => { const col = n < 10 ? n % 5 : n - 10, row = n < 10 ? Math.floor(n/5) : 2, cw = n < 10 ? 1/5 : 1/4, u = (col + 0.5)*cw - 0.5, v = 0.5 - (170 + row*150 + 10)/640; return [cpos[0] - u*CW, cpos[1] + CHh/2 + v*CHh]; };
+  const KL = [-2.5, 1.3], TP = 1.4, TR = 0.6, TS = 2.0, RV = [0, 1, 2, 3].map(() => new THREE.Vector3()); let RT = 0;
+  const RS = NUMS.map((q, n) => { const [nx, ny] = nPos(n), sx = nx + 0.5; return { nx, ny, sx, yp:Math.atan2(nx - sx, cpos[2] - RZ), yc:Math.atan2(KL[0] - sx, KL[1] - RZ) }; });
+  RS.forEach((e, n) => { const pv = RS[(n + RS.length - 1) % RS.length], d = Math.abs(e.sx - pv.sx); e.x0 = pv.sx; e.y0 = pv.yc; e.tw = d > 0.05 ? 0.6 + d/0.75 : 0.7; e.t0 = RT; RT += e.tw + TP + TR + TS; });
   // ---- 3. Der Abakus: ein Rechenbrett mit Rillen und Steinchen auf einem Tisch, ein Junge rechnet
   const ab = new THREE.Group(); ab.position.set(-HW + 0.95, 0, -0.6); ab.rotation.y = Math.PI/2; g.add(ab);
   wbox(ab, 1.5, 0.78, 0.75, R.wood, 0, 0, 0, 0, 1);
@@ -4948,10 +4958,30 @@ function buildSchool(){
     te.head.getWorldPosition(Hk);
     kids.forEach(({ k, tab }, i) => { const sw = sstep(-0.5, -0.2, LEB.rausch(t*0.3 + i*3.7)); tab.updateWorldMatrix(true, false); W.set(0.03 + Math.sin(t*5 + i*2)*0.05*sw, 0.05, Math.cos(t*3.3 + i)*0.03*sw); tab.localToWorld(W); D.set(0, 1, 0.3).normalize(); gripAt(k, 0, W, D);
       LEB.schau(k, sw > 0.5 ? W : Hk); W.set(-0.13, 0.02, 0.0); tab.localToWorld(W); ikWorld(k, 1, W); freeHand(k, 1); k.spine.rotation.x = 0.1 + sw*0.05; });
-    // Das Mädchen zeigt nacheinander auf die Zahlen
-    { const n = Math.floor(t/1.6) % NUMS.length, col = n < 10 ? n % 5 : n - 10, row = n < 10 ? Math.floor(n/5) : 2, cw = n < 10 ? 1/5 : 1/4, u = (col + 0.5)*cw - 0.5, v = 0.5 - (170 + row*150 + 10)/640;
-      W.set(cpos[0] - u*CW, cpos[1] + CHh/2 + v*CHh, cpos[2] - 0.02); g.localToWorld(W); rd.arms[0].sh.getWorldPosition(D); const dir = W.clone().sub(D).normalize(); const hp = W.clone().addScaledVector(dir, -0.72);
-      gripAt(rd, 0, hp, dir); rd.arms[1].sh.rotation.set(-0.2, 0, 0.15); rd.arms[1].el.rotation.x = -0.3; lookAtW(rd, W, 0.2); rd.face.talk = (t % 1.6) > 0.3 && (t % 1.6) < 0.9 ? 1 : 0; }   /* sie sagt jede Zahl laut */
+    // Das Mädchen an der Zahlenwand: hingehen, zur Wand drehen und zeigen, zur Klasse drehen und vorsagen
+    { const c = ((t % RT) + RT) % RT; let n = 0; while (n < RS.length - 1 && c >= RS[n + 1].t0) n++;
+      const e = RS[n], lc = c - e.t0, T1 = e.tw, T2 = T1 + TP, T3 = T2 + TR; let x = e.sx, yaw = e.yc, mv = false, pk = 0, zeig = false;
+      if (lc < T1){ const s = lc/T1, d = e.sx - e.x0; zeig = true;
+        if (Math.abs(d) > 0.05){ x = e.x0 + d*sstep(0.2, 0.92, s); mv = s > 0.14 && s < 0.97; yaw = angLerp(angLerp(e.y0, d < 0 ? -Math.PI/2 : Math.PI/2, sstep(0, 0.22, s)), e.yp, sstep(0.8, 1, s)); }
+        else yaw = angLerp(e.y0, e.yp, sstep(0.1, 0.9, s)); }
+      else if (lc < T2){ yaw = e.yp; pk = sstep(T1, T1 + 0.45, lc)*(1 - sstep(T2 - 0.3, T2, lc)); zeig = true; }
+      else if (lc < T3) yaw = angLerp(e.yp, e.yc, sstep(T2, T3, lc));
+      rd.g.position.x = x; rd.g.rotation.y = yaw; rd.g.updateWorldMatrix(true, false); rd.g.getWorldQuaternion(GQ);
+      if (mv) walkPose(rd, t, 7, 0.3, false); else standPose(rd);
+      // der Stab: beim Gehen und Vorsagen schräg nach unten gehalten, beim Zeigen mit der Spitze auf der Zahl
+      W.set(e.nx, e.ny, cpos[2] - 0.03); g.localToWorld(W); rd.arms[0].sh.getWorldPosition(D); const dir = RV[0].copy(W).sub(D).normalize(), hp = RV[1].copy(W).addScaledVector(dir, -RL);
+      if (pk > 0.5) hp.addScaledVector(dir, 0.025*Math.max(0, Math.sin((lc - T1)*9)));   /* sie tippt zweimal auf die Zahl */
+      const rh = RV[2].set(-0.17, 0.74, 0.18), rdir = RV[3].set(-0.08, -0.66, 0.75).normalize(); rd.g.localToWorld(rh); rdir.applyQuaternion(GQ);
+      rh.lerp(hp, pk); rdir.lerp(dir, pk).normalize(); gripAt(rd, 0, rh, rdir);
+      // die linke Hand: locker, beim Vorsagen eine kleine Geste zur Klasse
+      const sg = lc > T3 ? sstep(T3, T3 + 0.3, lc)*(1 - sstep(T3 + 0.9, T3 + 1.3, lc)) : 0, sw = mv ? Math.sin(t*7)*0.18 : 0;
+      rd.arms[1].sh.quaternion.identity(); rd.arms[1].sh.rotation.set(-0.12 - 0.5*sg + sw, 0, 0.13 + 0.12*sg); rd.arms[1].el.rotation.x = -0.25 - 0.75*sg; freeHand(rd, 1);
+      kl[1].k.head.getWorldPosition(Hk); Hk.y += 0.05; if (zeig) lookAtW(rd, W, 0.2); else LEB.schau(rd, Hk);
+      rd.face.talk = lc > T3 + 0.1 && lc < T3 + 0.85 ? 1 : 0;   /* sie sagt die Zahl laut */
+      const nach = lc > T3 + 1.0 && lc < T3 + 1.7;   /* die Klasse spricht nach */
+      rd.head.getWorldPosition(D);
+      kl.forEach(({ k, tab }, i) => { tab.updateWorldMatrix(true, false); for (const j of [0, 1]){ Hk.set(j ? -0.11 : 0.11, 0.02, 0.02); tab.localToWorld(Hk); ikWorld(k, j, Hk); freeHand(k, j); }
+        k.spine.rotation.x = 0.06; LEB.schau(k, pk > 0.3 || (zeig && lc > T1 - 0.4) ? W : D); k.face.talk = nach && ((t*7 + i) % 3) > 0.4 ? 1 : 0; }); }
     // Der Junge schiebt Steinchen in den Rillen hin und her
     // oben ein Steinchen für die Fünf, unten vier für die Einer; zur Mitte geschoben zählen sie
     { const n = Math.floor(t/STEP); if (n < lastN || n - lastN > 40) lastN = n - 1; while (lastN < n){ lastN++; mvCol = ORDER[((lastN % ORDER.length) + ORDER.length) % ORDER.length]; vals[mvCol] = (vals[mvCol] + 1) % 10; }
@@ -4961,8 +4991,9 @@ function buildSchool(){
   });
   // Mauern (Tür offen) und Möbel als Hindernisse
   wallSeg(g, -HW, -HD, -3.4, -HD, 0.2); wallSeg(g, -1.4, -HD, HW, -HD, 0.2); wallSeg(g, -HW, HD, HW, HD, 0.2); wallSeg(g, -HW, -HD, -HW, HD, 0.2); wallSeg(g, HW, -HD, HW, HD, 0.2);
-  for (const [x, z, r] of [[4.1, 0.6, 0.45], [2.3, -0.15, 0.3], [2.3, 0.6, 0.3], [2.3, 1.35, 0.3], [HW - 0.35, -1.4, 0.4], [-1.1, 2.6, 0.3], [-HW + 0.95, -0.6, 0.55], [-HW + 0.95, 0.0, 0.4], [-HW + 0.95, -1.2, 0.4], [-HW + 1.85, -0.6, 0.3]]) colliders.push({ x:wx(x), z:wz(z), r });
+  for (const [x, z, r] of [[4.1, 0.6, 0.45], [2.3, -0.15, 0.3], [2.3, 0.6, 0.3], [2.3, 1.35, 0.3], [HW - 0.35, -1.4, 0.4], [-HW + 0.95, -0.6, 0.55], [-HW + 0.95, 0.0, 0.4], [-HW + 0.95, -1.2, 0.4], [-HW + 1.85, -0.6, 0.3]]) colliders.push({ x:wx(x), z:wz(z), r });
   wallSeg(g, 1.8, -HD + 0.45, 3.5, -HD + 0.45, 0.3);
+  wallSeg(g, -3.55, 1.4, -1.45, 1.4, 0.42); wallSeg(g, -4.6, RZ, -0.45, RZ, 0.3);   // die Bank mit der Klasse und der Weg des Mädchens der Zahlenwand entlang
   addHotspot('schule', [te.g], P.schule[0], gy(P.schule[0], P.schule[1]) + 2.4, P.schule[1], 0); hotspots.schule.snapZoom = 1.5;
   addHotspot('zahlen', [rd.g], P.zahlen[0], gy(P.zahlen[0], P.zahlen[1]) + 2.5, P.zahlen[1], 0); hotspots.zahlen.snapZoom = 1.5;
   addHotspot('abakus', [ab], P.abakus[0], gy(P.abakus[0], P.abakus[1]) + 2.2, P.abakus[1], 0); hotspots.abakus.snapZoom = 1.6;
@@ -6915,11 +6946,16 @@ function buildHypokaustum(){
     sk.g.rotation.y = Math.PI + turn*TURN;
     const bend = c > 0.14 && c < 0.4 ? Math.sin((c - 0.14)/0.26*Math.PI) : 0, push = c > 0.6 && c < 0.9 ? Math.sin((c - 0.6)/0.3*Math.PI) : 0;
     sk.spine.rotation.x = bend*0.55 + push*0.35; sk.hips.position.y = 0.88 - bend*0.12 - push*0.05; for (const l of sk.legs){ l.hip.rotation.x = -(bend*0.3 + push*0.15); l.knee.rotation.x = bend*0.45 + push*0.2; }
-    const has = c > 0.27 && c < 0.84; log.visible = c > 0.27 && c < 0.87;
-    if (has){ sk.g.updateWorldMatrix(true, false); Wv.set(0, 1.02 + push*0.12 - bend*0.15, 0.42 + push*0.38); sk.g.localToWorld(Wv); g.worldToLocal(Wv);
+    /* Das Scheit: quer vor dem Bauch getragen, je eine Hand unter einem Ende; vor dem Ofen dreht er es längs
+       und schiebt es mit der einen Hand hinten am Ende, die andere stützt es in der Mitte */
+    const has = c > 0.27 && c < 0.84, ka = sstep(0.56, 0.66, c); log.visible = c > 0.27 && c < 0.87;
+    if (log.visible){ const yw = sk.g.rotation.y, h = yw + Math.PI/2*(1 - ka), ax = Math.sin(h), az = Math.cos(h), sx = Math.cos(yw), sz = -Math.sin(yw);
+      sk.g.updateWorldMatrix(true, false); Wv.set(0, 0.98 + push*0.1 - bend*0.15, 0.34 + push*0.44); sk.g.localToWorld(Wv); g.worldToLocal(Wv);
       if (c > 0.76){ V.set(OX, HY + 0.2, ZC + 0.1); Wv.lerp(V, sstep(0.76, 0.87, c)); }
-      log.position.copy(Wv); log.rotation.set(Math.PI/2, sk.g.rotation.y, 0); }
-    if (has && c < 0.8){ for (const i of [0, 1]){ V.set(i ? -0.15 : 0.15, 0.04, 0); V.applyEuler(log.rotation).add(log.position); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
+      log.position.copy(Wv); log.rotation.set(Math.PI/2, h, 0, 'YXZ');
+      if (has && c < 0.8) for (const i of [0, 1]){ const along = (1 - ka)*(i ? 0.24 : -0.24) + ka*(i ? -0.02 : -0.34), side = ka*(i ? 0.05 : -0.03), drop = (1 - ka)*0.07 + ka*(i ? 0.07 : 0.01);
+        V.set(Wv.x + ax*along + sx*side, Wv.y - drop, Wv.z + az*along + sz*side); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
+    if (has && c < 0.8){}   /* die Hände halten das Scheit (oben) */
     else if (bend > 0.2){ for (const i of [0, 1]){ V.set(Q.x0 + 0.8, Y + 0.8, 2.62 + (i ? -0.14 : 0.14)); g.localToWorld(V); ikWorld(sk, i, V); freeHand(sk, i); } }
     else for (const i of [0, 1]){ sk.arms[i].sh.quaternion.identity(); sk.arms[i].sh.rotation.set(0.05, 0, i ? 0.12 : -0.12); sk.arms[i].el.rotation.x = -0.25; freeHand(sk, i); }
     if (schau){ if (bend > 0.05){ V.set(Q.x0 + 0.8, Y + 0.6, 2.62); g.localToWorld(V); LEB.schau(sk, V); } else if (c > 0.56 && c < 0.9){ V.set(OX, HY + 0.2, ZC + 0.1); g.localToWorld(V); LEB.schau(sk, V); } }
@@ -7175,9 +7211,9 @@ function buildLatrine(){
     const st = seatTex.clone(); st.needsUpdate = true; st.repeat.set(n/8, 1); const ft = frontTex.clone(); ft.needsUpdate = true; ft.repeat.set(n/8, 1);
     mk(new THREE.BoxGeometry(len, 0.08, 0.6), [R.marble, R.marble, new THREE.MeshStandardMaterial({ map:st, roughness:0.4 }), R.marble, new THREE.MeshStandardMaterial({ map:ft, roughness:0.5 }), R.marble], b, 0, BH - 0.04, 0);
     mk(new THREE.PlaneGeometry(len, BH - 0.08), M('#2a2420', { tex:null, roughness:1 }), b, 0, (BH - 0.08)/2, 0.24);
-    // Rinne vor den Füssen
-    wbox(b, len, 0.06, 0.06, R.marble, 0, 0, 0.42, 0, 1); wbox(b, len, 0.06, 0.06, R.marble, 0, 0, 0.66, 0, 1);
-    mk(new THREE.PlaneGeometry(len, 0.18).rotateX(-Math.PI/2), flowMat(len/0.8, 0.25, 0.4), b, 0, 0.045, 0.54).renderOrder = 2;
+    // Rinne direkt vor der Bank, halb unter der Sitzkante; die Füsse stehen davor auf dem trockenen Boden
+    wbox(b, len, 0.06, 0.05, R.marble, 0, 0, 0.27, 0, 1); wbox(b, len, 0.06, 0.05, R.marble, 0, 0, 0.435, 0, 1);
+    mk(new THREE.PlaneGeometry(len, 0.12).rotateX(-Math.PI/2), flowMat(len/0.8, 0.25, 0.4), b, 0, 0.045, 0.352).renderOrder = 2;
     return b; };
   bench(0, -D/2 + 0.6, W - 1.2, 0); bench(-W/2 + 0.6, 0.1, 2.4, Math.PI/2); bench(W/2 - 0.6, 0.1, 2.4, -Math.PI/2);
   // Besucher kommen aus der Seitengasse oder von der Strasse, gehen durch eine der drei Öffnungen zwischen den Säulen zu einem freien Platz,
@@ -7185,8 +7221,8 @@ function buildLatrine(){
   // Damit sich niemand festläuft: Durch eine Öffnung geht man gleichzeitig nur in einer Richtung, in der Gasse hält man sich rechts,
   // und alle weichen einander und dem Besucher aus (geherLenk). Wer trotzdem nicht weiterkommt, nimmt eine andere Öffnung.
   const wx = lx => g.position.x + lx, wz = lz => g.position.z + lz;
-  const SEATS = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0].map(x => ({ x, z:-D/2 + 0.55, yaw:0, fx:x, fz:-D/2 + 1.32 }))
-    .concat([-0.2, 0.8].map(z => ({ x:-W/2 + 0.55, z, yaw:Math.PI/2, fx:-W/2 + 1.32, fz:z })), [-0.2, 0.8].map(z => ({ x:W/2 - 0.55, z, yaw:-Math.PI/2, fx:W/2 - 1.32, fz:z })));
+  const SEATS = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0].map(x => ({ x, z:-D/2 + 0.63, yaw:0, fx:x, fz:-D/2 + 1.32 }))
+    .concat([-0.2, 0.8].map(z => ({ x:-W/2 + 0.63, z, yaw:Math.PI/2, fx:-W/2 + 1.32, fz:z })), [-0.2, 0.8].map(z => ({ x:W/2 - 0.63, z, yaw:-Math.PI/2, fx:W/2 - 1.32, fz:z })));
   for (const q of SEATS) q.busy = null;
   const OEFF = [-1.93, 0, 1.93].map(x => ({ x, dir:0, n:0 }));   // Öffnungen zwischen den Säulen; dir: 1 = es kommt jemand herein, −1 = es geht jemand hinaus
   const ZN = 2.85, ZS = 3.6;   // die Gasse vor der Latrine: nach Westen geht man nahe an den Säulen, nach Osten an der Hauswand gegenüber
@@ -7199,7 +7235,7 @@ function buildLatrine(){
     const v = { p, i, st:'off', t:2 + i*3, seat:null, path:[], wp:0, tor:0, x:0, z:6, x0:0, z0:0, yaw:0, k:0, gait:0, mv:0, side:1, oe:null, stuck:0, durch:0, halt:0,
       col:{ x:wx(0), z:wz(6), r:0, geher:true }, ag:{ x:wx(0), z:wz(6), yaw:0, speed:1.0, mv:0, da:false, live:-9, follow:null } }; colliders.push(v.col); GEHER.push(v.ag); return v; });
   const stick = fist(new THREE.Group(), vis[0].p.arms[1].hand, 0.25); mk(new THREE.CylinderGeometry(0.01, 0.01, 0.7, 6), R.wood, stick); mk(jitter(new THREE.SphereGeometry(0.06, 10, 8), 0.02, 4, 3), M('#d8c070', { tex:'grain', roughness:1 }), stick, 0, -0.38, 0);
-  const sitBlend = (p, k) => { p.hips.position.y = 0.88 + (BH + 0.08 - 0.88)*k; for (const l of p.legs){ l.hip.rotation.x = -1.5*k; l.knee.rotation.x = 1.5*k; } if (p.skirt){ p.skirt.rotation.x = -1.1*k; p.skirt.scale.set(1, 1 - 0.28*k, 1); } };
+  const sitBlend = (p, k) => { p.hips.position.y = 0.88 + (BH + 0.08 - 0.88)*k; for (const l of p.legs){ l.hip.rotation.x = -1.5*k; l.knee.rotation.x = 1.35*k; }   /* die Unterschenkel leicht nach vorne: die Füsse stehen vor der Rinne */ if (p.skirt){ p.skirt.rotation.x = -1.1*k; p.skirt.scale.set(1, 1 - 0.28*k, 1); } };
   const takeSeat = (v, q) => { q.busy = v; v.seat = q; };
   // Eine Öffnung für die Richtung dir belegen (die nächste beim Platz, durch die gerade niemand entgegenkommt) und wieder freigeben
   const zu = o => Math.hypot(player.x - wx(o.x), player.z - wz(1.8)) < 1.1;   // der Besucher steht in dieser Öffnung
@@ -7252,7 +7288,7 @@ function buildLatrine(){
         const wl = nb ? Math.sin(t*0.3 + Math.min(v.i, nb.i)*1.7) : 0, talk = !!nb && (v.i < nb.i ? wl > 0.25 : wl < -0.25); p.face.talk = talk ? 1 : 0; if (nb){ nb.p.head.getWorldPosition(H); lookAtW(p, H, 0.06); } else p.head.rotation.y = 0;
         v.tw = (v.tw || 0) + ((talk ? 1 : 0) - (v.tw || 0))*Math.min(1, dt*4); const gst = v.tw*LEB.rausch(t*1.3 + v.i*5)*0.3; p.arms[0].sh.quaternion.identity(); p.arms[0].sh.rotation.set(-0.45, 0, -0.15); p.arms[0].el.rotation.x = -0.7; p.spine.rotation.x = 0.1;
         if (v.i === 0){ // den Schwamm im fliessenden Wasser ausspülen
-          tkL.bei(t, p); const q = v.seat, dip = 1 - tkL.k, c = Math.cos(q.yaw), sn = Math.sin(q.yaw); H.set(q.x + sn*0.62 + c*0.3, 0.35 + dip*0.15, q.z + c*0.62 - sn*0.3); g.localToWorld(H); Dv.set(sn*0.5, 1.2, c*0.5).normalize(); gripAt(p, 1, H, Dv); p.spine.rotation.x = 0.25; if (!talk) LEB.schau(p, H); }
+          tkL.bei(t, p); const q = v.seat, dip = 1 - tkL.k, c = Math.cos(q.yaw), sn = Math.sin(q.yaw); H.set(q.x + sn*0.56 + c*0.3, 0.62 + dip*0.15, q.z + c*0.56 - sn*0.3);   /* so taucht der Schwamm am Stockende ins Wasser der Rinne */ g.localToWorld(H); Dv.set(sn*0.5, 1.2, c*0.5).normalize(); gripAt(p, 1, H, Dv); p.spine.rotation.x = 0.25; if (!talk) LEB.schau(p, H); }
         else { p.arms[1].sh.quaternion.identity(); p.arms[1].sh.rotation.set(-0.5 - gst - v.tw*0.4, 0, 0.2); p.arms[1].el.rotation.x = -0.6 - v.tw*0.6; }
         /* aufstehen: erst wenn eine Öffnung frei ist und niemand direkt vor den Füssen steht */
         if (v.t <= 0){ const q = v.seat, vorn = Math.hypot(player.x - wx(q.fx), player.z - wz(q.fz)) < 0.85 || GEHER.some(o => o !== a && o.da && o.live > t - 0.3 && Math.hypot(o.x - wx(q.fx), o.z - wz(q.fz)) < 0.6);
@@ -8978,14 +9014,19 @@ const player = { x:START.x, z:START.z, yaw:START.yaw, pitch:-0.06, vx:0, vz:0, c
 let keys = {};
 const joy = { x:0, y:0, id:null };
 const MOVE_KEYS = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'];
+/* Tastennamen vereinheitlichen: manche Tablet-Tastaturen melden die Pfeile nur über «key» (z. B. «UIKeyInputRightArrow» oder «Right») oder die Nummer */
+const KEY_ALIAS = { UIKeyInputUpArrow:'ArrowUp', UIKeyInputDownArrow:'ArrowDown', UIKeyInputLeftArrow:'ArrowLeft', UIKeyInputRightArrow:'ArrowRight', Up:'ArrowUp', Down:'ArrowDown', Left:'ArrowLeft', Right:'ArrowRight',
+  ArrowUp:'ArrowUp', ArrowDown:'ArrowDown', ArrowLeft:'ArrowLeft', ArrowRight:'ArrowRight', 37:'ArrowLeft', 38:'ArrowUp', 39:'ArrowRight', 40:'ArrowDown' };
+const keyName = e => KEY_ALIAS[e.key] || KEY_ALIAS[e.keyCode] || e.code;
+let lastTurn = null;   /* sind Links und Rechts zugleich gedrückt, gilt die zuletzt gedrückte Taste */
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && modal && modal !== 'start'){ closeModal(); return; }
   if (e.code === 'KeyM' && started && (!modal || modal === 'bigmap')){ if (modal) closeModal(); else openBigMap(); e.preventDefault(); return; }
   if (modal || !started) return;
-  if (MOVE_KEYS.includes(e.code)){ keys[e.code] = true; e.preventDefault(); }
+  const kn = keyName(e); if (MOVE_KEYS.includes(kn)){ keys[kn] = true; if (kn === 'ArrowLeft' || kn === 'ArrowRight') lastTurn = kn; e.preventDefault(); }
   if ((e.code === 'KeyE' || e.code === 'Enter') && promptId){ openStation(promptId); e.preventDefault(); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => { keys[keyName(e)] = false; keys[e.code] = false; });
 addEventListener('blur', () => { keys = {}; });
 
 const canvas = renderer.domElement; let drag = null;
@@ -9001,8 +9042,8 @@ canvas.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 7) drag.moved = true;
     const k = e.pointerType === 'mouse' ? 0.0042 : 0.0058;
-    /* Mit dem Finger folgt der Blick der Wischrichtung: nach oben wischen = nach oben schauen. Mit der Maus zieht man das Bild wie bisher. */
-    player.yaw += dx*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + (e.pointerType === 'mouse' ? dy : -dy)*k));
+    /* Mit dem Finger folgt der Blick der Wischrichtung: nach links wischen = nach links schauen, nach oben wischen = nach oben schauen. Mit der Maus zieht man das Bild wie bisher. */
+    player.yaw += (e.pointerType === 'mouse' ? dx : -dx)*k; player.pitch = Math.max(-1.2, Math.min(1.1, player.pitch + (e.pointerType === 'mouse' ? dy : -dy)*k));
   }
 });
 function endDrag(e){ if (!drag || e.pointerId !== drag.id) return; const click = !drag.moved && performance.now() - drag.t < 650; drag = null; if (click) handleClick(e.clientX, e.clientY); }
@@ -9063,7 +9104,7 @@ function updatePlayer(dt, t){
   let f = 0, s = 0, turn = 0;
   if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
-  if (keys.ArrowLeft) turn += 1; if (keys.ArrowRight) turn -= 1;
+  if (keys.ArrowLeft && keys.ArrowRight) turn = lastTurn === 'ArrowLeft' ? 1 : -1; else if (keys.ArrowLeft) turn = 1; else if (keys.ArrowRight) turn = -1;
   f += joy.y; s += joy.x;
   const mag = Math.hypot(f, s); if (mag > 1){ f /= mag; s /= mag; }
   player.yaw += turn * 1.9 * dt;
