@@ -301,7 +301,7 @@ body.touch .hud-bottom{padding-left:160px}
     <p class="muted">Im Amphitheater gab es verschiedene Vorführungen. Wähle eine aus! Du kannst jederzeit wechseln: oben links mit dem Knopf «Programm wählen».</p>
     <div class="schau-liste">
       <button class="schau-btn" type="button" data-schau="gladi"><span class="schau-ic" aria-hidden="true">⚔️</span><span><b>Gladiatorenkampf</b><small>Netzkämpfer gegen Verfolger. Am Ende entscheidet der Kaiser.</small></span></button>
-      <button class="schau-btn" type="button" data-schau="tiere"><span class="schau-ic" aria-hidden="true">🦁</span><span><b>Tierhetze</b><small>Ein Tierkämpfer stellt sich einem Löwen. Hunde jagen Hirsche.</small></span></button>
+      <button class="schau-btn" type="button" data-schau="tiere"><span class="schau-ic" aria-hidden="true">🐅</span><span><b>Tierhetze</b><small>Ein Gladiator stellt sich zwei Tigern an Ketten. Hunde jagen Hirsche.</small></span></button>
       <button class="schau-btn" type="button" data-schau="see"><span class="schau-ic" aria-hidden="true">⛵</span><span><b>Seekampf</b><small>Die Arena steht unter Wasser. Zwei Kriegsschiffe kämpfen.</small></span></button>
     </div>
   </div>
@@ -2052,6 +2052,7 @@ function animalColor(sp, x, y, z, c, tmp){
   if (C0.rump) c.lerp(C0.rump, sstep(-0.62, -0.85, z)*sstep(-0.1, 0.2, -y + 0.3)*0.9);
   if (C0.stripe) c.lerp(C0.stripe, sstep(0.82, 0.95, y)*0.7);
   if (sp.stripes){ const a = Math.atan2(y, x), k = sstep(0.5, 0.8, 0.5 + 0.5*Math.sin(a*11))*sstep(-0.35, 0.1, y)*sstep(-0.95, -0.6, -Math.abs(z)); c.lerp(tmp.set('#b8986c'), k*0.75); }
+  if (sp.tiger){ const w = 0.5 + 0.5*Math.sin(z*29 + Math.sin(y*5 + z*4)*1.3 + Math.abs(x)*2.2 + Math.sin(z*7.3)*0.8), k = sstep(0.62, 0.76, w)*sstep(-0.78, -0.4, y)*sstep(-0.98, -0.8, z); c.lerp(tmp.set('#140e0a'), k*0.95); }
   return c;
 }
 function vcolors(geo, fn, seed){
@@ -2068,10 +2069,10 @@ function makeAnimal(kind, seed, o){
   o = o || {};
   const base = ANIMAL_SPECS[kind], sp = Object.assign({}, base, o.spec || {}), ar = mulberry32(seed*977 + 13), AR = (a, b) => a + (b - a)*ar();
   const col = Object.assign({}, base.col, o.col || {}); sp._c = {}; for (const k in col) sp._c[k] = C(col[k]);
-  sp.stripes = !!o.stripes;
+  sp.stripes = !!o.stripes; sp.tiger = !!o.tiger;   /* tiger: dunkle Querstreifen auf Rumpf, Hals, Stirn und Schwanz */
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const mat = animalMat(sp, col.flank), hoofM = M('#1e1915', { tex:null, roughness:0.55 }), eyeM = M('#0e0a08', { tex:null, roughness:0.05 });
-  const seg = HQ ? [44, 26] : [30, 18];
+  const seg = sp.seg || (HQ ? [44, 26] : [30, 18]);
   // Rumpf
   { const geo = new THREE.SphereGeometry(1, seg[0], seg[1]), p = geo.attributes.position;
     for (let i=0;i<p.count;i++){ let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -2107,7 +2108,8 @@ function makeAnimal(kind, seed, o){
   const N = sp.neck, neck = new THREE.Group(); neck.position.set(0, N.y, N.z); root.add(neck); neck.rotation.x = N.a0;
   { const ng = new THREE.CapsuleGeometry(N.r, N.len*0.9, 6, 16).translate(0, N.len*0.45, 0); ng.scale(0.8, 1, 1.1);
     if (sp.mane){ const p = ng.attributes.position; for (let i=0;i<p.count;i++) if (p.getZ(i) < 0) p.setZ(i, p.getZ(i)*1.25); ng.computeVertexNormals(); }
-    mk(vcolors(ng, (x, y, z, c) => c.copy(sp._c.flank).lerp(sp._c.back, sstep(0, -N.r, z)*0.8).lerp(sp._c.belly, sstep(0.3, 1, z/N.r)*0.4), seed + 5), mat, neck);
+    mk(vcolors(ng, (x, y, z, c, tmp) => { c.copy(sp._c.flank).lerp(sp._c.back, sstep(0, -N.r, z)*0.8).lerp(sp._c.belly, sstep(0.3, 1, z/N.r)*0.4);
+      if (sp.tiger) c.lerp(tmp.set('#1a120c'), sstep(0.72, 0.88, 0.5 + 0.5*Math.sin(y*38 + Math.atan2(x, -z)*1.2))*sstep(0.35, -0.2, z/N.r)*0.9); return c; }, seed + 5), mat, neck);
     if (sp.dewlap) mk(vcolors(new THREE.SphereGeometry(1, 16, 12).scale(0.05, N.len*0.42, N.r*0.95), (x, y, z, c) => c.copy(sp._c.flank).lerp(sp._c.belly, 0.4), seed + 6), mat, neck, 0, N.len*0.45, N.r*0.55, -0.1, 0, 0); }
   // Kurze, stehende Mähne entlang des Halses
   if (sp.horseMane){ const mg = new THREE.BoxGeometry(0.035, N.len*0.98, 0.1, 1, 12, 2), mp = mg.attributes.position;
@@ -2119,14 +2121,21 @@ function makeAnimal(kind, seed, o){
     for (let i=0;i<p.count;i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), front = sstep(-0.5, 1, z);
       p.setXYZ(i, x*H.w*(1 - front*H.taper), y*H.h*(1 - front*0.38) - front*H.h*H.drop + (y > 0 ? 0.012*Math.exp(-Math.pow((z + 0.2)/0.3, 2)) : 0), (z*0.5 + 0.5)*H.len - 0.05); }
     geo.computeVertexNormals();
-    vcolors(geo, (x, y, z, c) => c.copy(sp._c.face).lerp(sp._c.muzzle, sstep(H.len*0.68, H.len*0.86, z)*0.85), seed + 7);
+    vcolors(geo, (x, y, z, c, tmp) => { c.copy(sp._c.face).lerp(sp._c.muzzle, sstep(H.len*0.68, H.len*0.86, z)*0.85);
+      if (sp.tiger){ c.lerp(sp._c.muzzle, sstep(0.5, 0.85, Math.abs(x)/H.w)*sstep(H.h*0.25, -H.h*0.3, y)*0.9);
+        c.lerp(tmp.set('#140e0a'), sstep(0.7, 0.86, 0.5 + 0.5*Math.sin(x/H.w*10))*sstep(H.h*0.05, H.h*0.45, y)*sstep(H.len*0.62, H.len*0.35, z)*0.85);   /* Stirn */
+        c.lerp(tmp.set('#140e0a'), sstep(0.78, 0.9, 0.5 + 0.5*Math.sin(y/H.h*11 - z/H.len*5))*sstep(0.72, 0.92, Math.abs(x)/H.w)*0.8); } return c; }, seed + 7);   /* Wangen */
     mk(geo, mat, hd); }
   const tipZ = H.len - 0.05, tipY = -H.h*H.drop - 0.005;
   if (sp.snout){ mk(new THREE.CylinderGeometry(H.w*0.36, H.w*0.4, 0.05, 16).rotateX(Math.PI/2), M(col.nose, { tex:'skin', roughness:0.6 }), hd, 0, tipY, tipZ - 0.005);
     bake(hd, M('#1a1210', { tex:null, roughness:0.4 }), [-1, 1].map(s2 => xf(new THREE.SphereGeometry(H.w*0.08, 8, 6), s2*H.w*0.13, tipY, tipZ + 0.02, 0, 0, 0, 1, 1.4, 0.5))); }
+  else if (sp.tiger) mk(new THREE.SphereGeometry(H.w*0.22, 12, 10).scale(1.45, 0.62, 0.5), M(col.nose, { tex:'skin', roughness:0.45 }), hd, 0, tipY + H.h*0.25, tipZ - H.w*0.03);
   else mk(new THREE.SphereGeometry(H.w*0.42, 12, 10).scale(1.15, 0.75, 0.55), M(col.nose, { tex:'skin', roughness:0.35 }), hd, 0, tipY + H.h*0.12, tipZ - H.w*0.08);
   { const zu = -0.15, yu = 0.38, fr = sstep(-0.5, 1, zu), ex = H.w*(1 - fr*H.taper)*Math.sqrt(1 - yu*yu - zu*zu)*0.94, ey = yu*H.h*(1 - fr*0.38) - fr*H.h*H.drop, ez = (zu*0.5 + 0.5)*H.len - 0.05;
-    bake(hd, eyeM, [-1, 1].map(s2 => xf(new THREE.SphereGeometry(H.w*0.15, 10, 8), s2*ex, ey, ez))); }
+    if (sp.tiger){ /* Tigeraugen: bernsteinfarben mit dunkler Pupille */
+      bake(hd, M('#c08a28', { tex:null, roughness:0.08 }), [-1, 1].map(s2 => xf(new THREE.SphereGeometry(H.w*0.15, 12, 10), s2*ex, ey, ez)));
+      bake(hd, eyeM, [-1, 1].map(s2 => xf(new THREE.SphereGeometry(H.w*0.07, 8, 6).scale(0.6, 1, 0.6), s2*(ex + H.w*0.1), ey + H.w*0.02, ez + H.w*0.07))); }
+    else bake(hd, eyeM, [-1, 1].map(s2 => xf(new THREE.SphereGeometry(H.w*0.15, 10, 8), s2*ex, ey, ez))); }
   // Ohren
   const earM = animalMat(sp, col.face);
   const earGeo = (w, l) => vcolors(new THREE.SphereGeometry(1, 12, 8).scale(w, 0.22*w, l).translate(0, 0, l*0.9), (x, y, z, c) => c.copy(sp._c.face), seed + 8);
@@ -2135,6 +2144,8 @@ function makeAnimal(kind, seed, o){
     const e = new THREE.Group(); hd.add(e); ears.push(e);
     if (sp.ears === 'cow'){ e.position.set(s2*H.w*0.95, H.h*0.55, 0.02); e.rotation.set(0.2, s2*1.7, s2*0.25); mk(earGeo(0.05, 0.08), earM, e); }
     else if (sp.ears === 'side'){ e.position.set(s2*H.w*0.85, H.h*0.5, 0.04); e.rotation.set(0.1, s2*1.85, s2*0.3); mk(earGeo(0.03, 0.06), earM, e); }
+    else if (sp.ears === 'cat'){ e.position.set(s2*H.w*0.76, H.h*0.62, -0.012); e.rotation.set(-0.2, s2*0.45, s2*0.8);
+      mk(vcolors(new THREE.SphereGeometry(1, 10, 8).scale(0.028, 0.031, 0.01).translate(0, 0.022, 0), (x, y, z, c, tmp) => c.copy(sp._c.face).lerp(tmp.set('#140e0a'), sstep(0.002, -0.004, z)*0.9), seed + 8), earM, e); }
     else if (sp.ears === 'goat'){ e.position.set(s2*H.w*0.9, H.h*0.45, 0.03); e.rotation.set(0.5, s2*1.9, s2*0.6); mk(earGeo(0.028, 0.07), earM, e); }
     else if (sp.ears === 'pig'){ e.position.set(s2*H.w*0.6, H.h*0.85, 0.06); e.rotation.set(-0.5, s2*0.5, s2*0.35);
       mk(vcolors(new THREE.ConeGeometry(0.05, 0.11, 8).scale(1, 1, 0.3).translate(0, 0.05, 0), (x, y, z, c) => c.copy(sp._c.face), seed + 9), earM, e); }
@@ -2158,7 +2169,10 @@ function makeAnimal(kind, seed, o){
   if (T.kind === 'horse'){ mk(vcolors(new THREE.CapsuleGeometry(0.04, T.len, 4, 10).translate(0, -T.len/2, 0), (x, y, z, c) => c.copy(sp._c.back), seed), mat, tail, 0, 0, -0.02, 0.5, 0, 0);
     const hc = []; for (let i=0;i<(HQ ? 22 : 14);i++){ const a = AR(-0.6, 0.6); hc.push(xf(hairCard(AR(0.07, 0.11), AR(0.62, 0.78), 0.05).rotateX(AR(-0.15, 0.1)), Math.sin(a)*0.03, -T.len*0.75, -0.16 + AR(-0.03, 0.03), 0, a + (i % 2 ? Math.PI : 0), 0)); }
     mk(twoSided(mergeGeo(hc)), cardMat(col.mane || '#1e1612'), tail); }
-  if (T.kind === 'tuft' || T.kind === 'thin'){ mk(vcolors(new THREE.CylinderGeometry(0.012, 0.022, T.len, 6).translate(0, -T.len/2, 0), (x, y, z, c) => c.copy(sp._c.back), seed), mat, tail, 0, 0, -0.02, 0.08, 0, 0);
+  if (sp.tiger){ const V = (x, y, z) => new THREE.Vector3(x, y, z), L = T.len;
+    mk(vcolors(taperTube(new THREE.CatmullRomCurve3([V(0, 0.01, 0.02), V(0, -L*0.3, -0.05), V(0, -L*0.62, -0.08), V(0, -L*0.86, -0.03), V(0, -L*0.94, 0.05)]), 26, 8, t => 0.027 - 0.011*t),
+      (x, y, z, c, tmp) => { c.copy(sp._c.back); c.lerp(tmp.set('#140e0a'), Math.max(sstep(0.62, 0.8, 0.5 + 0.5*Math.sin(y*46))*sstep(-L*0.25, -L*0.4, y), sstep(-L*0.82, -L*0.9, y))*0.92); return c; }, seed), mat, tail); }
+  else if (T.kind === 'tuft' || T.kind === 'thin'){ mk(vcolors(new THREE.CylinderGeometry(0.012, 0.022, T.len, 6).translate(0, -T.len/2, 0), (x, y, z, c) => c.copy(sp._c.back), seed), mat, tail, 0, 0, -0.02, 0.08, 0, 0);
     const tc = []; for (let i=0;i<9;i++) tc.push(xf(hairCard(0.03, T.kind === 'tuft' ? 0.17 : 0.07, 0.01), 0, -T.len + 0.06, -0.06, 0, i/9*TAU, 0)); mk(twoSided(mergeGeo(tc)), cardMat(T.kind === 'tuft' ? '#1e1610' : col.back), tail); }
   else if (T.kind === 'short') mk(vcolors(new THREE.CapsuleGeometry(0.03, T.len, 4, 8).translate(0, -T.len/2, 0), (x, y, z, c) => c.copy(sp._c.back), seed), mat, tail, 0, 0, 0, 0.2, 0, 0);
   else if (T.kind === 'up') mk(vcolors(new THREE.CapsuleGeometry(0.022, T.len, 4, 8).translate(0, T.len/2, 0), (x, y, z, c) => c.copy(sp._c.stripe || sp._c.back), seed), mat, tail, 0, 0, 0, -0.5, 0, 0);
@@ -6516,22 +6530,28 @@ function amGladiatoren(X){
 }
 /* ---------- Vorführung: Tierhetze ---------- */
 /* Am Vormittag zeigte man im Amphitheater wilde Tiere. Die Arena ist dafür als Landschaft hergerichtet: Büsche und Felsen.
-   Ein Tierkämpfer (Venator: Tunika, Beinwickel, Jagdspiess, keine Rüstung) stellt sich einem Löwen. Der Löwe kommt aus dem Käfig, umkreist ihn
-   und greift zweimal an. Der Kämpfer hält ihn mit dem Spiess auf Abstand und weicht aus. Am Ende legt sich der Löwe hin, und das Volk jubelt.
-   Im südlichen Teil hetzen zwei Jagdhunde zwei Hirsche um einen Felsen, bei dem ein Bär sitzt. Kein Tier wird verletzt. */
+   Ein Tierkämpfer (Helm mit Busch, rechteckiger Holzschild, Speer, Armschutz, Lendenschurz, Beinschienen) stellt sich zwei Tigern.
+   Die Tiger tragen Halsbänder mit Ketten, und zwei Wärter halten die Ketten fest. Ein Tiger richtet sich vor dem Kämpfer auf, der andere springt ihn an:
+   Der Kämpfer fängt beide mit dem Schild ab, droht mit dem Speer und weicht aus, die Wärter ziehen die Tiger zurück.
+   Zum Schluss jubelt das Volk und wirft Rosenblätter in die Arena. Niemand wird verletzt, es fliesst kein Blut.
+   Im südlichen Teil hetzen zwei Jagdhunde zwei Hirsche um einen Felsen, bei dem ein Bär sitzt. */
 function amTierhetze(X){
-  const g = new THREE.Group(); X.buehne.add(g); const A = AMPHI, H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), BL = new THREE.Vector3(), PV = new THREE.Vector3();
+  const g = new THREE.Group(); X.buehne.add(g); const A = AMPHI, H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), C1 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), BL = new THREE.Vector3(), PV = new THREE.Vector3();
+  const M4 = new THREE.Matrix4(), S3 = new THREE.Vector3(), P3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), TG = new THREE.Vector3();
   const leder = M('#6a4a2a', { tex:'leather' });
   // ----- Kulisse: Büsche und Felsen -----
-  for (const [x, z, s, seed] of [[-0.9, 6.3, 1.25, 3], [0.9, 8.7, 1.05, 5], [-6.0, -0.6, 1.0, 7], [5.6, -12.2, 0.95, 9], [-4.6, -11.7, 1.1, 11], [6.6, 1.2, 0.9, 13]]){ const b = makeBush(seed, 0, null, s); b.position.set(x, 0, z); g.add(b); }
+  for (const [x, z, s, seed] of [[-0.9, 6.3, 1.25, 3], [0.9, 8.7, 1.05, 5], [-6.0, -0.6, 1.0, 7], [5.6, -12.2, 0.95, 9], [-5.2, -11.4, 1.1, 11], [6.6, 1.2, 0.9, 13]]){ const b = makeBush(seed, 0, null, s); b.position.set(x, 0, z); g.add(b); }
   for (const [x, z, i, sx, sy, sz, ry] of [[0.3, 7.2, 0, 1.25, 0.85, 1.0, 0.4], [-0.9, 8.0, 1, 0.7, 0.5, 0.8, 1.3], [-5.4, -1.3, 2, 0.6, 0.4, 0.55, 0.2], [5.0, -12.6, 3, 0.7, 0.5, 0.6, 2.1]]){ const r = rockMesh(i, sx, sy, sz); r.position.set(x, sy*0.28, z); r.rotation.y = ry; g.add(r); }
   // ----- Die Tiere -----
   const tier = (kind, seed, o) => { const a = makeAnimal(kind, seed, o); g.add(a); return a; };
-  /* Löwe: grosser, sandfarbener Körper, dunkle Mähne um Kopf und Hals, Quaste am Schwanz */
-  const loewe = tier('dog', 31, { scale:2.05, spec:{ ears:'side', tail:{ y:0.5, z:-0.37, len:0.44, kind:'tuft' }, head:{ len:0.24, w:0.088, h:0.086, pitch:0.12, taper:0.42, drop:0.22 } },
-    col:{ back:'#a87a42', flank:'#c4975a', belly:'#e2c896', leg:'#c09256', face:'#c4975a', muzzle:'#ecdcba', nose:'#3a2a22' } });
-  { const rg = loewe.userData.rig, mm = M('#6a4424', { tex:'furLong', rep:2 }), N = rg.sp.neck;
-    mk(new THREE.SphereGeometry(1, 16, 12).scale(0.17, 0.18, 0.1), mm, rg.hd, 0, 0.005, -0.065); mk(new THREE.SphereGeometry(1, 14, 10).scale(0.13, 0.16, 0.13), mm, rg.neck, 0, N.len*0.2, 0.01); }
+  /* Tiger: orange mit schwarzen Streifen, weisser Bauch und weisse Schnauze, geringelter Schwanz; ein Halsband aus Leder mit Ring für die Kette */
+  /* lang, tief und kräftig gebaut, kurzes, feines Fell, runder Kopf mit kurzer Schnauze */
+  const tigerO = () => ({ tiger:true, scale:1.95, spec:{ cy:0.4, hb:0.14, wb:0.125, hl:0.44, box:0.92, tuck:0.05, legY:0.35, legX:0.08, legZ:[0.3, -0.32], up:0.14, legR:0.058, lowR:0.031, rep:6,
+      neck:{ y:0.46, z:0.36, len:0.13, r:0.095, a0:1.15 }, ears:'cat', tail:{ y:0.47, z:-0.42, len:0.5, kind:'thin' }, head:{ len:0.19, w:0.112, h:0.095, pitch:0.2, taper:0.32, drop:0.1 }, seg:[72, 44] },
+    col:{ back:'#c25e1c', flank:'#d8772a', belly:'#f3ead8', leg:'#d47a30', face:'#d8772a', muzzle:'#f4ede0', nose:'#a86058' } });
+  const tiger = [tier('dog', 61, tigerO()), tier('dog', 67, tigerO())];
+  for (const a of tiger){ const rg = a.userData.rig, N = rg.sp.neck; mk(new THREE.TorusGeometry(N.r*1.02, 0.014, 6, 20).rotateX(Math.PI/2).scale(0.82, 1, 1.12), leder, rg.neck, 0, N.len*0.3, 0);
+    mk(new THREE.TorusGeometry(0.018, 0.005, 5, 10), METAL.iron(), rg.neck, 0, N.len*0.3 + 0.01, -N.r*1.14); }
   /* Bär: schwerer, dunkelbrauner Körper mit zottigem Fell, kurze runde Ohren, heller Schnauze */
   const baer = tier('pig', 37, { scale:1.8, spec:{ snout:false, mane:false, ears:'side', foot:'paw', tex:'furLong', fluff:0.05, tail:{ y:0.6, z:-0.56, len:0.07, kind:'short' }, head:{ len:0.36, w:0.105, h:0.11, pitch:0.45, taper:0.52, drop:0.22 }, legR:0.075, lowR:0.042 },
     col:{ back:'#3a2616', flank:'#4a3220', belly:'#5a3e28', leg:'#2e1e12', face:'#4a3220', muzzle:'#a08060', nose:'#1a1210' } });
@@ -6543,11 +6563,36 @@ function amTierhetze(X){
       mk(taperTube(new THREE.CatmullRomCurve3([[s*0.06, 0.12, -0.03], [s*0.075, 0.18, 0.04], [s*0.085, 0.25, 0.08]].map(V)), 8, 5, t => 0.009 - 0.006*t), hm, hd);
       mk(taperTube(new THREE.CatmullRomCurve3([[s*0.125, 0.29, -0.07], [s*0.17, 0.35, -0.1], [s*0.2, 0.41, -0.09]].map(V)), 8, 5, t => 0.008 - 0.005*t), hm, hd); } }
   const hund1 = tier('dog', 47, { scale:1.2, col:{ back:'#4a3a2a', flank:'#6a5238', belly:'#b8a480', leg:'#5a4630', face:'#5a4630', muzzle:'#3a2c20', nose:'#141010' } }), hund2 = tier('dog', 53, { scale:1.15 });
-  // ----- Der Tierkämpfer -----
-  const ve = makePerson({ skin:'#b98058', hair:'#2b1d12', cloth:'#c8a24a', leggings:'#d6c6a2', sandals:true }); g.add(ve.root);
-  mk(new THREE.TorusGeometry(0.166, 0.03, 6, 24).rotateX(Math.PI/2).scale(1, 1, 0.74), leder, ve.spine, 0, 0.03, 0);
-  const spiess = fist(makeSpear('iron', 2.0), ve.arms[1].hand, 0.72);
-  const fk = (arm, rx, ry, rz, el, k) => { Q.setFromEuler(E.set(rx, ry, rz)); arm.sh.quaternion.slerp(Q, k); arm.el.rotation.x += (el - arm.el.rotation.x)*k; };
+  // ----- Der Tierkämpfer: Helm mit rotem Busch, Lendenschurz mit breitem Gürtel, Armschutz am Speerarm, Beinschienen, Holzschild und Speer -----
+  const { mach, fk, stell, bronze, bronze2 } = amKaempfer(g, X.R);
+  const gl = mach({ skin:'#b07a58', hair:'#2b1d12', cloth:'#e8dcc0', galea:'bronze', crest:'#c8241c' }, { manica:true, schiene:true }), p = gl.p;
+  mk(new THREE.CylinderGeometry(0.06, 0.05, 0.3, 8, 1, true), bronze2, p.legs[1].knee, 0, -0.2, 0.012);   /* zweite Beinschiene */
+  const schild = (() => { const s = new THREE.Group(), holz = M('#8a6038', { tex:'wood', side:THREE.DoubleSide }), geo = (r, h) => new THREE.CylinderGeometry(r, r, h, 10, 1, true, -0.42, 0.84).translate(0, 0, -r);
+    mk(geo(0.75, 0.92), holz, s); for (const y of [-0.455, 0.455]) mk(geo(0.754, 0.03), bronze2, s, 0, y, 0);
+    for (const a of [-0.42, 0.42]) mk(new THREE.BoxGeometry(0.03, 0.94, 0.022), bronze, s, Math.sin(a)*0.752, 0, Math.cos(a)*0.752 - 0.75, 0, a, 0);
+    for (const y of [-0.24, 0.24]) mk(geo(0.753, 0.035), leder, s, 0, y, 0);   /* zwei Lederbänder halten die Bretter zusammen */
+    mk(new THREE.SphereGeometry(0.075, 12, 8, 0, TAU, 0, Math.PI/2).rotateX(Math.PI/2), bronze, s, 0, 0, 0); return s; })();
+  p.root.add(schild);
+  const spiess = fist(makeSpear('iron', 2.1), p.arms[1].hand, 0.72);
+  // ----- Zwei Wärter halten die Tiger an Ketten -----
+  const waerter = [{ skin:'#a87050', hair:'#2b1d12', cloth:'#7a6a4a' }, { skin:'#c48f6c', hair:'#5a3a22', cloth:'#8a5a3a' }].map(o => { const w = makePerson(Object.assign({ sandals:true }, o)); g.add(w.root); return { p:w, x:0, z:0, yaw:0, d:0, lx:null, lz:null }; });
+  const LK = 4.1, NL = 46, glied = new THREE.TorusGeometry(0.028, 0.0065, 5, 10).scale(1, 1.6, 1), kettM = METAL.iron();
+  const ketten = [0, 1].map(() => { const im = new THREE.InstancedMesh(glied, kettM, NL); im.castShadow = true; im.frustumCulled = false; g.add(im); return im; });
+  /* Kette von a (Hand des Wärters) nach b (Halsband), beides in Bühnen-Koordinaten. Ist sie locker, hängt sie durch und liegt notfalls auf dem Boden. */
+  const KA = new THREE.Vector3(), KZ = new THREE.Vector3(), KP = new THREE.Vector3(), KV = new THREE.Vector3();
+  const kette = (im, a, b) => { const d = a.distanceTo(b), sag = Math.sqrt(Math.max(0, 3*d*(LK - d)/8));
+    const at = (u, out) => { out.copy(a).lerp(b, u); out.y = Math.max(0.03, out.y - sag*4*u*(1 - u)); return out; };
+    for (let i=0;i<NL;i++){ const u = (i + 0.5)/NL; at(u, KP); at(Math.min(1, u + 0.01), KA); at(Math.max(0, u - 0.01), KZ); KV.subVectors(KA, KZ).normalize();
+      Q.setFromUnitVectors(UP, KV); if (i % 2){ Q2.setFromAxisAngle(KV, Math.PI/2); Q.premultiply(Q2); } M4.compose(KP, Q, S3.set(1, 1, 1)); im.setMatrixAt(i, M4); }
+    im.instanceMatrix.needsUpdate = true; return d; };
+  // ----- Rosenblätter: am Schluss wirft das Volk Blüten in die Arena -----
+  const NP = 170, blatt = new THREE.InstancedMesh(new THREE.CircleGeometry(0.04, 7).scale(1, 0.7, 1), new THREE.MeshStandardMaterial({ side:THREE.DoubleSide, roughness:0.75, metalness:0 }), NP);
+  blatt.frustumCulled = false; g.add(blatt);
+  const rP = mulberry32(83), PT = [];
+  { const cl = new THREE.Color(), farben = ['#c8102e', '#e0405a', '#f07c8a', '#b0102a', '#f4d0d8', '#d82a4a'];
+    for (let i=0;i<NP;i++){ const west = rP() < 0.55, th = (west ? Math.PI : 0) + (rP() - 0.5)*1.5, rr = Math.sqrt(rP())*3.4, ra = rP()*TAU;
+      PT.push({ sx:(A.ax + 0.5)*Math.cos(th), sy:AMK.POD + 0.7 + rP()*0.6, sz:(A.az + 0.5)*Math.sin(th), ox:Math.cos(ra)*rr, oz:Math.sin(ra)*rr, t0:28.2 + rP()*4.2, du:2.3 + rP()*1.5, ph:rP()*TAU });
+      blatt.setColorAt(i, cl.set(farben[i % farben.length])); M4.makeScale(0, 0, 0); blatt.setMatrixAt(i, M4); } }
   /* Bahn aus Stützpunkten [Zeit, x, z]: weich durch alle Punkte. Zwei gleiche Punkte hintereinander heissen: stehen bleiben. */
   const bahn = (K, ph, out) => { let i = 0; while (i < K.length - 2 && ph >= K[i + 1][0]) i++; const a = K[i], b = K[i + 1]; if (a[1] === b[1] && a[2] === b[2]) return out.set(a[1], 0, a[2]);
     const p0 = K[Math.max(0, i - 1)], p3 = K[Math.min(K.length - 1, i + 2)], u = Math.max(0, Math.min(1, (ph - a[0])/(b[0] - a[0]))), u2 = u*u, u3 = u2*u;
@@ -6561,45 +6606,99 @@ function amTierhetze(X){
     st.yaw = sprung && !st.da ? yw : st.yaw + Math.atan2(Math.sin(yw - st.yaw), Math.cos(yw - st.yaw))*Math.min(1, dt*(o.dreh || 5));
     st.x = pos.x; st.z = pos.z; st.da = true; a.position.set(pos.x, 0, pos.z); a.rotation.y = st.yaw;
     animalPose(a.userData.rig, t, Object.assign({ walk:Math.min(1, st.v/1.0), run:Math.max(0, Math.min(1, (st.v - 1.9)/1.6)), graze:false, look:0 }, o.pose)); };
-  // ----- Der Weg des Löwen: aus dem Käfig im Nordosten, im Kreis um den Kämpfer, zwei Angriffe, ausruhen, zurück -----
-  const kf = X.kaefige.reduce((b, k) => (k.x - k.z > b.x - b.z ? k : b)), [nx, nz] = amN(0, kf.a), wx0 = kf.x + nx*0.3 - A.x, wz0 = kf.z + nz*0.3 - A.z;
-  const S0 = [wx0 + nx*1.5, wz0 + nz*1.5], F0 = [wx0 - nx*1.7, wz0 - nz*1.7], V0 = [-0.6, -5.0], kr = (r, th) => [V0[0] + r*Math.cos(th), V0[1] + r*Math.sin(th)];
-  const th0 = Math.atan2(F0[1] - V0[1], F0[0] - V0[0]), thA = th0 + 2.6, thB = th0 + 1.45, RU = [-3.4, -10.6], AUSW = [Math.sin(thB)*1.45, -Math.cos(thB)*1.45], T = 46;
-  const KL = [[0, S0], [2.6, S0], [4.4, F0], [7.2, kr(5.2, th0)], [9.55, kr(5.2, th0 + 0.65)], [11.9, kr(5.2, th0 + 1.3)], [14.25, kr(5.2, th0 + 1.95)], [16.6, kr(5.2, thA)], [17.8, kr(5.2, thA)],
-    [18.55, kr(3.2, thA)], [18.9, kr(3.7, thA)], [19.6, kr(3.7, thA)], [21.0, kr(4.6, thA + 0.42)], [22.9, kr(5.2, thA - 0.08)], [24.9, kr(5.2, thA - 0.62)], [26.9, kr(5.2, thB)], [27.9, kr(5.2, thB)],
-    [29.5, kr(4.6, thB + Math.PI)], [32.5, RU], [39.0, RU], [41.2, [0.5, -10.6]], [43.4, F0], [44.9, S0], [T, S0]].map(([t, p]) => [t, p[0], p[1]]);
+  // ----- Der Ablauf (T Sekunden). Kämpfer bei G0, Tiger und Wärter nördlich davon. -----
+  const T = 44, G0 = [-0.6, -3.0], T1r = [-2.5, -10.6], T2r = [1.9, -10.9], W1 = [-2.8, -12.4], W1b = [-2.2, -8.2], W2 = [2.2, -12.6], W2b = [1.3, -8.3];
+  const K = L => L.map(([t, q]) => [t, q[0], q[1]]);
+  const KT1 = K([[0, T1r], [4.8, T1r], [7.5, [-1.8, -6.6]], [8.6, [-2.4, -6.3]], [9.5, [-1.15, -4.25]], [10.9, [-1.15, -4.25]], [12.0, [-2.0, -6.4]], [13.0, [-2.6, -6.8]], [18.6, [-2.4, -6.6]],
+    [19.3, [-1.9, -5.6]], [19.9, [-2.0, -6.2]], [21.0, [-2.7, -6.2]], [23.4, [-2.3, -6.8]], [25.8, [-2.5, -9.0]], [27.6, T1r], [T, T1r]]);
+  const KW1 = K([[0, W1], [5.0, W1], [7.4, W1b], [24.0, W1b], [26.4, [-2.7, -11.2]], [27.8, W1], [T, W1]]);
+  const KT2 = K([[0, T2r], [5.3, T2r], [8.0, [1.4, -6.9]], [10.0, [2.1, -6.5]], [11.6, [1.3, -6.7]], [13.2, [0.75, -5.9]], [14.2, [0.75, -5.9]], [15.1, [0.15, -4.15]], [15.6, [0.4, -4.7]], [17.2, [1.5, -6.6]],
+    [21.6, [1.7, -6.3]], [22.4, [0.9, -5.4]], [23.0, [1.3, -6.2]], [24.2, [1.6, -6.8]], [26.0, [1.8, -9.2]], [27.8, T2r], [T, T2r]]);
+  const KW2 = K([[0, W2], [5.5, W2], [7.6, W2b], [13.6, W2b], [14.1, [1.1, -7.6]], [15.3, [1.3, -8.1]], [17.0, [1.4, -8.4]], [17.8, W2b], [24.2, W2b], [26.5, [2.1, -11.3]], [28.0, W2], [T, W2]]);
   /* Der Bär: sitzt beim Felsen, steht auf, trottet um den Felsen und setzt sich wieder */
-  const TB = 30, B0 = [2.3, 6.0], B1 = [-2.4, 8.5], KB = [[0, B0], [12.5, B0], [15, [2.5, 8.7]], [17, [0.2, 9.9]], [19, B1], [26, B1], [27.6, [-2.0, 5.6]], [29, [0.4, 4.8]], [TB, B0]].map(([t, p]) => [t, p[0], p[1]]);
-  const sL = neu(), sB = neu(), sJ = [neu(), neu(), neu(), neu()], jagd = [[hirsch, 0], [kuh, -0.27], [hund1, -0.98], [hund2, -1.24]]; let vy = 0;
+  const TB = 30, B0 = [2.3, 6.0], B1 = [-2.4, 8.5], KB = [[0, B0], [12.5, B0], [15, [2.5, 8.7]], [17, [0.2, 9.9]], [19, B1], [26, B1], [27.6, [-2.0, 5.6]], [29, [0.4, 4.8]], [TB, B0]].map(([t, q]) => [t, q[0], q[1]]);
+  const sT = [neu(), neu()], sB = neu(), sJ = [neu(), neu(), neu(), neu()], jagd = [[hirsch, 0], [kuh, -0.27], [hund1, -0.98], [hund2, -1.24]], GP = new THREE.Vector3(), TP = [new THREE.Vector3(), new THREE.Vector3()];
+  let vy = Math.PI;
   const tick = (t, dt) => { const k = Math.min(1, dt*8), ph = t % T; g.updateWorldMatrix(true, false);
-    // ----- der Löwe -----
-    const ruht = sstep(32.8, 33.4, ph)*(1 - sstep(38.2, 38.8, ph)), duckt = sstep(16.7, 17.2, ph)*(1 - sstep(17.7, 17.9, ph)) + sstep(27.0, 27.4, ph)*(1 - sstep(27.8, 28.0, ph));
-    const aus = sstep(28.0, 28.6, ph)*(1 - sstep(30.6, 32.2, ph)), vx = V0[0] + AUSW[0]*aus, vz = V0[1] + AUSW[1]*aus;
-    bahn(KL, ph, PV); C0.set(vx, 0, vz);
-    lauf(loewe, sL, PV, t, dt, { blick:C0, fest:ph > 18.5 && ph < 19.7, pose:{ lie:Math.max(ruht, duckt*0.3), look:0 } });
-    kf.gitter.position.y = 1.5*sstep(0.6, 2.2, ph)*(1 - sstep(45.0, 45.9, ph));
-    // ----- der Tierkämpfer -----
-    const stoss = sstep(18.2, 18.55, ph)*(1 - sstep(19.2, 19.9, ph)), hoch = sstep(33.3, 34.3, ph)*(1 - sstep(37.6, 38.6, ph)), p = ve, r = p.root;
-    const zy = hoch > 0.05 ? Math.PI/2 : Math.atan2(sL.x - vx, sL.z - vz); vy += Math.atan2(Math.sin(zy - vy), Math.cos(zy - vy))*Math.min(1, dt*5);
-    r.position.set(vx, 0, vz); r.rotation.y = vy; if (p._tw) standPose(p);
-    { const st = 1 - hoch, sp = Math.sin(aus*Math.PI);      // Kampfstellung; beim Ausweichen ein Satz zur Seite, beim Jubeln steht er aufrecht
-      p.legs[0].hip.rotation.x = (-0.35 - stoss*0.25)*st; p.legs[1].hip.rotation.x = (0.3 + stoss*0.15)*st; p.legs[0].knee.rotation.x = (0.3 + stoss*0.3 + sp*0.5)*st; p.legs[1].knee.rotation.x = sp*0.6*st;
-      p.hips.position.y = 0.88 - (0.06 + stoss*0.06 + sp*0.08)*st; p.spine.rotation.x = (0.12 + stoss*0.25)*st; }
+    // ----- der Kämpfer: Stand, Wegschieben beim Aufprall, Schritt zur Seite -----
+    const push = 0.3*sstep(15.0, 15.35, ph)*(1 - sstep(16.8, 17.8, ph)), side = -0.4*sstep(22.0, 22.35, ph)*(1 - sstep(23.5, 24.5, ph));
+    GP.set(G0[0] + side, 0, G0[1] + push);
+    // ----- die Tiger -----
+    const liegt1 = 1 - sstep(4.4, 5.0, ph) + sstep(27.8, 28.6, ph), liegt2 = 1 - sstep(4.9, 5.5, ph) + sstep(28.0, 28.8, ph);
+    const auf = sstep(9.6, 9.95, ph)*(1 - sstep(10.75, 11.1, ph));          /* Tiger 1 richtet sich auf und schlägt mit den Pranken */
+    const duck = sstep(13.3, 13.8, ph)*(1 - sstep(14.1, 14.25, ph)), sp = Math.max(0, Math.min(1, (ph - 14.2)/0.9)), fl = ph > 14.2 && ph < 15.1;   /* Tiger 2 duckt sich und springt */
+    const lande = sstep(15.05, 15.2, ph)*(1 - sstep(15.6, 16.2, ph));
+    bahn(KT1, ph, TP[0]); bahn(KT2, ph, TP[1]);
+    tiger.forEach((a, i) => { const rg = a.userData.rig, fest = i ? ph > 13 && ph < 17.5 || ph > 21.8 && ph < 26 : ph > 9.2 && ph < 13 || ph > 18.8 && ph < 26;
+      lauf(a, sT[i], TP[i], t, dt, { blick:GP, fest, dreh:6, pose:{ lie:Math.min(1, i ? liegt2 : liegt1) + (i ? duck*0.4 + lande*0.25 : 0), look:0 } });
+      rg.root.position.z = 0; rg.tail.rotation.x = 0.3 + 0.15*Math.sin(t*1.1 + i);   /* der Schwanz hängt locker nach hinten */
+      if (!i && auf > 0){   /* aufrichten: der Körper kippt um die Hüfte nach hinten, die Hinterpfoten bleiben am Boden, die Vorderpranken schlagen durch die Luft */
+        const f = 0.85*auf, sw = Math.sin(t*9), ly = rg.sp.legY, lz = rg.sp.legZ[1];
+        rg.root.rotation.x = -f; rg.root.position.y = ly - (ly*Math.cos(f) + lz*Math.sin(f)); rg.root.position.z = ly*Math.sin(f) - lz*(Math.cos(f) - 1);
+        for (const j of [2, 3]){ rg.legs[j].leg.rotation.x = f; rg.legs[j].low.rotation.x = 0.15*auf; }
+        rg.legs[0].leg.rotation.x = (-1.25 + sw*0.5)*auf; rg.legs[1].leg.rotation.x = (-1.25 - sw*0.5)*auf; rg.legs[0].low.rotation.x = (0.9 - sw*0.4)*auf; rg.legs[1].low.rotation.x = (0.9 + sw*0.4)*auf;
+        rg.neck.rotation.x += 0.35*auf; rg.hd.rotation.x += 0.3*auf; rg.tail.rotation.x += 0.3*auf; }
+      if (i && fl){   /* im Sprung: Vorderbeine weit nach vorn, Hinterbeine gestreckt nach hinten, der Körper fliegt im Bogen */
+        const env = sstep(0, 0.15, sp)*(1 - sstep(0.9, 1, sp)); a.position.y = 1.05*4*sp*(1 - sp);
+        rg.root.rotation.x = (-0.45 + 0.8*sp)*env; rg.root.position.y = 0;
+        for (const j of [0, 1]){ rg.legs[j].leg.rotation.x = -1.2*env; rg.legs[j].low.rotation.x = 0.2*env; }
+        for (const j of [2, 3]){ rg.legs[j].leg.rotation.x = 1.0*env; rg.legs[j].low.rotation.x = 0.15*env; }
+        rg.tail.rotation.x += 0.9*env; } });
+    // ----- die Wärter: gehen mit, halten die Kette, lehnen sich zurück, wenn sie straff ist -----
+    waerter.forEach((w, i) => { const q = w.p, a = tiger[i], rg = a.userData.rig, N = rg.sp.neck; bahn(i ? KW2 : KW1, ph, PV);
+      const mv = w.lx === null ? 0 : Math.hypot(PV.x - w.lx, PV.z - w.lz); w.lx = PV.x; w.lz = PV.z;
+      const zieh = sstep(0.8*LK, LK, w.d), yw = Math.atan2(a.position.x - PV.x, a.position.z - PV.z); w.yaw += Math.atan2(Math.sin(yw - w.yaw), Math.cos(yw - w.yaw))*Math.min(1, dt*4);
+      q.root.position.set(PV.x, 0, PV.z); q.root.rotation.y = w.yaw; standPose(q);
+      if (mv > 0.002) walkPose(q, 0, 0, 0.3, false);
+      else { q.legs[0].hip.rotation.x = -0.42*zieh; q.legs[1].hip.rotation.x = 0.28*zieh; q.legs[0].knee.rotation.x = 0.35*zieh; q.legs[1].knee.rotation.x = 0.08*zieh; q.hips.position.y = 0.88 - 0.06*zieh; }
+      q.spine.rotation.x = -0.22*zieh; q.root.updateWorldMatrix(true, true);
+      H.set(0.13, 0.95 - 0.04*zieh, 0.22 - 0.06*zieh); q.root.localToWorld(H); ikWorld(q, 1, H); freeHand(q, 1);   /* hintere Hand an der Hüfte, vordere Hand weiter vorn: dort läuft die Kette durch */
+      H.set(0.03, 1.0 - 0.04*zieh, 0.45 - 0.1*zieh); q.root.localToWorld(H); ikWorld(q, 0, H); freeHand(q, 0);
+      C0.copy(H); g.worldToLocal(C0); a.updateWorldMatrix(true, true); rg.neck.localToWorld(C1.set(0, N.len*0.3 + 0.01, -N.r*1.14)); g.worldToLocal(C1);
+      w.d = kette(ketten[i], C0, C1); rg.neck.localToWorld(H.set(0, N.len*0.6, 0)); LEB.schau(q, H); });
+    // ----- der Kämpfer -----
+    const blk = sstep(9.7, 10.0, ph)*(1 - sstep(10.9, 11.3, ph)), brace = sstep(14.35, 14.75, ph)*(1 - sstep(15.9, 16.6, ph));
+    const stoss = Math.max(sstep(19.2, 19.42, ph)*(1 - sstep(19.7, 20.1, ph)), sstep(22.4, 22.62, ph)*(1 - sstep(22.9, 23.3, ph)));
+    const hoch = sstep(28.2, 29.0, ph)*(1 - sstep(36.0, 36.8, ph)), gruss = sstep(0.6, 1.2, ph)*(1 - sstep(2.8, 3.4, ph));
+    const ziel = ph > 13 && ph < 18 || ph > 21 && ph < 24.5 ? 1 : ph > 8 && ph < 13 || ph > 18 && ph < 21 ? 0 : -1;   /* welcher Tiger gerade droht (−1: beide) */
+    if (ziel >= 0) TG.copy(tiger[ziel].position); else TG.copy(tiger[0].position).add(tiger[1].position).multiplyScalar(0.5);
+    const zy = hoch > 0.05 ? (ph < 32.5 ? Math.PI/2 : -Math.PI/2) : gruss > 0.05 ? Math.PI/2 : ph > 36.5 || ph < 4.5 ? Math.PI : Math.atan2(TG.x - GP.x, TG.z - GP.z);
+    vy += Math.atan2(Math.sin(zy - vy), Math.cos(zy - vy))*Math.min(1, dt*4);
+    const r = p.root; r.position.copy(GP); r.rotation.y = vy;
+    stell(gl, stoss*0.8 + brace*0.35, 0); p.hips.position.y -= brace*0.06;
+    if (hoch > 0){ for (const l of p.legs){ l.hip.rotation.x *= 1 - hoch; l.knee.rotation.x *= 1 - hoch; } p.hips.position.y += (0.88 - p.hips.position.y)*hoch; p.spine.rotation.x *= 1 - hoch; }
     r.updateWorldMatrix(true, false);
-    if (hoch > 0.02){ fk(p.arms[1], -0.8 - hoch*1.9, 0, 0.3, -0.8 + hoch*0.6, k); freeHand(p, 1); fk(p.arms[0], -0.3 - hoch*2.3, 0, -0.25, -0.7 + hoch*0.5, k); freeHand(p, 0); }
-    else { H.set(0.2, 1.0, 0.16 + stoss*0.32); r.localToWorld(H); C0.set(sL.x, 0.75, sL.z); g.localToWorld(C0); D.copy(C0).sub(H).normalize(); gripAt(p, 1, H, D);
-      spiess.updateWorldMatrix(true, false); C0.set(0, 1.27, 0); spiess.localToWorld(C0); gripAt(p, 0, C0, D); }
-    if (hoch > 0.3){ X.kaiser.em.head.getWorldPosition(C0); LEB.schau(p, C0); } else { C0.set(sL.x, 0.95, sL.z); g.localToWorld(C0); LEB.schau(p, C0); }
+    /* der Schild: vor dem Körper; beim Aufrichten des Tigers höher und oben nach vorn geneigt, beim Sprung fest vor die Brust, beim Jubel hoch erhoben */
+    schild.position.set(-0.27, 0.98, 0.33); schild.rotation.set(0, 0.28, 0);
+    schild.position.lerp(C0.set(-0.14, 1.22, 0.42), blk); schild.rotation.x += 0.25*blk; schild.rotation.y -= 0.16*blk;
+    schild.position.lerp(C0.set(-0.06, 1.06, 0.46), brace); schild.rotation.y -= 0.26*brace; schild.rotation.x += 0.08*brace;
+    schild.position.lerp(C0.set(-0.42, 1.55, 0.12), hoch); schild.rotation.x -= 0.2*hoch; schild.rotation.y += 0.42*hoch; schild.rotation.z += 0.35*hoch;
+    schild.updateWorldMatrix(true, false); H.set(0, 0, -0.07); schild.localToWorld(H); D.set(1, 0, 0).transformDirection(schild.matrixWorld); gripAt(p, 0, H, D);
+    const zeigt = Math.max(hoch, gruss);
+    if (zeigt > 0.02){ fk(p.arms[1], -0.8 - zeigt*1.9, 0, 0.3, -0.8 + zeigt*0.6, k); freeHand(p, 1); }
+    else { const hb = Math.max(blk, brace); H.set(0.22, 1.02 + stoss*0.12 + hb*0.2, 0.18 + stoss*0.45 - hb*0.1); r.localToWorld(H);   /* der Speer zielt auf den Boden vor dem Tiger; beim Abwehren mit dem Schild hält er ihn hoch */
+      C0.copy(GP).sub(TG); C0.y = 0; C0.setLength(1.1).add(TG); C0.y = 0.12; g.localToWorld(C0); D.copy(C0).sub(H).normalize(); D.lerp(C1.set(0, 1, 0), hb*0.75).normalize(); gripAt(p, 1, H, D); }
+    if (zeigt > 0.3 && (ph < 32.5 || gruss > 0.3)){ X.kaiser.em.head.getWorldPosition(C0); LEB.schau(p, C0); } else { C0.copy(TG); C0.y = 0.9; g.localToWorld(C0); LEB.schau(p, C0); }
+    // ----- Rosenblätter -----
+    { const weg = 1 - sstep(40.5, 42.5, ph);
+      PT.forEach((b, i) => { const u = (ph - b.t0)/b.du; if (u < 0 || ph > 42.6){ M4.makeScale(0, 0, 0); blatt.setMatrixAt(i, M4); return; }
+        const lx = GP.x + b.ox, lz = GP.z + b.oz;
+        if (u < 1){ const e = 1 - (1 - u)*(1 - u), fl2 = Math.sin(Math.PI*u)*0.14;
+          P3.set(b.sx + (lx - b.sx)*e + Math.sin(ph*5.2 + b.ph)*fl2, b.sy + (0.012 - b.sy)*u*u + 1.4*u*(1 - u), b.sz + (lz - b.sz)*e + Math.cos(ph*4.4 + b.ph)*fl2);
+          Q.setFromEuler(E.set(ph*4.1 + b.ph, ph*3.3 + i, ph*2.6)); }
+        else { P3.set(lx, 0.012, lz); Q.setFromEuler(E.set(-Math.PI/2, 0, b.ph)); }
+        M4.compose(P3, Q, S3.setScalar(weg)); blatt.setMatrixAt(i, M4); });
+      blatt.instanceMatrix.needsUpdate = true; }
     // ----- der Bär -----
     { const pb = t % TB, sitzt = (1 - sstep(11.5, 12.6, pb)) + sstep(19.2, 20.2, pb)*(1 - sstep(25.2, 26.1, pb)); bahn(KB, pb, PV); C0.set(0, 0, 2);
       lauf(baer, sB, PV, t, dt, { blick:C0, dreh:2.5, pose:{ sit:Math.min(1, sitzt), look:Math.sin(t*0.5)*0.5 } }); }
     // ----- die Hetzjagd: Hunde hinter den Hirschen her, rund um den Felsen -----
     jagd.forEach(([a, off], i) => { const s = t*0.62 + off + Math.sin(t*0.37 + i*1.7)*0.05; PV.set(6.2*Math.cos(s), 0, 7.2 + 5.4*Math.sin(s)); lauf(a, sJ[i], PV, t, dt, { dreh:8, pose:{ wag:i > 1 ? 0.4 : 0 } }); });
-    const j = Math.max(sstep(18.2, 18.7, ph)*(1 - sstep(20.5, 22, ph)), sstep(28.2, 28.8, ph)*(1 - sstep(30.5, 32, ph)), hoch);
-    BL.set(sL.x, 0.9, sL.z); g.localToWorld(BL);
-    return { jubel:0.15 + 0.85*j, zeichen:0, gnade:0, blick:BL };
+    const j = Math.max(blk, sstep(14.8, 15.2, ph)*(1 - sstep(16.5, 17.5, ph)), stoss, hoch);
+    BL.copy(ziel >= 0 ? tiger[ziel].position : GP); BL.y = 0.9; g.localToWorld(BL);
+    return { jubel:0.18 + 0.82*j, zeichen:0, gnade:0, blick:BL };
   };
-  return { id:'tiere', g, tick, aus(){ kf.gitter.position.y = 0; } };
+  return { id:'tiere', g, tick };
 }
 /* ---------- Vorführung: Seekampf ---------- */
 /* Ein kleines Kriegsschiff für die Arena (Bug nach +z, y = 0 ist die Wasserlinie): flacher Rumpf mit farbigem Band, Rammsporn aus Bronze, aufgemaltes Auge am Bug,
