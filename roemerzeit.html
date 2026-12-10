@@ -1453,7 +1453,8 @@ const DRILL = rect(-16, -100, 7.5, 5, 0);             // Übungsplatz
 const LIMES = { z:-126, x0:-104, x1:104, towers:[-90, -54, -20, 20, 54, 90] }; // Grenze ohne Fluss: Graben, Palisade, Wachtürme, Tor an der Strasse nach Norden
 const ROADWORK = { x0:-2.1, zc:92.6, hw:1.8, len:11.7 };   // Baustelle der neuen Strasse nach Westen: Rand der Hauptstrasse, Mitte, halbe Breite mit Randsteinen, Länge
 function roadworkD(x, z){ const R = ROADWORK; return Math.hypot(Math.max(R.x0 - R.len - x, 0, x - R.x0), Math.max(Math.abs(z - R.zc) - R.hw, 0)); }   // Abstand zum Graben der Baustelle
-const FIELD = rect(107.5, -60, 5.5, 5.2, 0.1);         // Romulus zieht die Furche, am Fluss wie die Geschichte mit der Wölfin
+const FURCHE = { x:111, z0:-73, z1:-46.5, tor:[-61.2, -58.4] };   // die heilige Furche, gerade dem Fluss entlang; beim Tor hebt Romulus den Pflug an
+const FIELD = rect(108.6, -60, 3.4, 16.4, 0);          // dort pflügt Romulus und entsteht die Mauer (frei von Bäumen und Büschen)
 const PATHS = [
   [[0,140],[0,80]], [[0,-80],[0,-140]], [[-98,1],[-140,1]], [[98,1],[112,1]],   // die grossen Strassen aus den Toren
   [[108,38],[110,56]],                                // am Ufer zur Wölfin
@@ -1526,7 +1527,7 @@ function groundRaw(x,z){
   return h;
 }
 const P = {
-  romulus:[111, 60], gruendung:[100.6, -57.5], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
+  romulus:[111, 60], gruendung:[109.6, -59.8], reich:[0, -4.6], senat:[-11.4, -11], caesar:[3.4, -11.6], limes:[6.4, -120.6],
   legionaer:[-8, -95], ausruestung:[-28, -88], schildkroete:[16, -98], legion:[-42, -99],
   toga:[-7.6, 5.6], stola:[-4.8, 11], familie:[-13.4, 8.5], schule:[11.6, 8.4], zahlen:[7.0, 11.4], abakus:[6.4, 8.5], berufe:[3.5, 52.4], kueche:[-17.6, 12.3], latein:[-2.8, -3.4],
   strasse:[-4.7, 96.15], tempel:[0, -14.4], triumphbogen:[-3.6, 84.6], insula:[2.9, 54.8], amphitheater:[68.5, 50],
@@ -1619,7 +1620,7 @@ function terrainSample(x, z, y, ny, out, w){
   const arenaK = 1 - sstep(-0.3, 0.5, amphiW(x, z));
   const rwK = (1 - sstep(0.5, 2.4 + n*1.4, roadworkD(x, z)))*0.92;   /* rund um die Strassenbaustelle ist der Boden aufgewühlt */
   const ldK = limesDitchMask(x, z), dk = Math.max(pathK*0.9, townK, drillK, campK, harborK, ldK, rwK);
-  const fK = 1 - sstep(-0.3, 0.3, rectD(FIELD, x, z));
+  const fK = 0;   /* bei der Gründung bleibt das Gras stehen, nur die Furche ist dunkel */
   const dr = Math.abs(x - riverX(z)); const sandK = gravelK(x, z, y);
   out.lerp(TC.moss, (1 - sstep(10, 24, dr)) * sstep(0.55, 0.7, fbm(x*0.12+7, z*0.12-3, 3)) * 0.5);
   _td.copy(TC.dirt).lerp(TC.dirt2, n); if (townK > 0.3) _td.lerp(TC.town, 0.5);
@@ -4068,19 +4069,51 @@ function buildRomulus(){
 
 /* ===================== ROMULUS ZIEHT DIE HEILIGE FURCHE ===================== */
 function buildFounding(){
-  const rc = FIELD, a = rc.hw + 0.9, b = rc.hl + 0.9, rr = 2.6, pts = [];
-  for (let q=0;q<4;q++){ const cx = (q === 0 || q === 3 ? 1 : -1)*(a - rr), cz = (q < 2 ? 1 : -1)*(b - rr);
-    for (let k=0;k<=8;k++){ const th = q*Math.PI/2 + k/8*Math.PI/2; pts.push(rcW(rc, cx + Math.cos(th)*rr, cz + Math.sin(th)*rr)); } }
-  const loop = makeLoop(pts);
-  // Die Furche: dunkle Erde, nach aussen aufgeworfen
-  { const N = Math.ceil(loop.L/0.4), fp = [], fi = [], cl = [], c0 = new THREE.Color('#3e2e20'), c1 = new THREE.Color('#6a523a');
-    for (let i=0;i<=N;i++){ const [x, z, yaw] = loop.at(i/N*loop.L), nx = Math.cos(yaw), nz = -Math.sin(yaw);
-      for (const [o, lift, c] of [[-0.25, 0.02, c0], [0.05, 0.0, c0], [0.2, 0.09, c1], [0.45, 0.02, c1]]){ const X = x + nx*o, Z = z + nz*o; fp.push(X, groundH(X, Z) + 0.02 + lift, Z); cl.push(c.r, c.g, c.b); } }
-    for (let i=0;i<N;i++) for (let j=0;j<3;j++){ const p = i*4 + j; fi.push(p, p + 4, p + 1, p + 1, p + 4, p + 5); }
-    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); fg.setIndex(fi); fg.computeVertexNormals();
-    const fm = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, metalness:0, side:THREE.DoubleSide })); fm.receiveShadow = true; scene.add(fm); keep(fm); }
-  // Grenzsteine an den Ecken der neuen Stadt
-  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]){ const [x, z] = rcW(rc, sx*(a - 0.9), sz*(b - 0.9)); const st = keep(grp(x, z)); wbox(st, 0.35, 0.7, 0.3, romMats().stone, 0, 0, 0, 0, 1); colliders.push({ x, z, r:0.3 }); }
+  /* Romulus zieht mit dem Pflug eine gerade Furche dem Fluss entlang; wo später das Tor sein soll, hebt er den Pflug an.
+     Danach setzen sechs Arbeiter auf der Furche Stein um Stein die Mauer auf, Lage um Lage. Jeder Stein kommt vom Stapel hinter dem Arbeiter:
+     bücken, anheben, umdrehen, auf die Mauer setzen. Steht die Mauer, beginnt alles von vorne. */
+  const F = FURCHE, X1 = F.x, ZS = F.z0, ZN = F.z1, LEN = ZN - ZS, R = romMats();
+  const torIn = z => z > F.tor[0] && z < F.tor[1];
+  // Der Weg des Gespanns: pflügend nach Norden, dann wenden und mit erhobenem Pflug zurück nach Süden
+  const X0 = X1 - 4, XC = (X0 + X1)/2, RT = (X1 - X0)/2, pts = [[X1, ZS]];
+  for (let k=0;k<=12;k++){ const th = k/12*Math.PI; pts.push([XC + Math.cos(th)*RT, ZN + Math.sin(th)*RT]); }
+  for (let k=0;k<12;k++){ const th = Math.PI + k/12*Math.PI; pts.push([XC + Math.cos(th)*RT, ZS + Math.sin(th)*RT]); }
+  const loop = makeLoop(pts), SPD = 0.9, TP = LEN/SPD;
+  // Die Mauersteine (Tuff), Lage um Lage im Verband. Sechs Abschnitte, drei südlich und drei nördlich des Tors, je ein Arbeiter.
+  const SL = 0.75, SH = 0.36, SD = 0.5, NK = 4, CY = 2.0, rS = mulberry32(731), base = z => groundH(X1, z) - 0.04;
+  /* Stapel in zwei Reihen hinter der Mauer: die nahe Reihe für die Lagen 1 und 2, die ferne für 3 und 4. AX: hier steht man beim Setzen, WX: hier wartet man, solange gepflügt wird */
+  const KX = [X1 - 1.6, X1 - 2.15], PX = r => KX[r] + 0.6, AX = X1 - 0.75, WX = X1 - 1.15;
+  const SEC = []; for (const [a, b] of [[ZS, F.tor[0]], [F.tor[1], ZN]]) for (let i=0;i<3;i++) SEC.push([a + (b - a)*i/3, a + (b - a)*(i + 1)/3]);
+  const ST = [];
+  for (let k=0;k<NK;k++) for (const [a, b] of [[ZS, F.tor[0]], [F.tor[1], ZN]]){ let z = a; const seg = [];
+    if (k % 2){ seg.push([z, z + SL/2]); z += SL/2; } while (b - z > 0.001){ let e = z + SL; if (b - e < 0.3) e = b; seg.push([z, e]); z = e; }
+    for (const [z0, z1] of seg){ const zc = (z0 + z1)/2; ST.push({ k, z:zc, len:z1 - z0 - 0.025, j:Math.max(0, SEC.findIndex(s => zc >= s[0] - 0.01 && zc <= s[1] + 0.01)), dx:(rS() - 0.5)*0.03, ry:(rS() - 0.5)*0.03, last:-1, klast:-1,
+      kx:KX[k >> 1] + (rS() - 0.5)*0.1, ky:(1 - (k & 1))*SH, kz:(rS() - 0.5)*0.12, kr:(rS() - 0.5)*0.24 });   /* im Stapel liegen die Steine nicht so genau wie in der Mauer */ } }
+  /* Reihenfolge je Arbeiter: unterste Lage zuerst, jede Lage in der Gegenrichtung der vorigen. Für jeden Stein: wann er vom Stapel genommen (tp) und wann er gesetzt wird (ta). */
+  const TB0 = TP + 1.2, WK = SEC.map((s, j) => { const L = ST.filter(q => q.j === j).sort((p, q) => p.k - q.k || (p.k % 2 ? q.z - p.z : p.z - q.z)), t0 = TB0 + j*0.37;
+    L.forEach((q, n) => { q.tp = t0 + (n + 0.27)*CY; q.ta = t0 + (n + 0.72)*CY; }); return { s, L, t0, t1:t0 + L.length*CY }; });
+  const TB1 = Math.max(...WK.map(w => w.t1)), TS0 = TB1 + 5, TS1 = TS0 + 3, T = Math.max(TS1 + 3.5, loop.L/SPD + 2);
+  // Die Furche: dunkle Erde, nach Osten aufgeworfen; sie erscheint hinter dem Pflug (beim Tor bleibt eine Lücke)
+  const NSEG = Math.ceil(LEN/0.25), cnt = [0];
+  const furche = (() => { const fp = [], fi = [], cl = [], uv = [], nm = [], cE = new THREE.Color('#a89470'), c0 = new THREE.Color('#5e4836'), c1 = new THREE.Color('#86684a'), c2 = new THREE.Color('#9a7c5a');
+    const QS = [[-0.4, 0, cE], [-0.22, 0, c0], [0.04, 0.01, c0], [0.2, 0.04, c1], [0.36, 0.05, c2], [0.52, 0.02, c1], [0.66, 0, cE]], NQ = QS.length;   /* Querschnitt: Rille im Westen, aufgeworfene Erde im Osten */
+    for (let i=0;i<=NSEG;i++){ const z = ZS + i/NSEG*LEN; for (const [o, lift, c] of QS){ const X = X1 + o; fp.push(X, groundH(X, z) + 0.015 + lift, z); cl.push(c.r, c.g, c.b); uv.push(o*1.6, z*0.9); nm.push(0, 1, 0); } }
+    for (let i=0;i<NSEG;i++){ const z = ZS + (i + 0.5)/NSEG*LEN; if (!torIn(z)) for (let j=0;j<NQ - 1;j++){ const p = i*NQ + j; fi.push(p, p + NQ, p + 1, p + 1, p + NQ, p + NQ + 1); } cnt.push(fi.length); }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fg.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); fg.setIndex(fi);
+    const fm = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map:TEX.dirt.map, vertexColors:true, roughness:1, metalness:0, side:THREE.DoubleSide })); fm.receiveShadow = true; fm.frustumCulled = false; scene.add(fm); return fm; })();
+  /* Mauer und Stapel: je eine Instanz pro Stein. Zuerst stehen alle an ihrem Platz, so weiss das Nachlade-System, wo die Mauer steht. */
+  const tuff = new THREE.MeshStandardMaterial({ color:C('#b39b72'), roughness:0.95, metalness:0 }); addTriplanar(tuff, TEX.rock.map, 1.5, 0.72, 1.18);   /* Tuffstein, gelblich-grau wie bei den frühen Mauern Roms */
+  const sm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tuff, ST.length), km = new THREE.InstancedMesh(sm.geometry, tuff, ST.length);
+  for (const m of [sm, km]){ m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+  const Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+  const wallM = (q, y) => { P3.set(X1 + q.dx, y, q.z); Q.setFromEuler(E.set(0, q.ry, 0)); S3.set(SD, SH - 0.02, q.len); return Mx.compose(P3, Q, S3); };
+  const kPos = (q, v) => v.set(q.kx, groundH(q.kx, q.z) + q.ky + SH/2 - 0.01, q.z + q.kz);
+  const stackM = (q, dy) => { kPos(q, P3); P3.y += dy; Q.setFromEuler(E.set(0, q.kr, 0)); S3.set(SD, SH - 0.02, q.len); return Mx.compose(P3, Q, S3); };
+  { const c = new THREE.Color(); ST.forEach((q, i) => { const v = 0.86 + rS()*0.2; c.setRGB(v, v*(0.97 + rS()*0.04), v*(0.9 + rS()*0.08)); sm.setColorAt(i, c); km.setColorAt(i, c);
+      sm.setMatrixAt(i, wallM(q, base(q.z) + q.k*SH + SH/2)); km.setMatrixAt(i, stackM(q, 0)); }); }
+  // Hindernisse: die Mauer in Stücken (sie zählen erst, wenn die unterste Lage dort liegt), dazu die Stapel
+  const WS = []; for (let i=0;i<10;i++){ const za = ZS + i*LEN/10, zb = za + LEN/10; if (torIn(za) && torIn(zb)) continue; const c = { ax:X1, az:Math.max(za, torIn(za) ? F.tor[1] : za), bx:X1, bz:torIn(zb) ? F.tor[0] : zb, r:0 }; c.zm = (c.az + c.bz)/2; colliders.push(c); WS.push(c); }
+  const KS = SEC.map(s => { const c = { ax:X1 - 1.875, az:s[0] + 0.2, bx:X1 - 1.875, bz:s[1] - 0.2, r:0.53 }; colliders.push(c); return c; });
   // Zwei weisse Rinder ziehen den Pflug, Romulus führt ihn, die Toga über den Kopf gezogen
   const team = new THREE.Group(); scene.add(team);
   const oxen = [-0.56, 0.56].map((x, i) => { const o = makeAnimal('cow', 940 + i, { horns:'ox', col:{ back:'#ece6da', flank:'#f2ece2', belly:'#f8f4ec', leg:'#e0dacf', face:'#ece6da', muzzle:'#c8b8a8' } }); o.position.set(x, 0, 2.9); team.add(o); return o; });
@@ -4088,26 +4121,87 @@ function buildFounding(){
   const pl = makePlough(team); pl.position.set(0, -0.06, 0.3); pl.traverse(o => { if (o.isMesh && o.material.metalness > 0.5) o.material = METAL.bronze(); });
   const ro = makePerson({ skin:'#c48f6c', hair:'#3a2a1c', toga:'#f2efe6', togaStripe:'#7a1a3a', cloth:'#ece6d8', palla:'#f2efe6', sandals:true }); team.add(ro.root); ro.root.position.set(0, 0, -0.75);
   // Ein Augur mit dem Krummstab deutet den Vogelflug
-  const [axx, azz] = rcW(rc, a + 2.2, -b + 1.5); const au = person(scene, { skin:'#c99068', hair:'#a8a29a', beard:true, toga:'#f2efe6', togaStripe:'#7a1a3a', cloth:'#ece6d8', sandals:true }, axx, azz, Math.PI*0.8);
+  const axx = X1 + 3.3, azz = -64.2, au = person(scene, { skin:'#c99068', hair:'#a8a29a', beard:true, toga:'#f2efe6', togaStripe:'#7a1a3a', cloth:'#ece6d8', sandals:true }, axx, azz, -Math.PI*0.6);
   const lit = fist(new THREE.Group(), au.arms[1].hand, 0.3); mk(new THREE.CylinderGeometry(0.014, 0.016, 0.7, 6), METAL.gold(), lit); mk(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI*1.5), METAL.gold(), lit, 0.06, 0.36, 0, 0, 0, -0.5);
   colliders.push({ x:axx, z:azz, r:0.35 });
-  addCirclingBirds(rc.cx, rc.cz, 6, 9, 15, '#3a3028');
+  addCirclingBirds(X1, (ZS + ZN)/2, 6, 9, 15, '#3a3028');
+  // Sechs Arbeiter, jeder baut seinen Abschnitt der Mauer
+  const AR = [{ skin:'#b98260', hair:'#3a2616', cloth:'#a89070' }, { skin:'#c48f6c', hair:'#5a3a22', cloth:'#8a7a5a' }, { skin:'#a87050', hair:'#2b1d12', cloth:'#b8a888' }, { skin:'#d4a07a', hair:'#6a4022', cloth:'#7a6a4a' }, { skin:'#b07a58', hair:'#24180e', cloth:'#9a8462' }, { skin:'#c99a74', hair:'#4a3020', cloth:'#8e7f60' }];
+  const ws = AR.map((o, j) => { const z = WK[j].L[0].z, p = person(scene, Object.assign({ sandals:true }, o), WX, z, Math.PI/2); const st = mk(new THREE.BoxGeometry(SD, SH - 0.02, 1), tuff, scene); st.visible = false; st.castShadow = true;
+    return { p, st, j, z, x:WX, lx:WX, lz:z }; });
   const cols = [{ x:0, z:0, r:1.2 }, { x:0, z:0, r:0.5 }]; colliders.push(...cols);
-  const H = new THREE.Vector3(), v = new THREE.Vector3(), HB = new THREE.Vector3(), SPD = 0.75; let dist = 0, lx = null, lz = null;
+  const wcol = ws.map(w => { const c = { x:WX, z:w.z, r:0.3 }; colliders.push(c); return c; });
+  const H = new THREE.Vector3(), v = new THREE.Vector3(), HBv = new THREE.Vector3(), SP = new THREE.Vector3(), A0 = new THREE.Vector3(), A1 = new THREE.Vector3();
+  let dist = 0, lx = null, lz = null;
+  const ruhig = p => { standPose(p); for (const i of [0, 1]){ p.arms[i].sh.quaternion.identity(); p.arms[i].sh.rotation.set(-0.05, 0, i ? 0.1 : -0.1); p.arms[i].el.rotation.x = -0.25; freeHand(p, i); } };
+  /* Wie hoch die Mauer an der Stelle z zur Zeit c schon ist (Anzahl Lagen) */
+  const hoehe = (z, c) => { let n = 0; for (const q of ST) if (Math.abs(q.z - z) < q.len/2 + 0.02 && c >= q.ta && q.k + 1 > n) n = q.k + 1; return n; };
+  /* Brusthöhe vor dem Körper bei Blickrichtung yaw, und die Richtung «rechts» */
+  const brust = (x, z, gy, yaw, out) => out.set(x + Math.sin(yaw)*0.42, gy + 1.0, z + Math.cos(yaw)*0.42);
   /* Der Augur hebt den Stab ab und zu langsam zum Himmel, hält ihn dort und senkt ihn wieder; dazwischen ruht der Arm */
   const tkA = LEB.takt({ d:6.5, form:'zug', hin:0.45, zahl:[1, 2], pause:[2.5, 5.0], seed:31 });
-  anims.push(t => {
-    const s = t*SPD, [x, z, yaw] = loop.at(s); if (lx !== null) dist += Math.hypot(x - lx, z - lz); lx = x; lz = z;
-    team.position.set(x, groundH(x, z), z); team.rotation.y = angLerp(team.rotation.y, yaw, 0.2);
+  anims.push((t, dt) => { const c = ((t % T) + T) % T, sink = sstep(TS0, TS1, c), back = sstep(TS1, TS1 + 1.5, c);
+    sm.castShadow = km.castShadow = true;   /* die Steine werfen Schatten (das Nachlade-System schaltet ihn bei flachen Instanzen sonst aus) */
+    // ---- das Gespann (nach der Runde wartet es am Anfang der Furche)
+    const s = Math.min(c*SPD, loop.L), mv = 1 - sstep(loop.L - 0.6, loop.L, c*SPD), [x, z, yaw] = loop.at(Math.min(s, loop.L - 0.001)); if (lx !== null){ const d = Math.hypot(x - lx, z - lz); if (d < 1) dist += d; } lx = x; lz = z;
+    team.position.set(x, groundH(x, z), z); team.rotation.y = angLerp(team.rotation.y, yaw, Math.min(1, (dt || 0.016)*8));
+    const pflug = s < LEN + 0.3, lift = pflug ? Math.max(sstep(F.tor[0] - 0.9, F.tor[0] - 0.3, z)*(1 - sstep(F.tor[1] + 0.2, F.tor[1] + 0.8, z)), sstep(LEN - 0.6, LEN + 0.3, s)) : 1 - sstep(loop.L - 2.5, loop.L - 0.3, s);   /* beim Tor und auf dem Rückweg ist der Pflug angehoben */
+    pl.position.y = -0.06 + lift*0.16; pl.rotation.x = -lift*0.12;
     team.updateWorldMatrix(true, false); v.set(0, 0, 2.9); team.localToWorld(v); const oy = groundH(v.x, v.z) - team.position.y;
-    oxen.forEach((o, i) => { o.position.y = oy; animalPose(o.userData.rig, t, { walk:1, gait:dist/1.35*TAU + i*Math.PI*0.5, graze:false, look:0 }); });
-    walkPose(ro, dist*TAU/1.25, 1, 0.34, false);
-    for (const i of [0, 1]){ H.set(i ? 0.15 : -0.15, 1.02, -0.52); team.localToWorld(H); ikWorld(ro, i, H); freeHand(ro, i); } ro.spine.rotation.x = 0.2;
+    oxen.forEach((o, i) => { o.position.y = oy; animalPose(o.userData.rig, t, { walk:mv, gait:dist/1.35*TAU + i*Math.PI*0.5, graze:false, look:0 }); });
+    walkPose(ro, dist*TAU/1.25, 1, 0.34*mv, false);
+    for (const i of [0, 1]){ H.set(i ? 0.15 : -0.15, 1.02 + lift*0.13, -0.52); team.localToWorld(H); ikWorld(ro, i, H); freeHand(ro, i); } ro.spine.rotation.x = 0.2 - lift*0.08;
     H.set(0, 0.05, 1.3); team.localToWorld(H); LEB.schau(ro, H);   /* Romulus schaut auf die Furche vor dem Pflug */
     v.set(0, 0, 2.9); team.localToWorld(v); cols[0].x = v.x; cols[0].z = v.z; v.set(0, 0, -0.6); team.localToWorld(v); cols[1].x = v.x; cols[1].z = v.z;
-    // Der Augur zeigt mit dem Stab zum Himmel
+    // ---- die Furche wächst hinter dem Pflug, am Ende der Runde versinkt sie wieder
+    { const zr = pflug ? Math.min(ZN, z + 0.45) : ZN, i = Math.max(0, Math.min(NSEG, Math.floor((zr - ZS)/LEN*NSEG))); furche.geometry.setDrawRange(0, c < TS1 + 1.5 ? cnt[i] : 0); furche.position.y = -0.3*sstep(TS1 - 0.5, TS1 + 1.5, c); }
+    // ---- Mauer: ein Stein erscheint in dem Augenblick, in dem der Arbeiter ihn absetzt; am Ende versinkt die Mauer. Stapel: der Stein verschwindet, sobald er gehoben wird.
+    let ch = false, kch = false;
+    for (let i=0;i<ST.length;i++){ const q = ST[i];
+      const st = c >= q.ta && c < TS1 + 0.2 ? (sink > 0 ? 2 : 1) : 0;
+      if (st !== q.last || st === 2){ q.last = st; ch = true; if (!st){ Mx.makeScale(0, 0, 0); sm.setMatrixAt(i, Mx); } else sm.setMatrixAt(i, wallM(q, base(q.z) + q.k*SH + SH/2 - sink*(NK*SH + 0.4))); }
+      const ks = c < q.tp ? 1 : c >= TS1 ? (back < 1 ? 2 : 1) : 0;
+      if (ks !== q.klast || ks === 2){ q.klast = ks; kch = true; if (!ks){ Mx.makeScale(0, 0, 0); km.setMatrixAt(i, Mx); } else km.setMatrixAt(i, stackM(q, -(1 - (ks === 2 ? back : 1))*(2*SH + 0.2))); } }
+    if (ch) sm.instanceMatrix.needsUpdate = true; if (kch) km.instanceMatrix.needsUpdate = true;
+    for (const w of WS){ const n = hoehe(w.zm, c); w.r = n > 0 && sink < 0.6 ? 0.3 : 0; }
+    WK.forEach((w, j) => { KS[j].r = c < w.t1 - CY || c >= TS1 + 0.5 ? 0.53 : 0; });
+    // ---- die Arbeiter
+    for (const w of ws){ const p = w.p, K = WK[w.j], L = K.L, WEST = -Math.PI/2, OST = Math.PI/2; let n = -1, cyc = 0, hold = false, yaw = OST, bend = 0;
+      if (c >= K.t0 && c < K.t1){ n = Math.floor((c - K.t0)/CY); cyc = (c - K.t0)/CY - n; }
+      const q = n >= 0 ? L[n] : null, nx = q && n + 1 < L.length ? L[n + 1] : q, qe = L[L.length - 1];
+      if (!q){   /* warten, bis gepflügt ist; nach der Arbeit die Mauer anschauen und zurück an den Anfang gehen */
+        const fertig = c >= K.t1 && c < TS1 + 3, u = fertig ? sstep(TS0 - 0.5, TS1 + 2.5, c) : 0;
+        w.x = fertig ? PX(qe.k >> 1) + (WX - PX(qe.k >> 1))*u : WX; w.z = fertig ? qe.z + (L[0].z - qe.z)*u : L[0].z;
+        yaw = fertig ? WEST + Math.PI*sstep(K.t1, K.t1 + 0.7, c) : OST - Math.PI*sstep(K.t0 - 0.7, K.t0, c); }
+      else {   /* ein Stein: bis 0.27 zum Stapel bücken und greifen, bis 0.5 anheben, umdrehen und zur Mauer treten, bis 0.72 aufsetzen, dann zurück zum nächsten */
+        const ra = q.k >> 1, rb = nx.k >> 1, m = sstep(0.74, 0.98, cyc);
+        w.x = cyc < 0.3 ? PX(ra) : cyc < 0.74 ? PX(ra) + (AX - PX(ra))*sstep(0.3, 0.52, cyc) : AX + (PX(rb) - AX)*m;
+        w.z = cyc < 0.74 ? q.z : q.z + (nx.z - q.z)*m;
+        yaw = cyc < 0.3 ? WEST : cyc < 0.5 ? WEST + Math.PI*sstep(0.3, 0.48, cyc) : cyc < 0.74 ? OST : OST - Math.PI*sstep(0.75, 0.93, cyc); }
+      const gy = groundH(w.x, w.z), wx = w.x; p.g.position.set(wx, gy, w.z); p.g.rotation.y = yaw;
+      const step = Math.hypot(wx - w.lx, w.z - w.lz); w.lx = wx; w.lz = w.z;
+      if (!q){ if (step > 0.0005) walkPose(p, 0, 0, 0.32, true); else ruhig(p); w.st.visible = false;
+        if (c < K.t0){ HBv.set(team.position.x, team.position.y + 1.4, team.position.z); LEB.schau(p, HBv); } else { HBv.set(X1, base(w.z) + 1.0, w.z + 1.2); LEB.schau(p, HBv); }
+        wcol[w.j].x = wx; wcol[w.j].z = w.z; continue; }
+      const rx = -Math.cos(yaw), rz = Math.sin(yaw);   /* «rechts» der Figur */
+      kPos(q, A0); A1.set(X1 + q.dx, base(q.z) + q.k*SH + SH/2, q.z);   /* Platz auf dem Stapel und auf der Mauer */
+      if (cyc < 0.27){ brust(wx, w.z, gy, yaw, SP); SP.y -= 0.12; SP.lerp(A0, sstep(0.02, 0.24, cyc)); }
+      else if (cyc < 0.5){ brust(wx, w.z, gy, yaw, H); SP.copy(A0); SP.y += 0.05*sstep(0.27, 0.31, cyc); SP.lerp(H, sstep(0.3, 0.45, cyc)); hold = true; }
+      else if (cyc < 0.72){ brust(wx, w.z, gy, yaw, SP); H.copy(A1); H.y += 0.03; SP.lerp(H, sstep(0.5, 0.7, cyc)); hold = true; }
+      else { brust(wx, w.z, gy, yaw, SP); SP.y -= 0.12; H.copy(A1); SP.lerp(H, 1 - sstep(0.72, 0.88, cyc)); }
+      const hy = SP.y - gy, hd = Math.hypot(SP.x - wx, SP.z - w.z);
+      bend = Math.min(1, Math.max(0, (1.02 - hy)/0.8))*0.85 + Math.min(0.35, Math.max(0, hd - 0.5)*0.6);
+      standPose(p); if (step > 0.0005) walkPose(p, 0, 0, 0.3, false); else for (const l of p.legs){ l.hip.rotation.x = -bend*0.45; l.knee.rotation.x = bend*0.7; }
+      p.spine.rotation.x = bend*0.75; p.hips.position.y = 0.88 - bend*0.16;
+      p.g.updateWorldMatrix(true, true);
+      const half = q.len/2 - 0.06;
+      for (const i of [0, 1]){ const sd = i ? -1 : 1; H.set(SP.x + rx*half*sd, SP.y, SP.z + rz*half*sd); ikWorld(p, i, H); freeHand(p, i); }   /* die Hände fassen den Stein an seinen Enden */
+      w.st.visible = hold; if (hold){ w.st.position.copy(SP); w.st.rotation.set(0, yaw - Math.PI/2, 0); w.st.scale.set(1, 1, q.len); }
+      LEB.schau(p, hold && cyc >= 0.5 ? A1 : SP);
+      wcol[w.j].x = wx; wcol[w.j].z = w.z; }
+    // ---- der Augur zeigt mit dem Stab zum Himmel
     tkA.bei(t, au); const up = tkA.k; au.arms[1].sh.rotation.set(-0.75 - up*1.85, 0, 0.25); au.arms[1].el.rotation.x = -0.15 - (1 - up)*0.35;
-    HB.set(rc.cx, groundH(rc.cx, rc.cz) + 15, rc.cz); LEB.schau(au, HB);   /* er beobachtet die kreisenden Vögel */
+    HBv.set(X1, groundH(X1, -60) + 15, -60); LEB.schau(au, HBv);   /* er beobachtet die kreisenden Vögel */
   });
   addHotspot('gruendung', [team], P.gruendung[0], gy(P.gruendung[0], P.gruendung[1]) + 2.6, P.gruendung[1], 0);
   hotspots.gruendung.snapZoom = 1.0;
@@ -9080,7 +9174,7 @@ function handleClick(cx, cy){
 
 /* Hindernisse: Kreise {x,z,r} und Wände als Linien {ax,az,bx,bz,r}. skip = eigenes Hindernis einer Figur */
 function pushOut(x, z, rad, skip, py){
-  for (let it=0; it<2; it++) for (const c of colliders){ if (c === skip) continue; const m = c.r + rad;
+  for (let it=0; it<2; it++) for (const c of colliders){ if (c === skip || !(c.r > 0)) continue; const m = c.r + rad;   /* r = 0 heisst: gerade ausgeschaltet (unsichtbare Figur, Mauer noch nicht gebaut) */
     if (c.y0 !== undefined){ const q = py !== undefined && py !== null ? py : groundH(x, z); if (q < c.y0 || q > c.y1) continue; }   /* gilt nur auf seinem Stockwerk */
     if (c.ax !== undefined){ const ex = c.bx - c.ax, ez = c.bz - c.az, L2 = ex*ex + ez*ez; let t = L2 > 1e-9 ? ((x - c.ax)*ex + (z - c.az)*ez)/L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = c.ax + ex*t, pz = c.az + ez*t, dx = x - px, dz = z - pz; if (dx > m || dx < -m || dz > m || dz < -m) continue;
@@ -9220,7 +9314,7 @@ function bmZoomAt(f, sx, sy){ const [mx, my] = bmToMap(sx, sy); BM.zoom *= f; bm
 /* Freier Platz vor einer Station: nicht in einer Wand, nicht im tiefen Wasser, mit freier Sicht auf die Station */
 function segCross(ax, az, bx, bz, cx, cz, dx, dz){ const d1 = (bx - ax)*(cz - az) - (bz - az)*(cx - ax), d2 = (bx - ax)*(dz - az) - (bz - az)*(dx - ax), d3 = (dx - cx)*(az - cz) - (dz - cz)*(ax - cx), d4 = (dx - cx)*(bz - cz) - (dz - cz)*(bx - cx); return d1*d2 < 0 && d3*d4 < 0; }
 /* Feste Standorte nach dem Sprung von der Karte: von hier sieht man die Station gut (einzeln am Bild geprüft) */
-const STANDS = { berufe:[1.7, 55], gruendung:[100.6, -48.5], hypokaustum:[22.9, -13.3], insula:[-0.8, 65], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[62.2, 50] };
+const STANDS = { berufe:[1.7, 55], gruendung:[102.4, -59.8], hypokaustum:[22.9, -13.3], insula:[-0.8, 65], legion:[-42, -91], limes:[6.4, -111.6], schildkroete:[16, -90], strasse:[0.6, 100.5], triumphbogen:[-1.3, 96.4], legionaer:[-11.6, -100.4], amphitheater:[62.2, 50] };
 function standSpot(h){
   if (h.stand) return h.stand.slice();   /* fester Standort mit guter Sicht (Tabelle STANDS) */
   if (STANDS[h.id]) return STANDS[h.id].slice();
