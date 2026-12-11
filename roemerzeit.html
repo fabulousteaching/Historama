@@ -6434,8 +6434,11 @@ function buildAmphitheater(){
     const s = AMX.schau ? AMX.schau.tick(t, dt) : null, k = Math.min(1, dt*3);
     jubel += ((s ? s.jubel : 0.1) - jubel)*k; zeichen += ((s ? s.zeichen || 0 : 0) - zeichen)*k; volk.U.uT.value = t; volk.U.uCheer.value = jubel; volk.U.uVote.value = zeichen;
     // Der Kaiser hebt die Hand, wenn etwas gelingt, und streckt sie zum Zeichen der Gnade aus; die Kaiserin schaut zu, die Wachen stehen still
-    const em = kaiser.em, gn = s ? s.gnade || 0 : 0, wave = Math.max(sstep(0.55, 0.85, s ? s.jubel : 0)*(1 - gn), 0);
+    const em = kaiser.em, gn = s ? s.gnade || 0 : 0, sth = s ? s.steht || 0 : 0, wave = Math.max(sstep(0.55, 0.85, s ? s.jubel : 0)*(1 - gn), 0);
     em.arms[1].sh.rotation.set(-0.6 - wave*1.6 - gn*1.0, 0, 0.25 - gn*0.2); em.arms[1].el.rotation.x = -0.9 + wave*0.6 + gn*0.75; em.arms[0].sh.rotation.set(-0.5, 0, -0.2); em.arms[0].el.rotation.x = -1.0;
+    /* Für das Urteil steht der Kaiser auf und tritt vor */
+    if (em._sth !== sth){ em._sth = sth; em.hips.position.y = 0.58 + 0.3*sth; for (const l of em.legs){ l.hip.rotation.x = -1.5*(1 - sth); l.knee.rotation.x = 1.5*(1 - sth); }
+      if (em.skirt){ em.skirt.rotation.x = -1.1*(1 - sth); em.skirt.scale.set(1, 0.72 + 0.28*sth, 1); } em.g.position.x = 0.95 - 0.4*sth; }
     kaiser.ia.arms[0].sh.rotation.set(-0.4, 0, -0.1); kaiser.ia.arms[1].sh.rotation.set(-0.4, 0, 0.1); kaiser.ia.arms[0].el.rotation.x = kaiser.ia.arms[1].el.rotation.x = -1.2;
     /* Kaiser und Kaiserin verfolgen das Geschehen; ab und zu sagt einer dem anderen etwas dazu */
     const wk = Math.sin(t*0.19 + 0.6); kaiser.ia.face.talk = wk > 0.55 ? 1 : 0; em.face.talk = wk < -0.6 && gn < 0.1 ? 1 : 0;
@@ -6488,60 +6491,248 @@ function amKaempfer(g, R){
 }
 
 /* ---------- Vorführung: Gladiatoren ---------- */
-/* Zwei Paare kämpfen. Vorne der Netzkämpfer (Retiarius: ohne Helm, mit Netz und Dreizack) gegen den Verfolger (Secutor: glatter Helm, grosser Schild, Schwert),
-   hinten ein Murmillo gegen einen Thraker. Ein Kampfrichter im weissen Gewand passt auf. Nach einer Weile gibt einer auf: Er kniet nieder und hebt die Hand mit gestrecktem Finger.
-   Das Volk hebt die Hände, der Kaiser gibt das Zeichen der Gnade, beide stellen sich wieder auf. Es fliesst kein Blut. */
+/* Ein Kampf wie ein Schauspiel, Schritt für Schritt. Das Südtor geht auf, zwei Hornbläser blasen. Der Kampfrichter führt den Netzkämpfer (Retiarius: ohne Helm,
+   mit Netz und Dreizack) und den Verfolger (Secutor: glatter Helm, grosser Schild, Schwert) herein, ein Diener trägt die Siegespalme. Die beiden grüssen den Kaiser.
+   Auf das Zeichen des Kampfrichters beginnt der Kampf: abtasten, angreifen, ausweichen, mit Schild und Dreizack abwehren. Das Netz fliegt, der Schild stösst,
+   die Waffen klirren (Funken), bis der Dreizack davonfliegt und der Netzkämpfer stürzt. Er kniet nieder und hebt die Hand mit gestrecktem Finger: Er gibt auf.
+   Der Kampfrichter geht dazwischen, das Volk ruft und hebt die Hände, der Kaiser gibt das Zeichen der Gnade: Der Verlierer darf aufstehen.
+   Der Sieger bekommt die Palme, das Volk jubelt, dann gehen alle wieder hinaus. Es fliesst kein Blut, niemand wird verletzt. */
 function amGladiatoren(X){
-  const g = new THREE.Group(); X.buehne.add(g); const R = X.R, H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), BL = new THREE.Vector3();
-  const { mach, fk, stell, schwertler } = amKaempfer(g, R);
+  const g = new THREE.Group(); X.buehne.add(g); const R = X.R, tor = X.tore[12];
+  const H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), C1 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), BL = new THREE.Vector3();
+  const { mach, fk } = amKaempfer(g, R);
   const se = mach({ skin:'#b07a58', cloth:'#c8402a' }, { schild:'scutum', farbe:'#a8302a', waffe:'schwert', helm:'glatt', manica:true, schiene:true });
   const re = mach({ skin:'#c48f6c', hair:'#c86a2a', cloth:'#e8dcc0' }, { waffe:'dreizack', schulter:true });
-  const mu = mach({ skin:'#a87050', cloth:'#3a5a8a', galea:'bronze', crest:'#e0b040' }, { schild:'scutum', farbe:'#2a4a7a', waffe:'schwert', manica:true, schiene:true });
-  const th = mach({ skin:'#c99068', cloth:'#6a8a4a', galea:'bronze', crest:'#b8241c' }, { schild:'klein', farbe:'#7a2a2a', waffe:'schwert', manica:true, schiene:true });
   const net = mk(new THREE.CircleGeometry(0.45, 16), netMat(), g); net.material.side = THREE.DoubleSide; net.castShadow = false;
+  /* im Flug und über dem Schild ist das Netz gewölbt wie ein Schirm: so sieht man es von allen Seiten */
+  const netF = mk(new THREE.SphereGeometry(0.55, 16, 6, 0, TAU, 0, 1.15), net.material, g); netF.castShadow = false; netF.visible = false;
   /* Kampfrichter (Summa Rudis): weisse Tunika mit Streifen, in der Hand ein langer Stab */
-  const richter = z => { const p = makePerson({ skin:'#c99068', hair:'#9a948a', cloth:'#f2ece0', clavus:'#8a1a1a', sandals:true }); g.add(p.root); const st = fist(new THREE.Group(), p.arms[1].hand, 0.3); mk(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 6), R.wood, st); return p; };
-  const ref = richter(), ref2 = richter();
-  const paar = (a, b, cx, cz, ang, d) => { a.p.root.position.set(cx + Math.cos(ang)*d*0.5, 0, cz + Math.sin(ang)*d*0.5); b.p.root.position.set(cx - Math.cos(ang)*d*0.5, 0, cz - Math.sin(ang)*d*0.5);
-    a.p.root.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang)); b.p.root.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang)); };
-  const zu = (p, cx, cz, px, pz, nah) => { p.root.position.set(cx + px*(2.7 - nah*1.9), 0, cz + pz*(2.7 - nah*1.9)); p.root.rotation.y = Math.atan2(-px, -pz); };
-  const T = 46, FT = 26, AZ = -4.6, BZ = 5.2;
-  const tick = (t, dt) => { const k = Math.min(1, dt*8); g.updateWorldMatrix(true, false);
-    // ----- vorne: Netzkämpfer gegen Verfolger, mit Aufgabe und Urteil -----
-    const cyc = Math.floor(t/T), ph = t - cyc*T, verl = cyc % 2 ? re : se, fight = ph < FT;
-    const ang = fight ? 0.35*ph : ph < 38 ? 0.35*FT : 0.35*FT + (2*TAU - 0.35*FT)*sstep(38, T, ph);
-    const c = (ph*0.5) % 2, kk = c % 1, atk = c < 1 ? se : re, lunge = !fight ? 0 : kk < 0.3 ? 0 : kk < 0.5 ? sstep(0.3, 0.45, kk) : 1 - sstep(0.55, 0.9, kk);
-    const kn = sstep(FT, FT + 1.6, ph)*(1 - sstep(34.5, 36.5, ph)), auf = sstep(FT + 2.5, FT + 3.5, ph)*(1 - sstep(33.5, 34.5, ph)), tri = sstep(33, 34.5, ph)*(1 - sstep(37, 38.5, ph));
-    paar(se, re, 0, AZ, ang, 1.5 - lunge*0.45 + sstep(FT, FT + 2, ph)*(1 - sstep(38, 42, ph))*0.6);
-    stell(se, atk === se ? lunge : 0, verl === se ? kn : 0); stell(re, atk === re ? lunge : 0, verl === re ? kn : 0);
-    schwertler(se, atk === se ? lunge : 0, verl === se ? kn : 0, verl === se ? auf : 0, verl === re ? tri : 0, k);
-    { const p = re.p, r = p.root, rk = verl === re ? kn : 0, ra = verl === re ? auf : 0, rt = verl === se ? tri : 0; r.updateWorldMatrix(true, false);
-      // Dreizack: stösst vor; wer aufgibt, stellt ihn ab
-      if (rt > 0.02){ fk(p.arms[1], -0.8 - rt*1.7, 0, 0.3, -0.7 + rt*0.5, k); freeHand(p, 1); }
-      else { H.set(0.2, 1.05 - rk*0.4, 0.3 + (atk === re ? lunge*0.5 : 0)); r.localToWorld(H); D.set(0, 0.35 + rk*0.65, 1 - rk*0.8).transformDirection(r.matrixWorld); gripAt(p, 1, H, D); }
-      // Netz: in der linken Hand, ab und zu wirft er es nach dem Gegner; wer aufgibt, lässt es fallen
-      const nt = (ph*0.17) % 1, fly = fight && ph < FT - 1.5 && nt > 0.8 ? (nt - 0.8)/0.2 : -1;
-      if (ra > 0.02 || rk > 0.5){ fk(p.arms[0], -0.4 - ra*2.4, 0, -0.2, -0.9 + ra*0.75, k); freeHand(p, 0); net.scale.setScalar(0.9); net.position.set(r.position.x - Math.cos(ang)*0.1 + 0.5, 0.03, r.position.z + 0.45); net.rotation.set(-Math.PI/2, 0, 0.7); }
-      else if (fly >= 0){ C0.set(0, 1.5, 0.4); r.localToWorld(C0); g.worldToLocal(C0); H.set(se.p.root.position.x, 1.7 - fly*0.4, se.p.root.position.z); net.position.lerpVectors(C0, H, fly); net.position.y += Math.sin(fly*Math.PI)*0.6;
-        net.rotation.set(-Math.PI/2 + 0.3, 0, t*3); net.scale.setScalar(0.4 + fly*0.8); fk(p.arms[0], -2.0 + fly, 0, -0.2, -0.3, 1); freeHand(p, 0); }
-      else { net.scale.setScalar(0.35); H.set(-0.32, 0.75, 0.15); r.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); p.arms[0].hand.getWorldPosition(H); g.worldToLocal(H); net.position.copy(H); net.position.y -= 0.2; net.rotation.set(0.2, 0, 0); } }
-    // Kampfrichter: tritt dazwischen, sobald einer aufgibt, und hält den Stab vor den Sieger
-    { const nah = sstep(FT + 0.4, FT + 2.4, ph)*(1 - sstep(36, 38, ph)); zu(ref, 0, AZ, -Math.sin(ang), Math.cos(ang), nah); if (ref._tw) standPose(ref); fk(ref.arms[1], -0.9 - nah*0.6, 0, 0.2, -0.6 + nah*0.5, k); fk(ref.arms[0], -0.1 - nah*0.9, 0, -0.15, -0.3, k); ref.face.talk = nah > 0.6 && auf > 0.5 ? 1 : 0; }
-    // ----- hinten: Murmillo gegen Thraker, sie kämpfen weiter -----
-    const a2 = t*0.3 + 1.2, c2 = (t*0.43 + 0.6) % 2, k2 = c2 % 1, atk2 = c2 < 1 ? mu : th, l2 = k2 < 0.3 ? 0 : k2 < 0.5 ? sstep(0.3, 0.45, k2) : 1 - sstep(0.55, 0.9, k2);
-    paar(mu, th, 0.4, BZ, a2, 1.55 - l2*0.45); stell(mu, atk2 === mu ? l2 : 0, 0); stell(th, atk2 === th ? l2 : 0, 0);
-    schwertler(mu, atk2 === mu ? l2 : 0, 0, 0, 0, k); schwertler(th, atk2 === th ? l2 : 0, 0, 0, 0, k);
-    zu(ref2, 0.4, BZ, -Math.sin(a2), Math.cos(a2), 0); if (ref2._tw) standPose(ref2); fk(ref2.arms[1], -0.9, 0, 0.2, -0.6, k); fk(ref2.arms[0], -0.1, 0, -0.15, -0.3, k);
-    // Wohin die Kämpfer schauen: zum Gegner; wer aufgibt, schaut zur Kaiserloge hinauf
-    X.kaiser.em.head.getWorldPosition(C0);
-    for (const [f, o] of [[se, re], [re, se]]){ if (f === verl && kn > 0.5) LEB.schau(f.p, C0); else { o.p.head.getWorldPosition(H); LEB.schau(f.p, H); } }
-    mu.p.head.getWorldPosition(H); LEB.schau(th.p, H); th.p.head.getWorldPosition(H); LEB.schau(mu.p, H);
-    (kn > 0.3 ? verl : atk).p.head.getWorldPosition(H); LEB.schau(ref, H); atk2.p.head.getWorldPosition(H); LEB.schau(ref2, H);
-    BL.set(0, 1.2, AZ); g.localToWorld(BL);
-    return { jubel:tri > 0.3 ? 1 : fight ? (Math.max(lunge, l2*0.7) > 0.5 ? 1 : 0.15) : 0.12, zeichen:sstep(FT + 3, FT + 4, ph)*(1 - sstep(33.5, 34.5, ph)), gnade:sstep(31.5, 32.5, ph)*(1 - sstep(36, 37.5, ph)), blick:BL };
+  const ref = makePerson({ skin:'#c99068', hair:'#9a948a', cloth:'#f2ece0', clavus:'#8a1a1a', sandals:true }); g.add(ref.root);
+  const stab = fist(new THREE.Group(), ref.arms[1].hand, 0.3); mk(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 6), R.wood, stab);
+  /* Ein Diener (ein Junge) trägt die Siegespalme */
+  const boy = makePerson({ scale:0.8, skin:'#c48f6c', hair:'#3a2616', cloth:'#d8c8a0', sandals:true }); g.add(boy.root);
+  const palme = new THREE.Group();
+  { const gr = M('#4f7a2c', { tex:null, side:THREE.DoubleSide }), st = M('#8a7a40', { tex:null }), bl = new THREE.PlaneGeometry(0.03, 0.3).translate(0, 0.15, 0);
+    mk(new THREE.CylinderGeometry(0.008, 0.014, 1.0, 6).translate(0, 0.5, 0), st, palme);
+    for (let i=0;i<20;i++){ const y = 0.4 + i*0.03, s = i % 2 ? 1 : -1, b = mk(bl, gr, palme, 0, y, 0, 0.25, 0, s*(0.8 + i*0.02)); b.scale.set(1, 1 - i/26, 1); b.castShadow = false; } }
+  fist(palme, boy.arms[1].hand, 0.15); const PAL = { p:palme.position.clone(), q:palme.quaternion.clone() };
+  /* Zwei Hornbläser mit dem grossen, runden Horn (Cornu) stehen beim Tor */
+  const horn = () => { const h = new THREE.Group(), br = METAL.bronze(), pts = [[0, 0, 0], [-0.08, -0.06, 0.14], [-0.17, -0.3, 0.22], [-0.21, -0.55, 0.05], [-0.21, -0.52, -0.3], [-0.19, -0.2, -0.42],
+      [-0.17, 0.15, -0.32], [-0.15, 0.32, -0.05], [-0.13, 0.3, 0.24], [-0.12, 0.25, 0.36]].map(q => new THREE.Vector3(...q));
+    const cv = new THREE.CatmullRomCurve3(pts); mk(taperTube(cv, 64, 8, u => 0.011 + 0.012*u*u), br, h);
+    const end = cv.getPointAt(1), tg = cv.getTangentAt(1); const bell = mk(new THREE.CylinderGeometry(0.075, 0.022, 0.13, 16, 1, true).translate(0, 0.065, 0), br, h); bell.position.copy(end);
+    bell.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tg); bell.material = br.clone(); bell.material.side = THREE.DoubleSide;
+    const a = new THREE.Vector3(-0.19, -0.42, 0.16), b = new THREE.Vector3(-0.19, 0.2, -0.33), lb = a.distanceTo(b);   /* Querstange aus Holz */
+    const qs = mk(new THREE.CylinderGeometry(0.012, 0.012, lb, 6), R.wood, h); qs.position.copy(a).add(b).multiplyScalar(0.5); qs.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    h.userData.griff = [new THREE.Vector3(-0.19, -0.3, 0.07), new THREE.Vector3(-0.06, -0.05, 0.12)]; return h; };
+  const blaeser = [[-2.5, 13.5], [2.5, 13.5]].map(([x, z], i) => { const p = makePerson({ skin:i ? '#a87050' : '#c99068', hair:'#2b1d12', cloth:i ? '#6a3a2a' : '#5a4a3a', sandals:true }); g.add(p.root);
+    p.root.position.set(x, 0, z); p.root.rotation.y = Math.atan2(-x, -8.5); const h = horn(); p.root.add(h); return { p, h }; });
+  /* Funken, wenn Schwert und Dreizack aufeinanderschlagen */
+  const NF = 18, fpos = new Float32Array(NF*3), funken = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color:0xffd27a, size:0.07, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending }));
+  funken.geometry.setAttribute('position', new THREE.BufferAttribute(fpos, 3)); funken.frustumCulled = false; funken.visible = false; g.add(funken);
+  const FD = []; { const r = mulberry32(17); for (let i=0;i<NF;i++){ const a = r()*TAU, e = r()*1.1 - 0.2, v = 1.3 + r()*1.7; FD.push([Math.cos(a)*Math.cos(e)*v, Math.sin(e)*v + 0.7, Math.sin(a)*Math.cos(e)*v]); } }
+  const KLIRR = [35.2, 36.1, 39.22], KP = new THREE.Vector3(); let kp = -1;
+  // ----- Hilfen für den Ablauf -----
+  const P = (a, b, c, e, x) => sstep(a, b, x)*(1 - sstep(c, e, x));
+  const kf = (K, x) => { if (x <= K[0][0]) return K[0][1]; for (let i=0;i<K.length - 1;i++){ const a = K[i], b = K[i + 1]; if (x < b[0]) return a[1] + (b[1] - a[1])*sstep(a[0], b[0], x); } return K[K.length - 1][1]; };
+  /* Bahn aus Stützpunkten [Zeit, x, z]: weich durch alle Punkte. Zwei gleiche Punkte hintereinander heissen: stehen bleiben. */
+  const bahn = (K, ph, out) => { let i = 0; while (i < K.length - 2 && ph >= K[i + 1][0]) i++; const a = K[i], b = K[i + 1]; if (a[1] === b[1] && a[2] === b[2]) return out.set(a[1], 0, a[2]);
+    const p0 = K[Math.max(0, i - 1)], p3 = K[Math.min(K.length - 1, i + 2)], u = Math.max(0, Math.min(1, (ph - a[0])/(b[0] - a[0]))), u2 = u*u, u3 = u2*u;
+    const cr = (q0, q1, q2, q3) => 0.5*(2*q1 + (q2 - q0)*u + (2*q0 - 5*q1 + 4*q2 - q3)*u2 + (3*q1 - q0 - 3*q2 + q3)*u3);
+    return out.set(cr(p0[1], a[1], b[1], p3[1]), 0, cr(p0[2], a[2], b[2], p3[2])); };
+  const K = L => L.map(([t, q]) => [t, q[0], q[1]]);
+  // ----- Der Kampf (F0 bis F1): Mitte, Achse (von S zu R), Abstand und die Schritte der einzelnen Angriffe -----
+  const T = 81.5, F0 = 22.6, F1 = 52.6, CM = [0, -1.6];
+  const TH = [[22.6, 0], [23.0, 0], [26.0, 0.45], [30.4, 0.45], [33.0, 0.2], [37.0, 0.2], [38.6, -0.3]], DD = [[22.6, 1.9], [25.8, 1.7], [34.4, 1.7], [34.9, 1.45], [39.8, 1.45], [40.6, 1.7]];
+  const lage = (ph, o) => { const x = Math.max(F0, Math.min(F1, ph)), th = kf(TH, x), d = kf(DD, x), ux = Math.sin(th), uz = Math.cos(th), vx = uz, vz = -ux, co = 0.35*sstep(33.4, 34.6, x);
+    const aS = 0.15*P(24.8, 25.0, 25.15, 25.45, x) + 0.5*P(26.2, 26.55, 26.8, 27.3, x) - 0.2*P(28.2, 28.45, 28.7, 29.2, x) - 0.15*P(29.5, 29.7, 30.0, 30.5, x) + 0.45*P(33.2, 33.8, 34.1, 34.9, x) + 1.05*sstep(40.0, 41.3, x);
+    const aR = 0.1*P(23.4, 23.6, 23.75, 24.05, x) - 0.15*P(24.9, 25.1, 25.4, 25.8, x) + 0.35*P(27.9, 28.25, 28.45, 28.9, x) + 0.3*P(29.3, 29.6, 29.85, 30.3, x) - 0.5*P(33.8, 34.1, 34.3, 35.0, x)
+      + 0.4*P(37.2, 37.55, 37.75, 38.2, x) + 0.25*P(38.8, 39.05, 39.3, 39.8, x) - 1.0*sstep(39.6, 40.9, x);
+    const lS = -0.5*P(37.3, 37.6, 38.0, 38.6, x), lR = 0.45*P(26.3, 26.6, 27.2, 27.8, x), cx = CM[0] + ux*co, cz = CM[1] + uz*co;
+    o.sx = cx - ux*(d/2 - aS) + vx*lS; o.sz = cz - uz*(d/2 - aS) + vz*lS; o.rx = cx + ux*(d/2 - aR) + vx*lR; o.rz = cz + uz*(d/2 - aR) + vz*lR; o.ux = ux; o.uz = uz; o.vx = vx; o.vz = vz; return o; };
+  const L0 = lage(F0, {}), LE = lage(F1, {}), LN = lage(32.9, {}), S0 = [L0.sx, L0.sz], R0 = [L0.rx, L0.rz], SE = [LE.sx, LE.sz], RE = [LE.rx, LE.rz];
+  const NL = [LN.sx + LN.vx*0.7, LN.sz + LN.vz*0.7], P1 = [1.4, 1.6];   /* hier landen Netz und Dreizack */
+  const PS = [SE[0] - 0.55, SE[1] - 0.35], BS = [SE[0] - 0.7, SE[1] - 0.52];   /* hier reicht der Diener die Palme, hier hebt er den Schild auf */
+  const RS = [(SE[0] + RE[0])/2 + LE.vx*0.9, (SE[1] + RE[1])/2 + LE.vz*0.9];   /* hier geht der Kampfrichter dazwischen */
+  const KS = K([[0, [0.55, 17.6]], [1.8, [0.55, 17.6]], [4.2, [0.6, 13.8]], [9.7, [3.1, 5.4]], [13.7, [5.0, -0.7]], [17.4, [5.0, -0.7]], [20.8, S0], [F0, S0], [F1, SE], [64.0, SE],
+    [68.6, [-0.4, 5.2]], [74.0, [-0.55, 13.8]], [76.4, [-0.55, 17.5]], [T, [-0.55, 17.5]]]);
+  const KR = K([[0, [-0.55, 17.6]], [1.8, [-0.55, 17.6]], [4.2, [-0.5, 13.8]], [9.7, [2.6, 5.6]], [13.7, [5.0, 0.7]], [17.4, [5.0, 0.7]], [20.8, R0], [F0, R0], [F1, RE], [53.0, RE],
+    [55.0, [1.15, 1.3]], [56.2, [1.15, 1.3]], [58.4, [0.8, -2.15]], [59.6, [0.8, -2.15]], [61.0, [1.3, -0.9]], [64.2, [1.3, -0.9]], [68.8, [0.9, 5.6]], [74.2, [0.55, 13.8]], [76.6, [0.55, 17.5]], [T, [0.55, 17.5]]]);
+  const KF = K([[0, [0, 16.3]], [1.2, [0, 16.3]], [2.9, [0, 13.6]], [8.4, [2.6, 5.2]], [12.7, [3.4, -1.8]], [17.4, [3.4, -1.8]], [19.2, [1.2, -1.6]], [22.0, [1.2, -1.6]], [23.0, [2.5, -2.0]], [42.6, [2.5, -1.6]],
+    [43.6, RS], [51.8, RS], [53.4, [2.4, -0.4]], [64.8, [2.4, -0.4]], [69.6, [1.4, 6.0]], [75.0, [0, 13.6]], [76.8, [0, 16.2]], [T, [0, 16.2]]]);
+  const KB = K([[0, [0, 18.55]], [2.6, [0, 18.55]], [5.6, [0, 13.8]], [11.2, [1.3, 5.0]], [17.5, [1.8, -5.0]], [18.5, [2.6, -6.4]], [53.6, [2.6, -6.4]], [57.2, PS], [58.4, PS], [58.8, BS], [62.8, BS],
+    [67.4, [-1.2, 4.0]], [73.2, [0, 13.6]], [76.0, [0, 18.5]], [T, [0, 18.5]]]);
+  const LG = {}, VA = new THREE.Vector3(), VB = new THREE.Vector3();
+  const wo = (wer, ph, out) => { if ((wer === 0 || wer === 1) && ph > F0 && ph < F1){ lage(ph, LG); return wer ? out.set(LG.rx, 0, LG.rz) : out.set(LG.sx, 0, LG.sz); }
+    return bahn([KS, KR, KF, KB][wer], ph, out); };
+  const tempo = (wer, ph) => { wo(wer, ph - 0.05, VA); wo(wer, ph + 0.05, VB); return [(VB.x - VA.x)*10, (VB.z - VA.z)*10]; };
+  /* Drehen: in Gehrichtung, sonst zum Ziel (Winkel); weich nachgeführt */
+  const st = [0, 1, 2, 3].map(() => ({ yaw:Math.PI }));
+  const drehe = (i, p, pos, v, ziel, dt, fest) => { const sp = Math.hypot(v[0], v[1]), s = st[i]; let y = ziel; if (sp > 0.35 && !fest) y = Math.atan2(v[0], v[1]); if (y === null) y = s.yaw;
+    s.yaw = angLerp(s.yaw, y, dt > 0.5 ? 1 : Math.min(1, dt*6)); p.root.position.copy(pos); p.root.rotation.y = s.yaw; return sp; };
+  /* Beine: Kampfstellung (w), Ausfall (lunge), Knien (kn), Sitzen (sitz), Bücken (bu); beim Gehen gehen die Beine mit */
+  const beine = (p, w, lunge, kn, sp, sitz, bu) => { if (p._tw) standPose(p); const l0 = p.legs[0], l1 = p.legs[1], nk = 1 - kn;
+    let h0 = (-0.35*w - 0.2*lunge)*nk - 0.1*kn, h1 = (0.3*w + 0.15*lunge)*nk - 0.1*kn, k0 = (0.3*w + 0.25*lunge)*nk + 1.5*kn, k1 = 1.5*kn, hy = (0.88 - 0.06*w - 0.05*lunge)*nk + 0.48*kn, sx = (0.12*w + 0.25*lunge)*nk + 0.22*kn;
+    const m = sstep(0.3, 0.9, sp);
+    if (m > 0.01){ walkPose(p, 0, 0, 0.32, false); h0 += (l0.hip.rotation.x - h0)*m; h1 += (l1.hip.rotation.x - h1)*m; k0 += (l0.knee.rotation.x - k0)*m; k1 += (l1.knee.rotation.x - k1)*m; hy += (p.hips.position.y - hy)*m; sx += (p.spine.rotation.x - sx)*m; }
+    if (sitz > 0){ h0 += (-1.45 - h0)*sitz; h1 += (-1.35 - h1)*sitz; k0 += (0.3 - k0)*sitz; k1 += (0.5 - k1)*sitz; hy += (0.16 - hy)*sitz; sx += (-0.3 - sx)*sitz; }
+    if (bu > 0){ h0 += (-0.75 - h0)*bu; h1 += (-0.6 - h1)*bu; k0 += (1.3 - k0)*bu; k1 += (1.15 - k1)*bu; hy += (0.58 - hy)*bu; sx += (0.5 - sx)*bu; }
+    l0.hip.rotation.x = h0; l1.hip.rotation.x = h1; l0.knee.rotation.x = k0; l1.knee.rotation.x = k1; p.hips.position.y = hy; p.spine.rotation.x = sx; };
+  /* Ziel für die Hand als Mischung: Grundstellung plus gewichtete Abweichungen (Punkt und Richtung im Raum der Figur) */
+  const misch = (G, L, out, dir) => { out.set(...G[0]); dir.set(...G[1]); for (const [w, Z] of L){ if (w <= 0) continue; out.x += (Z[0][0] - G[0][0])*w; out.y += (Z[0][1] - G[0][1])*w; out.z += (Z[0][2] - G[0][2])*w;
+    dir.x += (Z[1][0] - G[1][0])*w; dir.y += (Z[1][1] - G[1][1])*w; dir.z += (Z[1][2] - G[1][2])*w; } dir.normalize(); };
+  const SG = [[0.25, 1.15, 0.45], [0, 0.15, 1]], SW = { marsch:[[0.27, 0.98, 0.28], [0, -0.35, 1]], stoss:[[0.2, 1.22, 0.82], [0, 0.02, 1]], hoch:[[0.3, 1.86, 0.02], [0.1, 1, -0.4]], hieb:[[0.1, 1.05, 0.62], [-0.15, -0.6, 1]],
+    aus:[[0.58, 1.38, 0.12], [0.75, 0.25, 0.35]], quer:[[-0.08, 1.22, 0.62], [-0.85, 0.05, 0.55]], tief:[[0.15, 0.82, 0.62], [0, -0.75, 1]], auf:[[0.32, 2.02, 0.12], [0.15, 1, 0.1]] };
+  const RG = [[0.2, 1.05, 0.3], [0, 0.35, 1]], RW = { marsch:[[0.24, 0.98, 0.14], [0, 1, 0.1]], stoss:[[0.15, 1.15, 0.78], [0, 0.08, 1]], tief:[[0.15, 0.9, 0.72], [0, -0.22, 1]],
+    abH:[[0.38, 1.58, 0.3], [-1, 0.12, 0.05]], abS:[[-0.12, 1.2, 0.4], [0.08, 1, 0.12]], auf:[[0.3, 2.0, 0.12], [0.05, 1, 0.1]] };
+  /* Schild des Verfolgers: Grundstellung und Abwehrhaltungen (Ort und Drehung im Raum der Figur) */
+  const SHG = [-0.28, 1.0, 0.32, 0, 0.25, 0], SHW = { marsch:[-0.34, 0.92, 0.2, 0, 0.45, 0], hoch:[-0.12, 1.3, 0.46, 0.3, 0.1, 0], tief:[-0.18, 0.8, 0.48, -0.25, 0.15, 0], deck:[-0.08, 1.42, 0.36, 0.7, 0.1, 0],
+    stoss:[-0.06, 1.05, 0.68, 0, 0.05, 0], ab:[-0.42, 0.475, 0.22, -0.22, 0.5, 0] };
+  const TW = { p:re.w.position.clone(), q:re.w.quaternion.clone() };
+  const halte = (o, eltern, pos, q, s) => { if (o.parent !== eltern) eltern.add(o); o.position.copy(pos); o.quaternion.copy(q); o.scale.setScalar(s || 1); };
+  const Q2 = new THREE.Quaternion(), ABW = new THREE.Vector3(0, -1, 0), AUFS = new THREE.Vector3(0, 1, 0), PV = new THREE.Vector3(), PU = new THREE.Vector3();
+  const welt = (x, y, z, out) => { out.set(x, y, z); return g.localToWorld(out); };
+  const kopf = (p, out) => { p.head.getWorldPosition(out); return out; };
+
+  const tick = (t, dt) => { const k = Math.min(1, dt*8), ph = t % T; g.updateWorldMatrix(true, false);
+    tor.auf(sstep(0.3, 1.6, ph)*(1 - sstep(10.0, 11.4, ph)) + sstep(62.6, 64.0, ph)*(1 - sstep(77.8, 79.2, ph)));
+    const kampf = ph > F0 - 1.8 && ph < F1;
+    // ================= der Verfolger (S) und der Netzkämpfer (R): Ort und Blickrichtung =================
+    wo(0, ph, PV); const vS = tempo(0, ph); wo(1, ph, PU); const vR = tempo(1, ph);
+    const zuR = Math.atan2(PU.x - PV.x, PU.z - PV.z), zuS = Math.atan2(PV.x - PU.x, PV.z - PU.z);
+    const gruss = P(14.2, 14.8, 16.4, 17.0, ph), stand = ph > 13.6 && ph < 17.4, imGang = PV.z > 15.2, zu = ph > 79.2 || ph < 0.3;
+    const urteil = P(44.6, 45.4, 51.6, 52.4, ph), sieg = P(52.4, 53.2, 64.0, 64.6, ph);
+    let zS = stand ? Math.PI/2 : kampf ? zuR : ph >= F1 && ph < 64 ? zuR : imGang && zu ? Math.PI : null;
+    if (zS !== null && ph >= F1 - 8 && ph < 64){ zS = angLerp(zS, Math.PI/2, urteil); zS = angLerp(zS, -Math.PI/2, sieg); }
+    const spS = drehe(0, se.p, PV, vS, zS, dt, kampf);
+    const bR1 = P(55.05, 55.45, 55.55, 56.0, ph), bR2 = P(58.45, 58.85, 58.95, 59.4, ph);
+    let zR = stand ? Math.PI/2 : kampf ? zuS : bR1 > 0.01 ? Math.atan2(P1[0] - PU.x, P1[1] - PU.z) : bR2 > 0.01 ? Math.atan2(NL[0] - PU.x, NL[1] - PU.z) : ph >= F1 && ph < 64.2 ? zuS : PU.z > 15.2 && zu ? Math.PI : null;
+    const spR = drehe(1, re.p, PU, vR, zR, dt, kampf);
+    // ================= der Verfolger: Beine, Schild, Schwert =================
+    { const p = se.p, r = p.root;
+      const feint = P(24.8, 25.0, 25.15, 25.45, ph), angr = P(26.2, 26.55, 26.8, 27.3, ph), sturm = P(33.2, 33.6, 34.0, 34.6, ph), folgt = P(40.2, 40.8, 41.6, 42.2, ph);
+      const lunge = 0.45*feint + angr + 0.6*sturm + 0.4*folgt, w = P(20.8, 21.6, 44.6, 45.6, ph);
+      const hoch = P(28.0, 28.25, 28.6, 29.0, ph) + 0.5*P(23.5, 23.65, 23.85, 24.1, ph), tief = P(29.4, 29.65, 30.0, 30.4, ph), deck = P(31.4, 31.75, 32.3, 32.9, ph), stoss = P(33.7, 33.85, 34.05, 34.4, ph);
+      const duck = deck*0.3 + 0.15*P(37.3, 37.6, 38.0, 38.6, ph);
+      beine(p, w, lunge, duck, spS, 0, 0);
+      const da = ph < 59.3, ab = da ? sstep(53.4, 54.3, ph) : 1, marsch = 1 - w;   /* nach dem Sieg stellt er den Schild ab, der Diener trägt ihn hinaus */
+      r.updateWorldMatrix(true, false);
+      // Schild
+      if (da){ if (se.sh.parent !== r){ r.add(se.sh); se.sh.scale.setScalar(1); }
+        const L = [[marsch*(1 - ab), SHW.marsch], [hoch, SHW.hoch], [tief, SHW.tief], [deck, SHW.deck], [stoss, SHW.stoss], [ab, SHW.ab]], v = SHG.slice();
+        for (const [wt, Z] of L) if (wt > 0) for (let j=0;j<6;j++) v[j] += (Z[j] - SHG[j])*wt;
+        se.sh.position.set(v[0], v[1], v[2]); se.sh.rotation.set(v[3], v[4], v[5]); se.sh.updateWorldMatrix(true, false); }
+      // linke Hand: hält den Schild, später die Palme
+      const greif = P(56.9, 57.4, 57.6, 57.9, ph), palmeHoch = P(58.0, 58.8, 70.0, 71.0, ph);
+      if (ab < 0.5){ H.set(0, 0, -0.07); se.sh.localToWorld(H); D.set(1, 0, 0).transformDirection(se.sh.matrixWorld); gripAt(p, 0, H, D); }
+      else if (ph >= 57.6){ const u = palmeHoch; H.set(-0.3 - 0.02*u, 1.15 + 0.85*u, 0.45 - 0.25*u); r.localToWorld(H); D.set(-0.1, 1, 0.25).transformDirection(r.matrixWorld); gripAt(p, 0, H, D); }
+      else if (greif > 0.02){ palme.getWorldPosition(H); H.y += 0.1; ikWorld(p, 0, H); freeHand(p, 0); }
+      else { fk(p.arms[0], -0.15, 0, -0.15, -0.35, k); freeHand(p, 0); }
+      // Schwert
+      const shoch = P(34.75, 35.05, 35.1, 35.3, ph) + P(38.85, 39.05, 39.1, 39.2, ph), hieb = P(35.1, 35.25, 35.4, 35.8, ph), aus = P(35.7, 35.9, 35.95, 36.1, ph), quer = P(35.95, 36.12, 36.25, 36.6, ph);
+      const stiefe = P(39.1, 39.22, 39.5, 40.0, ph), zeig = P(41.2, 41.8, 44.6, 45.4, ph), sauf = Math.max(gruss, P(52.8, 53.5, 70.0, 71.0, ph));
+      misch(SG, [[marsch*(1 - sauf), SW.marsch], [angr + 0.45*feint + 0.6*sturm, SW.stoss], [shoch, SW.hoch], [hieb, SW.hieb], [aus, SW.aus], [quer, SW.quer], [stiefe, SW.tief], [sauf, SW.auf]], H, D);
+      if (zeig > 0.01){ kopf(re.p, C0); C0.y -= 0.25; r.worldToLocal(C0); C1.copy(C0).sub(H).normalize(); D.lerp(C1, zeig).normalize(); H.y -= 0.08*zeig; }
+      r.localToWorld(H); D.transformDirection(r.matrixWorld); gripAt(p, 1, H, D);
+      // Blick
+      if (urteil > 0.5) LEB.schau(p, X.kaiser.em.head.getWorldPosition(C0)); else if (sieg > 0.5) LEB.schau(p, welt(-12, 7, -1, C0)); else if (kampf || ph >= F1) LEB.schau(p, kopf(re.p, C0)); else LEB.schau(p, welt(PV.x + Math.sin(st[0].yaw)*5, 1.6, PV.z + Math.cos(st[0].yaw)*5, C0));
+    }
+    // ================= der Netzkämpfer: Beine, Dreizack, Netz =================
+    const sitz = P(41.0, 41.45, 42.6, 43.3, ph), knie = sstep(42.6, 43.3, ph)*(1 - sstep(51.2, 52.4, ph)), aufg = P(43.4, 43.9, 50.6, 51.2, ph);
+    { const p = re.p, r = p.root;
+      const poke = P(23.4, 23.6, 23.75, 24.05, ph), st1 = P(27.9, 28.25, 28.45, 28.9, ph), st2 = P(29.3, 29.6, 29.85, 30.3, ph), gst = P(37.2, 37.55, 37.75, 38.2, ph), letzt = P(38.8, 39.05, 39.2, 39.4, ph);
+      const lunge = 0.5*poke + st1 + st2 + gst + letzt, w = P(20.8, 21.6, 41.0, 41.4, ph), wank = P(33.85, 34.05, 34.4, 35.0, ph) + 0.6*P(26.3, 26.6, 27.2, 27.8, ph);
+      beine(p, w, lunge, knie, spR, sitz, bR1 + bR2); p.spine.rotation.x -= 0.3*wank;
+      r.updateWorldMatrix(true, true);
+      const inHand = ph < 39.25 || ph >= 55.5, zweih = ph > 32.2 && ph < 39.25;
+      // Dreizack
+      if (inHand){ halte(re.w, p.arms[1].hand, TW.p, TW.q);
+        const abH = P(34.85, 35.05, 35.35, 35.7, ph), abS = P(35.75, 35.95, 36.25, 36.6, ph), rauf = gruss, marsch = 1 - Math.max(w, gruss);
+        misch(RG, [[marsch, RW.marsch], [0.5*poke + st1 + gst + letzt, RW.stoss], [st2, RW.tief], [abH, RW.abH], [abS, RW.abS], [rauf, RW.auf]], H, D);
+        r.localToWorld(H); D.transformDirection(r.matrixWorld); gripAt(p, 1, H, D);
+        if (zweih){ p.arms[1].hand.getWorldPosition(C0); C0.addScaledVector(D, -0.42); gripAt(p, 0, C0, D); } }   /* nach dem Netzwurf mit beiden Händen */
+      else { const zur = P(39.25, 39.4, 39.8, 40.6, ph);
+        if (bR1 > 0.02){ welt(P1[0], 0.05, P1[1], H); ikWorld(p, 1, H); freeHand(p, 1); }
+        else if (sitz > 0.3){ H.set(0.24, 0.08, -0.3); r.localToWorld(H); ikWorld(p, 1, H); freeHand(p, 1); }
+        else if (knie > 0.3 || ph > F1){ fk(p.arms[1], -0.25, 0, 0.2, -0.6, k); freeHand(p, 1); }
+        else { fk(p.arms[1], -1.1 - 0.4*zur, 0, 0.45, -1.3, k); freeHand(p, 1); }
+        /* der Dreizack fliegt davon und liegt dann im Sand */
+        if (ph < 40.1){ const u = (ph - 39.25)/0.85; lage(39.25, LG); C0.set(LG.rx - LG.ux*0.75, 1.1, LG.rz - LG.uz*0.75);
+          H.set(C0.x + (P1[0] - C0.x)*u, C0.y + (0.03 - C0.y)*u + 1.4*4*u*(1 - u), C0.z + (P1[1] - C0.z)*u); Q.setFromEuler(E.set(Math.PI/2 + TAU*u, 0.6 + 2.2*u, 0, 'YXZ')); halte(re.w, g, H, Q); }
+        else { H.set(P1[0], 0.025, P1[1]); Q.setFromEuler(E.set(Math.PI/2, 2.8, 0, 'YXZ')); halte(re.w, g, H, Q); } }
+      // Netz: in der linken Hand, dann der Wurf, es bleibt am Schild hängen, rutscht in den Sand; nach dem Kampf hebt er es wieder auf
+      net.visible = true; netF.visible = false;
+      if (ph < 31.6 || ph >= 58.9){
+        if (!(knie > 0.3) && !(sitz > 0.3)){ H.set(-0.32, 0.75, 0.15); r.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); }
+        const wind = P(30.8, 31.3, 31.4, 31.6, ph); if (wind > 0.02 && ph < 31.6){ fk(p.arms[0], 0.7*wind - 0.2, 0, -0.6*wind, -0.5, 1); freeHand(p, 0); }
+        p.arms[0].hand.getWorldPosition(H); g.worldToLocal(H); net.position.copy(H); net.position.y -= 0.2; net.rotation.set(0.2, 0, 0); net.scale.setScalar(0.35); }
+      else { const wurf = P(31.5, 31.65, 31.9, 32.3, ph);
+        if (wurf > 0.02){ fk(p.arms[0], -1.9*wurf, 0, -0.3, -0.2, 1); freeHand(p, 0); }
+        else if (bR2 > 0.02){ welt(NL[0], 0.05, NL[1], H); ikWorld(p, 0, H); freeHand(p, 0); }
+        else if (!zweih && sitz < 0.3 && knie < 0.3){ fk(p.arms[0], -0.2, 0, -0.15, -0.5, k); freeHand(p, 0); }
+        lage(32.1, LG); const n1x = LG.sx + LG.ux*0.45, n1z = LG.sz + LG.uz*0.45; lage(31.6, LG); const n0x = LG.rx - LG.vx*0.3, n0z = LG.rz - LG.vz*0.3;
+        if (ph < 32.9){ net.visible = false; netF.visible = true;
+          /* im Flug: die offene Seite voraus, das Netz dreht sich dabei */
+          const fl = u => { D.set(n1x - n0x, 0.3 + 0.8*Math.cos(u*Math.PI), n1z - n0z).normalize(); return Q.setFromUnitVectors(ABW, D).multiply(Q2.setFromAxisAngle(AUFS, 4 + u*3.5)); };
+          if (ph < 32.1){ const u = (ph - 31.6)/0.5, s = 0.5 + 0.35*u;
+            netF.position.set(n0x + (n1x - n0x)*u, 1.6 + 0.15*u + 0.4*Math.sin(u*Math.PI), n0z + (n1z - n0z)*u); netF.quaternion.copy(fl(u)); netF.scale.set(s, 0.75*s, s); }
+          else { /* es bleibt oben am Schild hängen und rutscht dann in den Sand */
+            const u = sstep(32.3, 32.9, ph), a = sstep(32.1, 32.35, ph); H.set(0, 0.475, -0.03); se.sh.localToWorld(H); g.worldToLocal(H); H.y -= 0.2;
+            netF.position.set(H.x + (NL[0] - H.x)*u, H.y*(1 - u), H.z + (NL[1] - H.z)*u); netF.quaternion.copy(fl(1)).slerp(Q2.identity(), a); netF.scale.set(0.8 - 0.02*u, 0.6 - 0.52*u, 0.8 - 0.02*u); } }
+        else { net.position.set(NL[0], 0.02, NL[1]); net.rotation.set(-Math.PI/2, 0, 0); net.scale.setScalar(0.95); } }
+      if (sitz > 0.3){ H.set(-0.24, 0.08, -0.3); r.localToWorld(H); ikWorld(p, 0, H); freeHand(p, 0); }
+      else if (knie > 0.3 || aufg > 0.02){ fk(p.arms[0], -0.4 - aufg*2.4, 0, -0.2, -0.9 + aufg*0.75, k); freeHand(p, 0); }
+      // Blick
+      if (aufg > 0.3 || (knie > 0.5 && ph < 52)) LEB.schau(p, X.kaiser.em.head.getWorldPosition(C0)); else if (bR1 > 0.1) LEB.schau(p, welt(P1[0], 0, P1[1], C0)); else if (bR2 > 0.1) LEB.schau(p, welt(NL[0], 0, NL[1], C0));
+      else if (kampf) LEB.schau(p, kopf(se.p, C0)); else LEB.schau(p, welt(PU.x + Math.sin(st[1].yaw)*5, 1.6, PU.z + Math.cos(st[1].yaw)*5, C0));
+    }
+    // ================= der Kampfrichter =================
+    { const p = ref, r = p.root; wo(2, ph, H); const v = tempo(2, ph);
+      const mx = (PV.x + PU.x)/2, mz = (PV.z + PU.z)/2, zeichen = P(20.8, 21.3, 22.0, 22.5, ph), halt = P(43.2, 43.6, 51.0, 51.6, ph), missio = P(50.4, 50.9, 51.6, 52.2, ph);
+      const zf = (ph > 17.4 && ph < 53.4) ? Math.atan2(mx - H.x, mz - H.z) : stand ? Math.PI/2 : H.z > 15.2 && zu ? Math.PI : null;
+      const sp = drehe(2, p, H, v, zf, dt); beine(p, 0, 0, 0, sp, 0, 0); r.updateWorldMatrix(true, false);
+      const leer = Math.max(0, 1 - zeichen - halt - missio); H.set(0.22*leer + 0.15*zeichen + 0.12*halt + 0.22*missio, 1.0*leer + 1.35*zeichen + 1.25*halt + 1.75*missio, 0.12*leer + 0.42*zeichen + 0.4*halt + 0.15*missio);
+      D.set(1*zeichen, 1*leer - 1*missio, 0.1*leer + 0.1*zeichen - 1*halt).normalize(); r.localToWorld(H); D.transformDirection(r.matrixWorld); gripAt(p, 1, H, D);
+      fk(p.arms[0], -0.1 - 1.1*halt, 0, -0.15 - 0.2*halt, -0.3 + 0.1*halt, k); freeHand(p, 0);
+      p.face.talk = zeichen > 0.5 || missio > 0.5 ? 1 : 0;
+      if (ph > 17.4 && ph < 53) LEB.schau(p, welt(mx, 1.3, mz, C0)); else LEB.schau(p, welt(r.position.x + Math.sin(st[2].yaw)*4, 1.6, r.position.z + Math.cos(st[2].yaw)*4, C0)); }
+    // ================= der Diener mit der Palme =================
+    { const p = boy, r = p.root; wo(3, ph, H); const v = tempo(3, ph), gib = P(56.9, 57.3, 57.6, 58.0, ph), bu = P(58.85, 59.25, 59.35, 59.8, ph);
+      if (ph > 58.5 && ph < 59.3){ se.sh.getWorldPosition(C1); g.worldToLocal(C1); } else C1.copy(PV);
+      const zf = ph > 18.4 && ph < 53.6 ? Math.atan2(CM[0] - H.x, CM[1] - H.z) : ph > 56.8 && ph < 62.8 ? Math.atan2(C1.x - H.x, C1.z - H.z) : H.z > 15.2 && zu ? Math.PI : null;
+      const sp = drehe(3, p, H, v, zf, dt); beine(p, 0, 0, 0, sp, 0, bu); r.updateWorldMatrix(true, false);
+      // Palme: beim Diener, ab dem Übergeben beim Sieger
+      if (ph < 57.6 || ph >= T - 0.01){ halte(palme, p.arms[1].hand, PAL.p, PAL.q, 1/0.8); H.set(0.2 - 0.08*gib, 0.95 + 0.25*gib, 0.18 + 0.3*gib); r.localToWorld(H); D.set(0, 1, 0.15 + 0.2*gib).transformDirection(r.matrixWorld); gripAt(p, 1, H, D); }
+      else { halte(palme, se.p.arms[0].hand, PAL.p, PAL.q, 1); if (ph < 59.3){ fk(p.arms[1], -0.2, 0, 0.15, -0.4, k); freeHand(p, 1); } }
+      // Schild: nach dem Sieg trägt ihn der Diener hinaus
+      if (ph >= 59.3){ halte(se.sh, r, H.set(0, 0.85, 0.32), Q.setFromEuler(E.set(0.1, 0, 0)), 1/0.8); se.sh.updateWorldMatrix(true, false);
+        for (const [i, sx] of [[0, -1], [1, 1]]){ H.set(sx*0.23, 0.05, -0.07); se.sh.localToWorld(H); D.set(0, 1, 0).transformDirection(se.sh.matrixWorld); gripAt(p, i, H, D); } }
+      else if (bu > 0.02){ se.sh.getWorldPosition(H); ikWorld(p, 0, H); freeHand(p, 0); }
+      else { fk(p.arms[0], -0.1, 0, -0.12, -0.3, k); freeHand(p, 0); }
+      if (ph > 53.6 && ph < 59.3) LEB.schau(p, kopf(se.p, C0)); else if (ph > 18.4 && ph < 53.6) LEB.schau(p, welt(mx0(), 1.3, mz0(), C0)); else LEB.schau(p, welt(r.position.x + Math.sin(st[3].yaw)*4, 1.4, r.position.z + Math.cos(st[3].yaw)*4, C0)); }
+    // ================= die Hornbläser =================
+    const blas = Math.max(P(0.4, 0.9, 5.6, 6.2, ph), P(20.4, 20.8, 22.0, 22.5, ph), P(53.3, 53.8, 57.8, 58.4, ph), P(64.2, 64.7, 68.6, 69.2, ph));
+    blaeser.forEach(({ p, h }, i) => { const sw = Math.sin(t*2.3 + i*1.7)*0.03*blas, ru = 1 - blas;
+      standPose(p); h.position.set(0, 1.56 - ru*0.34, 0.11 + ru*0.08); h.rotation.set(ru*0.6 + sw, 0, 0); p.root.updateWorldMatrix(true, true);
+      for (let j=0;j<2;j++){ H.copy(h.userData.griff[j]); h.localToWorld(H); ikWorld(p, j, H); freeHand(p, j); }
+      if (blas > 0.5) LEB.schau(p, welt(p.root.position.x*0.5, 3.5, p.root.position.z - 8, C0)); else LEB.schau(p, kopf(se.p, C0)); });
+    // ================= Funken =================
+    { let kl = -1; for (const e of KLIRR) if (ph >= e && ph < e + 0.32) kl = e;
+      if (kl >= 0){ if (kp !== kl){ kp = kl; KP.set(0, 0.42, 0); se.w.localToWorld(KP); g.worldToLocal(KP); } const s = ph - kl;
+        for (let i=0;i<NF;i++){ fpos[i*3] = KP.x + FD[i][0]*s; fpos[i*3 + 1] = KP.y + FD[i][1]*s - 4.9*s*s; fpos[i*3 + 2] = KP.z + FD[i][2]*s; }
+        funken.geometry.attributes.position.needsUpdate = true; funken.material.opacity = 1 - s/0.32; funken.visible = true; }
+      else { funken.visible = false; kp = -1; } }
+    // ================= das Volk und der Kaiser =================
+    const schlag = Math.max(P(26.3, 26.5, 26.7, 27.1, ph), P(28.1, 28.25, 28.5, 28.9, ph), P(29.5, 29.65, 29.9, 30.3, ph), P(33.7, 33.85, 34.2, 34.8, ph), P(35.1, 35.25, 35.5, 35.9, ph), P(36.0, 36.15, 36.4, 36.8, ph), P(37.4, 37.6, 37.9, 38.4, ph));
+    const jubel = Math.max(0.18, 0.5*P(0.6, 2.0, 11.0, 12.5, ph), 0.9*P(14.0, 14.6, 16.6, 17.4, ph), 0.55*P(20.4, 21.0, 22.4, 23.2, ph), 0.85*schlag, P(31.6, 31.9, 32.6, 33.4, ph), P(39.2, 39.4, 40.4, 41.4, ph),
+      0.9*P(41.4, 41.6, 42.2, 42.8, ph), 0.5*P(44.0, 44.6, 51.0, 51.8, ph), P(52.6, 53.2, 60.4, 61.4, ph), 0.7*P(60.4, 61.4, 68.0, 70.0, ph));
+    BL.set((PV.x + PU.x)/2, 1.2, (PV.z + PU.z)/2); g.localToWorld(BL);
+    return { jubel, zeichen:P(45.0, 45.8, 50.8, 51.6, ph), gnade:P(48.0, 48.8, 51.6, 52.6, ph), steht:P(46.4, 47.6, 53.0, 54.2, ph), blick:BL };
   };
-  return { id:'gladi', g, tick };
+  const mx0 = () => (se.p.root.position.x + re.p.root.position.x)/2, mz0 = () => (se.p.root.position.z + re.p.root.position.z)/2;
+  return { id:'gladi', g, tick, aus(){ tor.auf(0); } };
 }
+
 /* ---------- Vorführung: Tierhetze ---------- */
 /* Am Vormittag zeigte man im Amphitheater wilde Tiere. Ein Tierkämpfer (Helm mit Busch, rechteckiger Holzschild, Speer, Armschutz, Lendenschurz, Beinschienen) stellt sich zwei Tigern.
    Die Tiger tragen Halsbänder mit Ketten, und zwei Wärter halten die Ketten fest. Ein Tiger richtet sich vor dem Kämpfer auf, der andere springt ihn an:
