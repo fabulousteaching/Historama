@@ -301,7 +301,7 @@ body.touch .hud-bottom{padding-left:160px}
     <p class="muted">Im Amphitheater gab es verschiedene Vorführungen. Wähle eine aus! Du kannst jederzeit wechseln: oben links mit dem Knopf «Programm wählen».</p>
     <div class="schau-liste">
       <button class="schau-btn" type="button" data-schau="gladi"><span class="schau-ic" aria-hidden="true">⚔️</span><span><b>Gladiatorenkampf</b><small>Netzkämpfer gegen Verfolger. Am Ende entscheidet der Kaiser.</small></span></button>
-      <button class="schau-btn" type="button" data-schau="tiere"><span class="schau-ic" aria-hidden="true">🐅</span><span><b>Tierhetze</b><small>Ein Gladiator stellt sich zwei Tigern an Ketten. Hunde jagen Hirsche.</small></span></button>
+      <button class="schau-btn" type="button" data-schau="tiere"><span class="schau-ic" aria-hidden="true">🐅</span><span><b>Tierhetze</b><small>Ein Gladiator stellt sich zwei Tigern an Ketten.</small></span></button>
       <button class="schau-btn" type="button" data-schau="see"><span class="schau-ic" aria-hidden="true">⛵</span><span><b>Seekampf</b><small>Die Arena steht unter Wasser. Zwei Kriegsschiffe kämpfen.</small></span></button>
     </div>
   </div>
@@ -6529,19 +6529,14 @@ function amGladiatoren(X){
   return { id:'gladi', g, tick };
 }
 /* ---------- Vorführung: Tierhetze ---------- */
-/* Am Vormittag zeigte man im Amphitheater wilde Tiere. Die Arena ist dafür als Landschaft hergerichtet: Büsche und Felsen.
-   Ein Tierkämpfer (Helm mit Busch, rechteckiger Holzschild, Speer, Armschutz, Lendenschurz, Beinschienen) stellt sich zwei Tigern.
+/* Am Vormittag zeigte man im Amphitheater wilde Tiere. Ein Tierkämpfer (Helm mit Busch, rechteckiger Holzschild, Speer, Armschutz, Lendenschurz, Beinschienen) stellt sich zwei Tigern.
    Die Tiger tragen Halsbänder mit Ketten, und zwei Wärter halten die Ketten fest. Ein Tiger richtet sich vor dem Kämpfer auf, der andere springt ihn an:
    Der Kämpfer fängt beide mit dem Schild ab, droht mit dem Speer und weicht aus, die Wärter ziehen die Tiger zurück.
-   Zum Schluss jubelt das Volk und wirft Rosenblätter in die Arena. Niemand wird verletzt, es fliesst kein Blut.
-   Im südlichen Teil hetzen zwei Jagdhunde zwei Hirsche um einen Felsen, bei dem ein Bär sitzt. */
+   Zum Schluss jubelt das Volk und wirft Rosenblätter in die Arena. Niemand wird verletzt, es fliesst kein Blut. */
 function amTierhetze(X){
   const g = new THREE.Group(); X.buehne.add(g); const A = AMPHI, H = new THREE.Vector3(), D = new THREE.Vector3(), C0 = new THREE.Vector3(), C1 = new THREE.Vector3(), E = new THREE.Euler(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), BL = new THREE.Vector3(), PV = new THREE.Vector3();
   const M4 = new THREE.Matrix4(), S3 = new THREE.Vector3(), P3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), TG = new THREE.Vector3();
   const leder = M('#6a4a2a', { tex:'leather' });
-  // ----- Kulisse: Büsche und Felsen -----
-  for (const [x, z, s, seed] of [[-0.9, 6.3, 1.25, 3], [0.9, 8.7, 1.05, 5], [-6.0, -0.6, 1.0, 7], [5.6, -12.2, 0.95, 9], [-5.2, -11.4, 1.1, 11], [6.6, 1.2, 0.9, 13]]){ const b = makeBush(seed, 0, null, s); b.position.set(x, 0, z); g.add(b); }
-  for (const [x, z, i, sx, sy, sz, ry] of [[0.3, 7.2, 0, 1.25, 0.85, 1.0, 0.4], [-0.9, 8.0, 1, 0.7, 0.5, 0.8, 1.3], [-5.4, -1.3, 2, 0.6, 0.4, 0.55, 0.2], [5.0, -12.6, 3, 0.7, 0.5, 0.6, 2.1]]){ const r = rockMesh(i, sx, sy, sz); r.position.set(x, sy*0.28, z); r.rotation.y = ry; g.add(r); }
   // ----- Die Tiere -----
   const tier = (kind, seed, o) => { const a = makeAnimal(kind, seed, o); g.add(a); return a; };
   /* Tiger: orange mit schwarzen Streifen, weisser Bauch und weisse Schnauze, geringelter Schwanz; ein Halsband aus Leder mit Ring für die Kette */
@@ -6552,17 +6547,6 @@ function amTierhetze(X){
   const tiger = [tier('dog', 61, tigerO()), tier('dog', 67, tigerO())];
   for (const a of tiger){ const rg = a.userData.rig, N = rg.sp.neck; mk(new THREE.TorusGeometry(N.r*1.02, 0.014, 6, 20).rotateX(Math.PI/2).scale(0.82, 1, 1.12), leder, rg.neck, 0, N.len*0.3, 0);
     mk(new THREE.TorusGeometry(0.018, 0.005, 5, 10), METAL.iron(), rg.neck, 0, N.len*0.3 + 0.01, -N.r*1.14); }
-  /* Bär: schwerer, dunkelbrauner Körper mit zottigem Fell, kurze runde Ohren, heller Schnauze */
-  const baer = tier('pig', 37, { scale:1.8, spec:{ snout:false, mane:false, ears:'side', foot:'paw', tex:'furLong', fluff:0.05, tail:{ y:0.6, z:-0.56, len:0.07, kind:'short' }, head:{ len:0.36, w:0.105, h:0.11, pitch:0.45, taper:0.52, drop:0.22 }, legR:0.075, lowR:0.042 },
-    col:{ back:'#3a2616', flank:'#4a3220', belly:'#5a3e28', leg:'#2e1e12', face:'#4a3220', muzzle:'#a08060', nose:'#1a1210' } });
-  /* Hirsch (mit Geweih) und Hirschkuh */
-  const hirschO = { horns:null, spec:{ beard:false, tail:{ y:0.72, z:-0.42, len:0.09, kind:'short' } }, col:{ back:'#8a5a32', flank:'#a06a3c', belly:'#dcc8a4', leg:'#6a4a2e', face:'#946238', muzzle:'#4a3428', nose:'#1e1612', stripe:'#7a4e2c' } };
-  const hirsch = tier('goat', 41, Object.assign({ scale:1.5 }, hirschO)), kuh = tier('goat', 43, Object.assign({ scale:1.32 }, hirschO));
-  { const hm = M('#b9a888', { tex:'bone', roughness:0.6 }), hd = hirsch.userData.rig.hd, V = p => new THREE.Vector3(p[0], p[1], p[2]);
-    for (const s of [-1, 1]){ mk(taperTube(new THREE.CatmullRomCurve3([[s*0.03, 0.05, 0.0], [s*0.08, 0.17, -0.05], [s*0.13, 0.3, -0.07], [s*0.12, 0.42, -0.01]].map(V)), 14, 6, t => 0.014 - 0.009*t), hm, hd);
-      mk(taperTube(new THREE.CatmullRomCurve3([[s*0.06, 0.12, -0.03], [s*0.075, 0.18, 0.04], [s*0.085, 0.25, 0.08]].map(V)), 8, 5, t => 0.009 - 0.006*t), hm, hd);
-      mk(taperTube(new THREE.CatmullRomCurve3([[s*0.125, 0.29, -0.07], [s*0.17, 0.35, -0.1], [s*0.2, 0.41, -0.09]].map(V)), 8, 5, t => 0.008 - 0.005*t), hm, hd); } }
-  const hund1 = tier('dog', 47, { scale:1.2, col:{ back:'#4a3a2a', flank:'#6a5238', belly:'#b8a480', leg:'#5a4630', face:'#5a4630', muzzle:'#3a2c20', nose:'#141010' } }), hund2 = tier('dog', 53, { scale:1.15 });
   // ----- Der Tierkämpfer: Helm mit rotem Busch, Lendenschurz mit breitem Gürtel, Armschutz am Speerarm, Beinschienen, Holzschild und Speer -----
   const { mach, fk, stell, bronze, bronze2 } = amKaempfer(g, X.R);
   const gl = mach({ skin:'#b07a58', hair:'#2b1d12', cloth:'#e8dcc0', galea:'bronze', crest:'#c8241c' }, { manica:true, schiene:true }), p = gl.p;
@@ -6615,9 +6599,7 @@ function amTierhetze(X){
   const KT2 = K([[0, T2r], [5.3, T2r], [8.0, [1.4, -6.9]], [10.0, [2.1, -6.5]], [11.6, [1.3, -6.7]], [13.2, [0.75, -5.9]], [14.2, [0.75, -5.9]], [15.1, [0.15, -4.15]], [15.6, [0.4, -4.7]], [17.2, [1.5, -6.6]],
     [21.6, [1.7, -6.3]], [22.4, [0.9, -5.4]], [23.0, [1.3, -6.2]], [24.2, [1.6, -6.8]], [26.0, [1.8, -9.2]], [27.8, T2r], [T, T2r]]);
   const KW2 = K([[0, W2], [5.5, W2], [7.6, W2b], [13.6, W2b], [14.1, [1.1, -7.6]], [15.3, [1.3, -8.1]], [17.0, [1.4, -8.4]], [17.8, W2b], [24.2, W2b], [26.5, [2.1, -11.3]], [28.0, W2], [T, W2]]);
-  /* Der Bär: sitzt beim Felsen, steht auf, trottet um den Felsen und setzt sich wieder */
-  const TB = 30, B0 = [2.3, 6.0], B1 = [-2.4, 8.5], KB = [[0, B0], [12.5, B0], [15, [2.5, 8.7]], [17, [0.2, 9.9]], [19, B1], [26, B1], [27.6, [-2.0, 5.6]], [29, [0.4, 4.8]], [TB, B0]].map(([t, q]) => [t, q[0], q[1]]);
-  const sT = [neu(), neu()], sB = neu(), sJ = [neu(), neu(), neu(), neu()], jagd = [[hirsch, 0], [kuh, -0.27], [hund1, -0.98], [hund2, -1.24]], GP = new THREE.Vector3(), TP = [new THREE.Vector3(), new THREE.Vector3()];
+  const sT = [neu(), neu()], GP = new THREE.Vector3(), TP = [new THREE.Vector3(), new THREE.Vector3()];
   let vy = Math.PI;
   const tick = (t, dt) => { const k = Math.min(1, dt*8), ph = t % T; g.updateWorldMatrix(true, false);
     // ----- der Kämpfer: Stand, Wegschieben beim Aufprall, Schritt zur Seite -----
@@ -6689,11 +6671,6 @@ function amTierhetze(X){
         else { P3.set(lx, 0.012, lz); Q.setFromEuler(E.set(-Math.PI/2, 0, b.ph)); }
         M4.compose(P3, Q, S3.setScalar(weg)); blatt.setMatrixAt(i, M4); });
       blatt.instanceMatrix.needsUpdate = true; }
-    // ----- der Bär -----
-    { const pb = t % TB, sitzt = (1 - sstep(11.5, 12.6, pb)) + sstep(19.2, 20.2, pb)*(1 - sstep(25.2, 26.1, pb)); bahn(KB, pb, PV); C0.set(0, 0, 2);
-      lauf(baer, sB, PV, t, dt, { blick:C0, dreh:2.5, pose:{ sit:Math.min(1, sitzt), look:Math.sin(t*0.5)*0.5 } }); }
-    // ----- die Hetzjagd: Hunde hinter den Hirschen her, rund um den Felsen -----
-    jagd.forEach(([a, off], i) => { const s = t*0.62 + off + Math.sin(t*0.37 + i*1.7)*0.05; PV.set(6.2*Math.cos(s), 0, 7.2 + 5.4*Math.sin(s)); lauf(a, sJ[i], PV, t, dt, { dreh:8, pose:{ wag:i > 1 ? 0.4 : 0 } }); });
     const j = Math.max(blk, sstep(14.8, 15.2, ph)*(1 - sstep(16.5, 17.5, ph)), stoss, hoch);
     BL.copy(ziel >= 0 ? tiger[ziel].position : GP); BL.y = 0.9; g.localToWorld(BL);
     return { jubel:0.18 + 0.82*j, zeichen:0, gnade:0, blick:BL };
