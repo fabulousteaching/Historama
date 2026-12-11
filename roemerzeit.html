@@ -8815,7 +8815,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .av-view{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#f6efe0,#d8c8a8);aspect-ratio:1/1;touch-action:none}
 .av-view canvas{display:block;width:100%;height:100%;cursor:grab}
 .av-view canvas:active{cursor:grabbing}
-.av-tip{position:absolute;pointer-events:none;background:var(--charcoal);color:#fffdf7;font-family:var(--font-head);font-weight:600;padding:.3em .7em;border-radius:8px;font-size:1rem;white-space:nowrap;transform:translate(-50%,-140%)}
+.av-tip{position:absolute;pointer-events:none;background:var(--charcoal);color:#fffdf7;font-family:var(--font-head);font-weight:600;padding:.32em .8em;border-radius:999px;font-size:1.05rem;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));transform-origin:50% 100%;border:2px solid #f0b53a;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.av-tip::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#f0b53a}
+.av-tip.pop{animation:avPop .28s cubic-bezier(.3,1.6,.5,1)}
+@keyframes avPop{from{opacity:0;transform:translate(-50%,calc(-100% - 2px)) scale(.55)}}
 .av-tip small{font-weight:400;opacity:.8}
 .av-rot{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 .av-rb{width:42px;height:42px;border-radius:50%;border:2px solid var(--line);background:rgba(255,253,247,.92);font-size:1.3rem;line-height:1;cursor:pointer;color:#2b2118}
@@ -8833,10 +8836,19 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .av-msg.ok{color:var(--okc);font-weight:600}
 .av-msg.no{color:var(--noc);font-weight:600}
 .av-stars{letter-spacing:2px;font-size:1.1rem}
+.av-terms-t{margin:2px 0 -4px;font-family:var(--font-head);font-weight:600;color:var(--ink-soft);font-size:.95rem}
+.av-terms{display:flex;flex-wrap:wrap;gap:8px}
+.av-term{font:inherit;font-family:var(--font-head);font-weight:600;font-size:1rem;padding:.42em .8em;border-radius:999px;border:2px solid var(--line);background:var(--paper-2);color:var(--ink);cursor:pointer;transition:transform .15s,background .15s,box-shadow .15s,border-color .15s;touch-action:manipulation}
+.av-term i{font-weight:400;font-size:.85em;opacity:.7;margin-left:.35em}
+.av-term:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(0,0,0,.2);border-color:#f0b53a}
+.av-term.on{background:#f0b53a;border-color:#b07a10;color:#2b2118;transform:scale(1.06);box-shadow:0 0 0 4px rgba(240,181,58,.35)}
+.av-term.on i{opacity:.85}
+@media (prefers-reduced-motion: reduce){.av-tip.pop{animation:none}.av-term{transition:none}}
 </style>`);
 const _vtmp = new THREE.Color();
-function makeViewer(cv){
-  const V = { cv, all:[], hl:null, yaw:0.5, yawT:0.5, drag:null, ray:new THREE.Raycaster(), ptr:new THREE.Vector2(), onHover:null, onPick:null, glow:new Map(), fade:new Map() };
+function makeViewer(cv, tip){
+  const V = { cv, all:[], hl:null, yaw:0.5, yawT:0.5, drag:null, ray:new THREE.Raycaster(), ptr:new THREE.Vector2(), onHover:null, onPick:null, glow:new Map(), fade:new Map(),
+    k:0, dirty:false, pin:null, tipEl:tip || null, olU:{ value:0 }, olC:{ value:new THREE.Vector3() }, olS:{ value:1 }, _b:new THREE.Box3(), _v:new THREE.Vector3(), _s:new THREE.Sphere(), last:0 };
   V.r = new THREE.WebGLRenderer({ canvas:cv, antialias:true, alpha:true }); V.r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); V.r.outputColorSpace = THREE.SRGBColorSpace; V.r.toneMapping = THREE.ACESFilmicToneMapping; V.r.toneMappingExposure = 1.1;
   V.scene = new THREE.Scene(); V.cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50); V.cam.position.set(0, 1.25, 4.6); V.cam.lookAt(0, 0.95, 0);
   // Licht und eine einfache Umgebung für die glänzenden Metallteile
@@ -8846,42 +8858,71 @@ function makeViewer(cv){
     const pm = new THREE.PMREMGenerator(V.r); V.scene.environment = pm.fromScene(env, 0.02).texture; pm.dispose(); }
   V.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x6a5a48, 1.2)); const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(2, 4, 3); V.scene.add(sun);
   V.root = new THREE.Group(); V.scene.add(V.root);
+  /* Leuchtender Umriss um das gewählte Teil: eine etwas grössere Kopie in Gold, gleich vor dem Teil gezeichnet; das Teil deckt die Mitte zu, so bleibt ein Rand.
+     Grösser wird sie vom Mittelpunkt des Teils aus (für flache Teile wie den Schild) und entlang der Oberfläche (für dünne Teile wie den Speer). */
+  V.olM = new THREE.MeshBasicMaterial({ color:0xffc23a, side:THREE.DoubleSide, transparent:true, opacity:0, depthWrite:false });
+  V.olM.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uT:V.olU, uC:V.olC, uS:V.olS }); sh.vertexShader = 'uniform float uT; uniform vec3 uC; uniform float uS;\n' + sh.vertexShader.replace('#include <project_vertex>',
+    'vec4 wp = modelMatrix*vec4(transformed, 1.0); wp.xyz = uC + (wp.xyz - uC)*uS; vec4 mvPosition = viewMatrix*wp; mvPosition.xyz += normalize(normalMatrix*normal)*uT; gl_Position = projectionMatrix*mvPosition;'); };
+  const olOf = m => { let o = m.userData.olm; if (!o){ o = new THREE.Mesh(m.geometry, V.olM); o.userData.ol = true; o.raycast = () => {}; o.renderOrder = 9; m.add(o); m.userData.olm = o; } return o; };
   mk(new THREE.CylinderGeometry(0.9, 0.95, 0.06, 40), M('#cbb894', { tex:'stone' }), V.scene, 0, -0.03, 0);
-  V.setModel = obj => { for (const c of [...V.root.children]) V.root.remove(c); V.root.add(obj); V.all = []; V.hl = undefined;
-    obj.traverse(m => { if (m.isMesh){ if (!m.userData.mat0) m.userData.mat0 = m.material; m.material = m.userData.mat0; V.all.push(m); } }); V.highlight(null); };
+  V.setModel = obj => { for (const c of [...V.root.children]) V.root.remove(c); V.root.add(obj); V.all = []; V.hl = null; V.k = 0; V.dirty = false; V.pinTip(null);
+    obj.traverse(m => { if (m.isMesh && !m.userData.ol){ if (!m.userData.mat0) m.userData.mat0 = m.material; m.material = m.userData.mat0; m.renderOrder = 0; if (m.userData.olm) m.userData.olm.visible = false; V.all.push(m); } }); };
   const conv = (m0, cache, f) => { if (Array.isArray(m0)) return m0.map(q => conv(q, cache, f)); let c = cache.get(m0); if (!c){ c = m0.clone(); f(c); cache.set(m0, c); } return c; };
-  const glowM = m0 => conv(m0, V.glow, c => { c.transparent = true; c.opacity = 1; c.depthWrite = true; if (c.emissive){ c.emissive = (c.color ? c.color.clone() : new THREE.Color('#ffffff')).lerp(new THREE.Color('#ffb060'), 0.4); c.emissiveIntensity = 0.5; } });   // heller, Farbe bleibt erkennbar
+  const glowM = m0 => conv(m0, V.glow, c => { c.transparent = true; c.opacity = 1; c.depthWrite = true; if (c.emissive){ c.emissive = new THREE.Color('#ff9a30'); c.emissiveIntensity = 0.2; } });   // warm angehaucht, Farbe und Muster bleiben erkennbar
   const fadeM = m0 => conv(m0, V.fade, c => { c.transparent = true; c.opacity = 0.13; c.depthWrite = false; });
-  // Teil hervorheben: es leuchtet, der Rest wird blass; null zeigt alles normal
+  // Teil hervorheben: es leuchtet mit goldenem Umriss, der Rest wird sanft blass; null blendet langsam wieder alles ein
   // Das Teil wird zuletzt gezeichnet: so liegt nichts Blasses darüber, es ist ganz zu sehen
-  V.highlight = id => { if (id === V.hl) return; V.hl = id; for (const m of V.all){ const m0 = m.userData.mat0, on = !!id && m.userData.part === id; m.material = !id ? m0 : on ? glowM(m0) : fadeM(m0); m.renderOrder = on ? 10 : 0; } };
+  V.highlight = id => { id = id || null; if (id === V.hl) return; V.hl = id; if (!id) return; V.dirty = true;
+    for (const m of V.all){ const m0 = m.userData.mat0, on = m.userData.part === id; m.material = on ? glowM(m0) : fadeM(m0); m.renderOrder = on ? 10 : 0; if (on) olOf(m).visible = true; else if (m.userData.olm) m.userData.olm.visible = false; } };
+  /* Namensschild direkt am Teil (folgt ihm beim Drehen) */
+  V.pinTip = (id, html) => { const t = V.tipEl; if (!t) return; if (!id){ V.pin = null; t.classList.add('hidden'); return; }
+    if (V.pin !== id || t.dataset.h !== html){ t.innerHTML = html; t.dataset.h = html; t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); } V.pin = id; t.classList.remove('hidden'); };
+  /* Die Figur so drehen, dass man das Teil gut sieht (auf kürzestem Weg) */
+  V.focus = y => { const d = y - V.yawT; V.yawT += Math.atan2(Math.sin(d), Math.cos(d)); };
   V.pick = e => { const r = cv.getBoundingClientRect(); V.ptr.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); V.ray.setFromCamera(V.ptr, V.cam);
     const hit = V.ray.intersectObject(V.root, true).find(h => h.object.userData.part && h.object.visible); return hit ? { id:hit.object.userData.part, x:e.clientX - r.left, y:e.clientY - r.top } : null; };
   cv.addEventListener('pointerdown', e => { V.drag = { x:e.clientX, moved:false }; try { cv.setPointerCapture(e.pointerId); } catch(err){} });
-  cv.addEventListener('pointermove', e => { if (V.drag){ const dx = e.clientX - V.drag.x; if (Math.abs(dx) > 2) V.drag.moved = true; V.yaw += dx*0.012; V.yawT = V.yaw; V.drag.x = e.clientX; if (V.drag.moved) return; } if (V.onHover) V.onHover(V.pick(e)); });
+  cv.addEventListener('pointermove', e => { if (V.drag){ const dx = e.clientX - V.drag.x; if (Math.abs(dx) > 2) V.drag.moved = true; V.yaw += dx*0.012; V.yawT = V.yaw; V.drag.x = e.clientX; if (V.drag.moved) return; } const h = V.pick(e); cv.style.cursor = h ? 'pointer' : ''; if (V.onHover) V.onHover(h); });
   cv.addEventListener('pointerup', e => { const d = V.drag; V.drag = null; if (d && !d.moved && V.onPick) V.onPick(V.pick(e)); });
   cv.addEventListener('pointerleave', () => { if (!V.drag && V.onHover) V.onHover(null, true); });
   V.turn = d => { V.yawT += d*Math.PI/4; };
   V.render = () => { const w = cv.clientWidth, h = cv.clientHeight; if (w && (cv.width !== Math.round(w*V.r.getPixelRatio()) || cv.height !== Math.round(h*V.r.getPixelRatio()))){ V.r.setSize(w, h, false); V.cam.aspect = w/h; V.cam.updateProjectionMatrix(); }
-    V.yaw += (V.yawT - V.yaw)*0.15; V.root.rotation.y = V.yaw; V.r.render(V.scene, V.cam); };
+    V.yaw += (V.yawT - V.yaw)*0.15; V.root.rotation.y = V.yaw;
+    /* Sanftes Ein- und Ausblenden, Umriss und Leuchten pulsieren leicht */
+    const now = performance.now()/1000, dt = Math.min(0.1, Math.max(0, now - V.last)); V.last = now;
+    const kT = V.hl ? 1 : 0; V.k += (kT - V.k)*(1 - Math.exp(-dt*12)); if (Math.abs(kT - V.k) < 0.01) V.k = kT;
+    if (!V.hl && V.dirty && V.k === 0){ for (const m of V.all){ m.material = m.userData.mat0; m.renderOrder = 0; if (m.userData.olm) m.userData.olm.visible = false; } V.dirty = false; }
+    /* Umfang des gewählten Teils: Mitte für den Umriss und Platz für das Namensschild */
+    const id = V.hl || V.pin, b = V._b.makeEmpty(); if (id){ V.root.updateMatrixWorld(); for (const m of V.all) if (m.userData.part === id && m.visible) b.expandByObject(m); }
+    if (V.dirty){ const pu = 0.5 + 0.5*Math.sin(now*6); for (const c of V.fade.values()) c.opacity = 1 - 0.86*V.k;
+      for (const c of V.glow.values()) if (c.emissive) c.emissiveIntensity = (0.05 + 0.09*pu)*V.k; V.olU.value = (0.004 + 0.004*pu)*V.k; V.olM.opacity = 0.95*V.k;
+      if (!b.isEmpty()){ b.getCenter(V.olC.value); b.getBoundingSphere(V._s); V.olS.value = 1 + (0.012 + 0.008*pu)*V.k/Math.max(0.06, V._s.radius); } }
+    V.r.render(V.scene, V.cam);
+    if (V.pin && V.tipEl){
+      if (!b.isEmpty()){ b.getCenter(V._v); V._v.y = 0.4*b.max.y + 0.6*V._v.y; V._v.project(V.cam); const t = V.tipEl, tw = t.offsetWidth/2 + 6, th = t.offsetHeight + 16;
+        t.style.left = Math.max(tw, Math.min(w - tw, (V._v.x + 1)/2*w)) + 'px'; t.style.top = Math.max(th, Math.min(h - 4, (1 - V._v.y)/2*h)) + 'px'; } } };
   return V; }
 /* Anziehen: die Teile kommen nacheinander von oben herab (order = Reihenfolge der Teile) */
 function viewerDress(parts, order, t){ order.forEach((id, i) => { const k = Math.min(1, Math.max(0, (t - 0.3 - i*0.55)/0.6)), e = 1 - Math.pow(1 - k, 3);
   for (const m of parts[id] || []){ m.visible = k > 0; m.position.copy(m.userData.base); m.position.y += (1 - e)*0.8; } }); }
 function viewerParts(root){ const parts = {}; root.traverse(m => { if (m.isMesh && m.userData.part){ (parts[m.userData.part] = parts[m.userData.part] || []).push(m); m.userData.base = m.position.clone(); } }); return parts; }
-function viewerTip(tip, q, h){ if (q && h){ tip.innerHTML = q.name + ' <small>' + q.lat + '</small>'; tip.style.left = h.x + 'px'; tip.style.top = h.y + 'px'; tip.classList.remove('hidden'); } else tip.classList.add('hidden'); }
 const VIEW_HTML = (id, title, label) => `<div id="${id}" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="${id}T">
   <div class="card av-card">
     <button class="x" data-vclose aria-label="Schliessen">✕</button>
     <h2 id="${id}T">${title}</h2>
     <div class="av-wrap"><div class="av-view"><canvas aria-label="${label}"></canvas><div class="av-tip hidden"></div>
       <div class="av-rot"><button class="av-rb" data-turn="-1" aria-label="Nach links drehen">⟲</button><button class="av-rb" data-turn="1" aria-label="Nach rechts drehen">⟳</button></div></div>
-      <div class="av-side"><div class="av-tabs"></div><div class="av-info" aria-live="polite"></div></div></div>
+      <div class="av-side"><div class="av-tabs"></div><div class="av-info" aria-live="polite"></div><p class="av-terms-t">👇 Tippe auf einen Begriff:</p><div class="av-terms"></div></div></div>
   </div>
 </div>`;
 function viewerModal(id, title, label){ document.body.insertAdjacentHTML('beforeend', VIEW_HTML(id, title, label)); const el = $('#' + id);
   el.querySelectorAll('[data-vclose]').forEach(b => b.addEventListener('click', () => closeModal())); el.addEventListener('click', e => { if (e.target === el) closeModal(); });
-  return { el, cv:el.querySelector('canvas'), tip:el.querySelector('.av-tip'), tabs:el.querySelector('.av-tabs'), info:el.querySelector('.av-info'), title:el.querySelector('h2') }; }
+  return { el, cv:el.querySelector('canvas'), tip:el.querySelector('.av-tip'), tabs:el.querySelector('.av-tabs'), info:el.querySelector('.av-info'), title:el.querySelector('h2'), terms:el.querySelector('.av-terms'), termsT:el.querySelector('.av-terms-t') }; }
+/* Begriffe als Knöpfe: Antippen leuchtet das Teil auf; mit der Maus genügt schon das Darüberfahren */
+function viewerTerms(ui, list, show, sel){ ui.terms.innerHTML = list.map(([id, q]) => '<button type="button" class="av-term" data-part="' + id + '">' + q.name + '<i>' + q.lat + '</i></button>').join('');
+  ui.terms.querySelectorAll('[data-part]').forEach(b => { b.addEventListener('click', () => { sel(b.dataset.part); show({ id:b.dataset.part }, true); });
+    b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show({ id:b.dataset.part }); }); b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(null, false, true); }); }); }
+function viewerTermsOn(ui, id){ ui.terms.querySelectorAll('[data-part]').forEach(b => { const on = b.dataset.part === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 
 /* ---------- Die Rüstung eines Legionärs, mit Quiz ---------- */
 const ARMOR_PARTS = [
@@ -8894,17 +8935,20 @@ const ARMOR_PARTS = [
   { id:'scutum', name:'Schild', lat:'scutum', acc:'den Schild', nom:'der Schild', txt:'Der grosse, gebogene Schild aus Holz, bemalt und mit Metall beschlagen.' },
   { id:'pilum', name:'Wurfspeer', lat:'pilum', acc:'den Wurfspeer', nom:'der Wurfspeer', txt:'Der Wurfspeer mit der langen Eisenspitze. Er verbog sich beim Aufprall, so konnte ihn der Feind nicht zurückwerfen.' } ];
 const AV = { ui:null, V:null, parts:{}, t0:0, raf:0, mode:'explore', q:null };
-const AV_HINT = '<p class="av-hint">👆 Fahre mit der Maus über die Rüstung oder tippe darauf. Dann siehst du, wie das Teil heisst.</p><p class="av-hint">✋ Mit gedrückter Maus oder mit dem Finger kannst du den Legionär drehen.</p>';
+const AV_HINT = '<p class="av-hint">👆 Tippe unten auf einen Begriff oder direkt auf den Legionär. Das Teil leuchtet auf und zeigt seinen Namen.</p><p class="av-hint">✋ Mit gedrückter Maus oder mit dem Finger kannst du den Legionär drehen.</p>';
+/* Aus welcher Richtung man ein Teil am besten sieht (Drehung der Figur) */
+const AV_YAW = { scutum:0.05, pugio:-0.85, gladius:1.05, pilum:0.6 };
 function avBuild(){
-  AV.ui = viewerModal('armorview', '🛡️ Die Rüstung eines Legionärs', 'Legionär in Rüstung, zum Drehen ziehen'); const V = AV.V = makeViewer(AV.ui.cv);
+  AV.ui = viewerModal('armorview', '🛡️ Die Rüstung eines Legionärs', 'Legionär in Rüstung, zum Drehen ziehen'); const V = AV.V = makeViewer(AV.ui.cv, AV.ui.tip); V.cam.position.set(0, 1.22, 4.45); V.cam.lookAt(0.12, 0.97, 0);
   const p = makePerson({ skin:'#c48f6c', hair:'#2b1d12', cloth:'#a8302a', armor:true, galea:true, crest:'#c8302a', sandals:true }); AV.p = p;
   const skinM = p.legs[0].hip.children.find(c => c.isMesh).material, tunM = p.skirt.material;
-  const sh = makeScutum(); p.root.add(sh); sh.position.set(0.42, 0.95, 0.2); sh.rotation.set(0, 0.5, 0);
+  /* Der Schild steht neben dem Legionär, so verdeckt er nichts */
+  const sh = makeScutum(); p.root.add(sh); sh.position.set(0.7, 0.545, 0.02); sh.rotation.set(0, -0.3, 0);
   const pil = makePilum(); p.root.add(pil); pil.position.set(-0.45, 0.02, 0.15); pil.rotation.set(0.05, 0, 0.06);
   const gl = makeSword('iron'); gl.scale.setScalar(0.72); p.spine.add(gl); gl.position.set(-0.24, -0.12, 0.03); gl.rotation.set(0.05, 0, Math.PI - 0.15);
   const pu = makeDagger(); p.spine.add(pu); pu.position.set(0.2, -0.05, 0.12); pu.rotation.set(0, 0, Math.PI + 0.2);
-  // Haltung: rechte Hand am Speer, linke am Schild
-  p.arms[0].sh.rotation.set(-0.15, 0, -0.32); p.arms[0].el.rotation.x = -0.7; p.arms[1].sh.rotation.set(-0.35, 0.2, 0.42); p.arms[1].el.rotation.x = -0.9;
+  // Haltung: rechte Hand am Speer, linke Hand am Rand des Schildes
+  p.arms[0].sh.rotation.set(-0.15, 0, -0.32); p.arms[0].el.rotation.x = -0.7; p.arms[1].sh.rotation.set(-0.05, 0, 0.36); p.arms[1].el.rotation.x = -0.3;
   // Jedes Teil bekommt seinen Namen
   const tag = (o, id) => o.traverse(m => { if (m.isMesh) m.userData.part = id; });
   tag(sh, 'scutum'); tag(pil, 'pilum'); tag(gl, 'gladius'); tag(pu, 'pugio');
@@ -8920,13 +8964,15 @@ function avBuild(){
   AV.ui.tabs.innerHTML = '<button class="av-tab" data-m="explore">🔍 Entdecken</button><button class="av-tab" data-m="quiz">🎯 Quiz</button>';
   AV.ui.tabs.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => avMode(b.dataset.m)));
   AV.ui.el.querySelectorAll('[data-turn]').forEach(b => b.addEventListener('click', () => V.turn(+b.dataset.turn)));
-  V.onHover = (h, left) => { if (AV.mode === 'quiz'){ if (!AV.q.lock) V.highlight(h ? h.id : null); return; } if (left) { avShow(null); return; } avShow(h); };
-  V.onPick = h => { if (AV.mode === 'quiz') aqClick(h); else avShow(h); };
+  V.onHover = h => { if (AV.mode === 'quiz'){ if (!AV.q.lock) V.highlight(h ? h.id : null); return; } avShow(h, false, !h); };
+  V.onPick = h => { if (AV.mode === 'quiz') aqClick(h); else { AV.sel = h ? h.id : null; avShow(h); } };
+  viewerTerms(AV.ui, ARMOR_PARTS.map(q => [q.id, q]), avShow, id => { AV.sel = id; });
 }
-function avShow(h){ const q = h ? ARMOR_PARTS.find(z => z.id === h.id) : null; AV.V.highlight(q ? q.id : null); viewerTip(AV.ui.tip, q, h);
+function avShow(h, focus, back){ if (back) h = AV.sel ? { id:AV.sel } : null; const q = h ? ARMOR_PARTS.find(z => z.id === h.id) : null; AV.V.highlight(q ? q.id : null);
+  AV.V.pinTip(q ? q.id : null, q ? q.name + ' <small>' + q.lat + '</small>' : ''); viewerTermsOn(AV.ui, q ? q.id : null); if (q && focus) AV.V.focus(AV_YAW[q.id] ?? 0.3);
   AV.ui.info.innerHTML = q ? '<h3>' + q.name + ' <i>' + q.lat + '</i></h3><p>' + q.txt + '</p>' : AV_HINT; }
 function avMode(m){ AV.mode = m; AV.ui.tabs.querySelectorAll('[data-m]').forEach(b => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); });
-  AV.ui.tip.classList.add('hidden'); if (m === 'quiz'){ AV.t0 = performance.now() - 20000; aqStart(); } else { AV.V.highlight(null); avShow(null); } }
+  AV.V.pinTip(null); AV.sel = null; AV.ui.terms.classList.toggle('hidden', m === 'quiz'); AV.ui.termsT.classList.toggle('hidden', m === 'quiz'); if (m === 'quiz'){ AV.t0 = performance.now() - 20000; aqStart(); } else { AV.V.highlight(null); avShow(null); } }
 // Quiz: «Tippe auf den Helm!» – jedes Teil einmal, in zufälliger Reihenfolge
 function aqStart(){ const ids = ARMOR_PARTS.map(q => q.id); for (let i=ids.length - 1;i>0;i--){ const j = Math.floor(Math.random()*(i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   AV.q = { order:ids, i:0, score:0, tries:0, lock:null, res:[] }; aqShow(); }
@@ -8948,7 +8994,7 @@ function aqEnd(){ const Q = AV.q, k = Q.score, n = Q.order.length; Q.lock = 'end
   $('#aqAgain').addEventListener('click', aqStart); $('#aqLook').addEventListener('click', () => avMode('explore')); if (k === n && typeof burst === 'function') burst(); }
 function avLoop(){ if (modal !== 'armorview'){ AV.raf = 0; return; } AV.raf = requestAnimationFrame(avLoop);
   viewerDress(AV.parts, ARMOR_PARTS.map(q => q.id), (performance.now() - AV.t0)/1000); AV.V.render(); }
-function openArmorView(){ if (!AV.V) avBuild(); openModal('armorview'); AV.t0 = performance.now(); AV.V.yaw = AV.V.yawT = 0.5; avMode('explore'); if (!AV.raf) AV.raf = requestAnimationFrame(avLoop); }
+function openArmorView(){ if (!AV.V) avBuild(); openModal('armorview'); AV.t0 = performance.now(); AV.V.yaw = AV.V.yawT = 0.3; avMode('explore'); if (!AV.raf) AV.raf = requestAnimationFrame(avLoop); }
 
 /* ---------- Die Kleider der Römer: Figuren zum Wechseln ---------- */
 const CLOTH_PARTS = {
@@ -8989,13 +9035,14 @@ function cvFigure(f){
     [toneHex(o.cloth, '#3a2a1c', 0.4), f.sleeves ? 'stola' : 'tunika'], ['#4a3322', 'guertel'], ['#4e3626', 'sandalen']];
   p.root.traverse(m => { if (!m.isMesh) return; const mt = Array.isArray(m.material) ? m.material[0] : m.material; for (const [hex, id] of map) if (id && cvColorIs(mt, hex)){ m.userData.part = id; break; } });
   return { p, parts:viewerParts(p.root) }; }
-function cvBuild(){ CV.ui = viewerModal('clothview', '👕 Kleider der Römer', 'Römerin oder Römer in ihren Kleidern, zum Drehen ziehen'); const V = CV.V = makeViewer(CV.ui.cv); V.cam.position.set(0, 1.15, 3.8); V.cam.lookAt(0, 0.92, 0);
+function cvBuild(){ CV.ui = viewerModal('clothview', '👕 Kleider der Römer', 'Römerin oder Römer in ihren Kleidern, zum Drehen ziehen'); const V = CV.V = makeViewer(CV.ui.cv, CV.ui.tip); V.cam.position.set(0, 1.15, 3.8); V.cam.lookAt(0, 0.92, 0);
   CV.ui.el.querySelectorAll('[data-turn]').forEach(b => b.addEventListener('click', () => V.turn(+b.dataset.turn)));
-  V.onHover = (h, left) => cvShow(left ? null : h); V.onPick = h => cvShow(h); }
-function cvShow(h){ const f = CV.set.figs[CV.fig], q = h ? CLOTH_PARTS[h.id] : null; CV.V.highlight(q ? h.id : null); viewerTip(CV.ui.tip, q, h);
-  CV.ui.info.innerHTML = '<p>' + f.txt + '</p>' + (q ? '<h3 style="margin-top:10px">' + q.name + ' <i>' + q.lat + '</i></h3><p>' + q.txt + '</p>' : '<p class="av-hint" style="margin-top:10px">👆 Fahre über die Kleider oder tippe darauf, dann erscheint ihr Name. ✋ Ziehen dreht die Figur.</p>'); }
+  V.onHover = h => cvShow(h, false, !h); V.onPick = h => { CV.sel = h ? h.id : null; cvShow(h); }; }
+function cvShow(h, focus, back){ if (back) h = CV.sel ? { id:CV.sel } : null; const f = CV.set.figs[CV.fig], q = h ? CLOTH_PARTS[h.id] : null; CV.V.highlight(q ? h.id : null);
+  CV.V.pinTip(q ? h.id : null, q ? q.name + ' <small>' + q.lat + '</small>' : ''); viewerTermsOn(CV.ui, q ? h.id : null);
+  CV.ui.info.innerHTML = '<p>' + f.txt + '</p>' + (q ? '<h3 style="margin-top:10px">' + q.name + ' <i>' + q.lat + '</i></h3><p>' + q.txt + '</p>' : '<p class="av-hint" style="margin-top:10px">👆 Tippe unten auf einen Begriff oder direkt auf die Kleider: Das Teil leuchtet auf. ✋ Ziehen dreht die Figur.</p>'); }
 function cvSelect(i){ CV.fig = i; const f = CV.set.figs[i], key = CV.setId + i; if (!CV.cache[key]) CV.cache[key] = cvFigure(f); CV.cur = CV.cache[key];
-  CV.V.setModel(CV.cur.p.root); CV.t0 = performance.now(); CV.ui.tabs.querySelectorAll('[data-f]').forEach(b => { const on = +b.dataset.f === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); cvShow(null); }
+  CV.V.setModel(CV.cur.p.root); CV.t0 = performance.now(); CV.sel = null; viewerTerms(CV.ui, [...new Set(f.order)].map(id => [id, CLOTH_PARTS[id]]), cvShow, id => { CV.sel = id; }); CV.ui.tabs.querySelectorAll('[data-f]').forEach(b => { const on = +b.dataset.f === i; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); cvShow(null); }
 function cvLoop(){ if (modal !== 'clothview'){ CV.raf = 0; return; } CV.raf = requestAnimationFrame(cvLoop);
   if (CV.cur) viewerDress(CV.cur.parts, CV.set.figs[CV.fig].order, (performance.now() - CV.t0)/1000); CV.V.render(); }
 function openClothView(setId){ if (!CV.V) cvBuild(); CV.setId = setId; CV.set = CLOTH_SETS[setId]; CV.ui.title.textContent = CV.set.title;
