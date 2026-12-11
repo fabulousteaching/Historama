@@ -79,7 +79,10 @@ export default function(W, K){
       { const x = d.x(AQ.N + 1), top = d.y(AQ.ST); kasten(1.1, top - g0 + 0.3, 1.2, R.ashlar, x + 0.2, g0 - 0.5, AQ.z); kasten(1.3, 0.14, 1.4, R.marble, x + 0.2, top - 0.2, AQ.z);
         for (const [w, t, ox, oz] of [[2.2, 0.22, 1.9, -0.9], [2.2, 0.22, 1.9, 0.9], [0.22, 1.8, 0.9, 0], [0.22, 1.8, 2.9, 0]]) kasten(w, 0.75, t, R.ashlar, x + ox, g0 - 0.15, AQ.z + oz);
         d.becken = W.mk(new THREE.PlaneGeometry(1.8, 1.6).rotateX(-Math.PI/2), W.poolMat(0, 0, '#3f8fa4', 0.85, 0.4), g, x + 1.9, g0 + 0.1, AQ.z); d.becken.renderOrder = 2;
-        d.strahl = W.mk(new THREE.PlaneGeometry(1, 0.3).rotateZ(-Math.PI/2), W.flowMat(1.5, 1, 1.6, 0.85), g, x + 0.95, g0, AQ.z); d.strahl.castShadow = false; d.strahl.visible = false; }
+        /* Ausguss: eine kurze Rinne aus dem Turm, aus der das Wasser ins Becken fällt */
+        const top2 = top - 0.06; W.mk(new THREE.BoxGeometry(0.62, 0.08, 0.26), R.ashlar, g, x + 0.95, top2 - 0.04, AQ.z); for (const sz2 of [-1, 1]) W.mk(new THREE.BoxGeometry(0.62, 0.1, 0.05), R.ashlar, g, x + 0.95, top2 + 0.05, AQ.z + sz2*0.105);
+        d.auslauf = W.mk(new THREE.PlaneGeometry(0.62, 0.17).rotateX(-Math.PI/2), W.flowMat(0.8, 0.4, 1.4, 0.9), g, x + 0.95, top2 + 0.012, AQ.z); d.auslauf.castShadow = false; d.auslauf.visible = false;
+        d.strahl = W.mk(new THREE.CylinderGeometry(0.075, 0.1, 1, 12, 1, true).translate(0, -0.5, 0), W.flowMat(1, 1.4, 0, 0.88), g, x + 1.24, top2, AQ.z); d.strahl.castShadow = false; d.strahl.visible = false; d.strahl.renderOrder = 3; d.strahlY = top2; }
       // Pfeiler: volle Länge, sie stecken je nach Höhe tiefer im Boden
       d.hell = R.ashlar.clone(); d.hell.emissive = new THREE.Color(0.5, 0.3, 0.06); d.normal = R.ashlar; d.pf = [];
       for (let i=0;i<AQ.N;i++){ const pg = new THREE.Group(); pg.position.set(d.x(i + 1), 0, AQ.z); g.add(pg);
@@ -87,10 +90,14 @@ export default function(W, K){
       // Rinnen zwischen den Stützen, darin das Wasser
       d.rin = []; for (let i=0;i<=AQ.N;i++){ const rg = new THREE.Group(); g.add(rg); const len = new THREE.Group(); rg.add(len);
         W.mk(new THREE.BoxGeometry(1, 0.18, 0.66).translate(0.5, -0.09, 0), R.ashlar, len); for (const sz2 of [-1, 1]) W.mk(new THREE.BoxGeometry(1, 0.16, 0.1).translate(0.5, 0.08, sz2*0.28), R.ashlar, len);
-        const wa = W.mk(new THREE.PlaneGeometry(1, 0.46).rotateX(-Math.PI/2).translate(0.5, 0.07, 0), W.flowMat(1.6, 0.6, 1.3, 0.9), rg); wa.castShadow = false; wa.visible = false; d.rin.push({ g:rg, len, wa }); }
+        const wa = W.mk(new THREE.PlaneGeometry(1, 0.46).rotateX(-Math.PI/2).translate(0.5, 0.11, 0), W.flowMat(1.6, 0.6, 1.3, 0.9), rg); wa.castShadow = false; wa.visible = false; d.rin.push({ g:rg, len, wa }); }
       // Spritzer
       { const N = 60, pos = new Float32Array(N*3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         d.sp = new THREE.Points(geo, new THREE.PointsMaterial({ map:W.softTex, color:0xbfe6f4, size:0.22, transparent:true, opacity:0, depthWrite:false })); d.sp.frustumCulled = false; g.add(d.sp); d.spP = pos; d.spV = []; for (let i=0;i<N;i++) d.spV.push([0, 0, 0, 0]); }
+      // Schaum an der Spitze des Wassers: So sieht man, wo das Wasser gerade ist
+      { const N = 18, pos = new Float32Array(N*3), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        d.schaum = new THREE.Points(geo, new THREE.PointsMaterial({ map:W.softTex, color:0xeaf8ff, size:0.16, transparent:true, opacity:0.95, depthWrite:false })); d.schaum.frustumCulled = false; d.schaum.visible = false; g.add(d.schaum); d.schP = pos;
+        d.schR = []; const rr = W.mulberry32(5); for (let i=0;i<N;i++) d.schR.push([rr(), rr(), rr()]); }
       // ein paar Quader und eine Leiter: es ist eine Baustelle
       for (const [x, z, ry] of [[-127, -14.6, 0.3], [-126.1, -14.3, -0.2], [-126.5, -14.5, 0.9], [-120, -14.2, 0.1]]){ const b = W.mk(W.boxUV(0.7, 0.42, 0.45, 1.4), R.ashlar, g, x, W.groundH(x, z) + 0.2 + (ry > 0.8 ? 0.42 : 0), z); b.rotation.y = ry; }
       g.visible = false; },
@@ -100,7 +107,7 @@ export default function(W, K){
       for (const [o, i, m] of d.gruen){ o.setMatrixAt(i, weg ? d.null : m); o.instanceMatrix.needsUpdate = true; } },
     start(S){ const d = this.d; d.g.visible = true; this.raeume(true); this.n = (this.n || 0) + 1; const rr = W.mulberry32(17 + this.n*7), h = [];
       for (let i=0;i<AQ.N;i++){ let v; do { v = 1 + Math.floor(rr()*8); } while (v === AQ.QU - 1 - i); h.push(v); }
-      this.s = { h, wahl:0, phase:'bau', fluss:0, stopp:-1, grund:'', versuche:0, tf:0, zieh:false, tsp:9 };
+      this.s = { h, wahl:0, phase:'bau', fluss:0, stopp:-1, grund:'', versuche:0, tf:0, zieh:false, tsp:9, ck:0, tfe:0, fx:d.x(0), fy:d.y(AQ.QU) };
       S.kamera([-124.3, d.g0 + 3.1, -4.2], [-124.3, d.g0 + 2.75, AQ.z], 0, 66);
       S.text('Das Wasser soll von der Quelle bis zum Brunnen fliessen. Zieh die Pfeiler höher oder tiefer: Jeder muss eine Stufe tiefer sein als der vorherige.');
       S.knopf('tief', '▼ Tiefer', { taste:'ArrowDown' }, () => this.setze(S, this.s.wahl, this.s.h[this.s.wahl] - 1));
@@ -111,7 +118,7 @@ export default function(W, K){
       v = Math.max(0, Math.min(9, v)); if (s.h[i] !== v){ s.h[i] = v; S.ton('klack', 0.5); } s.wahl = i; },
     los(S){ const s = this.s; if (s.phase === 'fertig' || s.phase === 'fliesst') return; const L = this.stufen(); s.stopp = -1; s.grund = '';
       for (let i=0;i<L.length - 1;i++){ const dd = L[i] - L[i + 1]; if (dd < 0){ s.stopp = i; s.grund = 'auf'; break; } if (dd === 0){ s.stopp = i; s.grund = 'flach'; break; } if (dd > 1){ s.stopp = i; s.grund = 'steil'; break; } }
-      s.phase = 'fliesst'; s.fluss = 0; s.versuche++; S.text('Das Wasser fliesst los …'); S.ton('wusch'); },
+      s.phase = 'fliesst'; s.fluss = 0; s.tfe = 0; s.fx = this.d.x(0); s.fy = this.d.y(AQ.QU); s.versuche++; S.text('Das Wasser fliesst los … Die Kamera fliegt mit.'); S.ton('wusch'); },
     zeig(S, e){ const s = this.s, d = this.d; if (s.phase === 'fertig') return;
       if (e.typ === 'ab'){ const h = S.treffer(e.nx, e.ny, d.pf.map(p => p.g)); s.zieh = false; if (h){ let o = h.object; while (o && o.userData.pf === undefined) o = o.parent; if (o){ s.wahl = o.userData.pf; s.zieh = true; if (s.phase !== 'bau') this.setze(S, s.wahl, s.h[s.wahl]); } } }
       if ((e.typ === 'zieh' && e.unten && s.zieh) || (e.typ === 'ab' && s.zieh)){ const r = S.strahl(e.nx, e.ny).ray; if (Math.abs(r.direction.z) > 1e-4){ const k = (AQ.z - r.origin.z)/r.direction.z, y = r.origin.y + r.direction.y*k; if (e.typ === 'zieh') this.setze(S, s.wahl, Math.round((y - d.g0 - AQ.sockel)/AQ.stufe)); } }
@@ -133,11 +140,26 @@ export default function(W, K){
             S.text(s.grund === 'auf' ? 'Halt! Nach ' + wo + ' geht die Leitung bergauf. Wasser fliesst nicht nach oben! Mach den nächsten Pfeiler tiefer.'
               : s.grund === 'flach' ? 'Nach ' + wo + ' ist die Leitung ganz flach. Das Wasser bleibt stehen. Jeder Pfeiler muss eine Stufe tiefer sein.'
               : 'Nach ' + wo + ' geht es zu steil hinunter. Das Wasser schiesst über den Rand! Mach den nächsten Pfeiler nur eine Stufe tiefer.'); } } }
-      if (s.phase === 'fertig'){ s.tf += dt; const x = d.x(nS) + 0.95, y0 = d.g0 + 0.15, y1 = d.y(AQ.ST) - 0.05; d.strahl.position.set(x, (y0 + y1)/2, AQ.z); d.strahl.scale.set(1, y1 - y0, 1);
+      if (s.phase === 'fertig'){ s.tf += dt; const x = d.x(nS) + 1.24, y0 = d.becken.position.y, y1 = d.strahlY; d.auslauf.visible = true; d.strahl.position.set(x, y1, AQ.z); d.strahl.scale.set(1, Math.max(0.05, y1 - y0), 1); d.strahl.material.map.offset.y = t*2.2;
         d.becken.position.y = d.g0 + 0.1 + Math.min(0.45, s.tf*0.14); if (s.tf > 0.4 && s.tf < 0.5) this.spritz(x + 0.4, y0 + 0.3, AQ.z, 0.7);
         if (s.tf > 2.6) S.fertig({ sterne:s.versuche <= 1 ? 3 : s.versuche <= 3 ? 2 : 1, titel:'Wasser für die Stadt!', text:'Die Leitung hat überall ein kleines Gefälle, und das Wasser fliesst bis zum Brunnen' + (s.versuche <= 1 ? ' – gleich beim ersten Versuch!' : ' (' + s.versuche + ' Versuche).'),
           merke:'Ein Aquädukt braucht keine Pumpe. Die Leitung fällt von der Quelle bis in die Stadt ganz gleichmässig ein wenig ab, so fliesst das Wasser von selbst. Die Römer bauten solche Leitungen über viele Kilometer.' }); }
-      else { d.strahl.visible = false; d.becken.position.y = d.g0 + 0.1; }
+      else { d.strahl.visible = d.auslauf.visible = false; d.becken.position.y = d.g0 + 0.1; }
+      // Wo ist die Spitze des Wassers? Dort schäumt es, und die Kamera fliegt ihr nach
+      { const f = Math.max(0, Math.min(s.fluss, nS - 0.001)), i = Math.floor(f), u = f - i, ax = d.x(i) + (i === 0 ? 0.2 : 0), ay = top(i), bx = d.x(i + 1), by = top(i + 1);
+        const fx = ax + (bx - ax)*u, fy = ay + (by - ay)*u, k = Math.min(1, dt*4); s.fx += (fx - s.fx)*k; s.fy += (fy - s.fy)*k;
+        const laeuft = s.phase === 'fliesst' && s.fluss > 0.02; d.schaum.visible = laeuft || (s.phase === 'fehler' && s.grund === 'flach' && s.tfe < 1.2);
+        if (d.schaum.visible){ const sl = Math.atan2(by - ay, bx - ax), c = Math.cos(sl), sn = Math.sin(sl);
+          for (let j=0;j<d.schR.length;j++){ const r = d.schR[j], w = Math.sin(t*9 + r[0]*20), back = r[1]*0.35;
+            d.schP[j*3] = fx - back*c; d.schP[j*3 + 1] = fy - back*sn + 0.13 + 0.05*Math.abs(w)*(1 - r[1]); d.schP[j*3 + 2] = AQ.z + (r[2] - 0.5)*0.42; }
+          d.schaum.geometry.attributes.position.needsUpdate = true; }
+        if (s.phase === 'fehler') s.tfe += dt;
+        const mit = s.phase === 'fliesst' || (s.phase === 'fehler' && s.tfe < 3.2) || s.phase === 'fertig';
+        s.ck += ((mit ? 1 : 0) - s.ck)*Math.min(1, dt*(mit ? 2.4 : 1.6)); const e = s.ck*s.ck*(3 - 2*s.ck);
+        /* am Ziel schaut die Kamera auf den Brunnen, der sich füllt */
+        const fe = s.phase === 'fertig', bx2 = d.x(nS), zx = s.fx, zy = s.fy;
+        const O = [-124.3, d.g0 + 3.1, -4.2], OL = [-124.3, d.g0 + 2.75, AQ.z], C = fe ? [bx2 + 0.2, d.g0 + 2.1, AQ.z + 3.6] : [zx - 2.5, zy + 2.0, AQ.z + 3.1], CL = fe ? [bx2 + 1.45, d.g0 + 0.8, AQ.z] : [zx + 1.1, zy - 0.3, AQ.z];
+        S.kamera([O[0] + (C[0] - O[0])*e, O[1] + (C[1] - O[1])*e, O[2] + (C[2] - O[2])*e], [OL[0] + (CL[0] - OL[0])*e, OL[1] + (CL[1] - OL[1])*e, OL[2] + (CL[2] - OL[2])*e]); }
       // Spritzer fallen
       s.tsp += dt; if (s.tsp < 1.6){ for (let i=0;i<d.spV.length;i++){ const v = d.spV[i]; v[1] -= 6*dt; d.spP[i*3] += v[0]*dt; d.spP[i*3 + 1] += v[1]*dt; d.spP[i*3 + 2] += v[2]*dt; } d.sp.geometry.attributes.position.needsUpdate = true; d.sp.material.opacity = Math.max(0, 0.9 - s.tsp*0.6); } else d.sp.material.opacity = 0;
       // Schildchen mit den Stufen
