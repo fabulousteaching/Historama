@@ -6045,7 +6045,7 @@ function amphiW(x, z){ const A = AMPHI, dx = Math.abs(x - A.x), dz = Math.abs(z 
 function amPt(w, a){ return [AMPHI.x + (AMPHI.ax + w)*Math.cos(a), AMPHI.z + (AMPHI.az + w)*Math.sin(a)]; }
 function amN(w, a){ const ex = (AMPHI.az + w)*Math.cos(a), ez = (AMPHI.ax + w)*Math.sin(a), l = Math.hypot(ex, ez); return [ex/l, ez/l]; }   // nach aussen
 /* Masse des Querschnitts (Höhen über dem Boden der Arena) */
-const AMK = { NB:48, POD:2.3, BRU:3.05, WEG0:2.35, WEG1:4.25, WEGY:3.56, TD:0.7, TH:0.42,
+const AMK = { TORH:2.15, NB:48, POD:2.3, BRU:3.05, WEG0:2.35, WEG1:4.25, WEGY:3.56, TD:0.7, TH:0.42,
   R1:{ w:4.25, y:4.70, n:4 },        // Ränge der Ritter
   R2:{ w:7.05, y:6.90, n:3 },        // Ränge der Bürger
   GAL:{ w:9.15, y:8.50 },            // Galerie unter dem Säulengang
@@ -6072,9 +6072,11 @@ function amSweep(prof, o){
   if (o.bays) for (const i of o.bays) cols.push([AMT.edge(i), AMT.edge(i + 1), prof]);
   else { const n = K.NB*2; for (let j=0;j<n;j++){ let p = AMT.at(j/n*AMT.total), q = j === n - 1 ? TAU : AMT.at((j + 1)/n*AMT.total); const cut = [p, q];
       if (o.gateProf !== undefined) for (const g of AMG) for (const sd of [-1, 1]){ let b = ((g.a + sd*g.da) % TAU + TAU) % TAU; if (b > p + 1e-6 && b < q - 1e-6) cut.push(b); }
+      for (const h of (o.holes || [])) for (const sd of [-1, 1]){ let b = ((h.a + sd*h.da) % TAU + TAU) % TAU; if (b > p + 1e-6 && b < q - 1e-6) cut.push(b); }
       cut.sort((u, v) => u - v);
-      for (let k=0;k<cut.length - 1;k++){ const m = (cut[k] + cut[k + 1])/2, pf = o.gateProf !== undefined && amGateAt(m) ? o.gateProf : prof; if (pf) cols.push([cut[k], cut[k + 1], pf]); } } }
-  for (let [a0, a1, pf] of cols){ if (a1 < a0) a1 += TAU; let v = 0; const u0 = AMT.len(a0), u1 = u0 + ((AMT.len(a1 % TAU) - u0) % AMT.total + AMT.total) % AMT.total;
+      for (let k=0;k<cut.length - 1;k++){ const m = (cut[k] + cut[k + 1])/2, h = (o.holes || []).find(h => amDa(m, h.a) < h.da);
+        const pf = h ? h.prof : o.gateProf !== undefined && amGateAt(m) ? o.gateProf : prof; if (pf) cols.push([cut[k], cut[k + 1], pf]); } } }
+  for (let [a0, a1, pf] of cols){ if (a1 < a0) a1 += TAU; let v = pf.v0 || 0;   /* v0: das Profil beginnt weiter oben (die Bemalung läuft durch) */ const u0 = AMT.len(a0), u1 = u0 + ((AMT.len(a1 % TAU) - u0) % AMT.total + AMT.total) % AMT.total;
     for (let k=0;k<pf.length - 1;k++){ const [w0, h0] = pf[k], [w1, h1] = pf[k + 1], dw = w1 - w0, dy = h1 - h0, L = Math.hypot(dw, dy); if (L < 1e-6) continue;
       const nw = -dy/L, ny = dw/L, b = pos.length/3;
       for (const [a, uu] of [[a0, u0], [a1, u1]]) for (const [w, h, vv] of [[w0, h0, v], [w1, h1, v + L]]){ const ca = Math.cos(a), sa = Math.sin(a), ex = (A.az + w)*ca, ez = (A.ax + w)*sa, el = Math.hypot(ex, ez);
@@ -6183,7 +6185,9 @@ function buildAmphitheater(){
       x.strokeStyle = '#e6c88a'; x.lineWidth = 4; x.strokeRect(20, 50, W - 40, H - 126); x.fillStyle = '#efe8da'; x.fillRect(0, 34, 8, H - 92); x.fillRect(W - 8, 34, 8, H - 92);
       for (let i=0;i<2500;i++){ x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'; x.fillRect(r()*W, r()*H, 2, 2); } });
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO;
-    add(amSweep([[0, -0.4], [0, K.BRU]], { y0:g0, tile:K.BRU + 0.4, rep:30 }), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), innen, false); }
+    const ueber = [[0, AMK.TORH], [0, K.BRU]]; ueber.v0 = AMK.TORH + 0.4;   /* über den grossen Toren bleibt nur der Streifen oberhalb der Öffnung */
+    const loch = a => ({ a, da:1.3/Math.hypot(A.ax*Math.sin(a), A.az*Math.cos(a)), prof:ueber });
+    add(amSweep([[0, -0.4], [0, K.BRU]], { y0:g0, tile:K.BRU + 0.4, rep:30, holes:[loch(AMT.bay(36)), loch(AMT.bay(12))] }), new THREE.MeshStandardMaterial({ map:t, roughness:0.85 }), innen, false); }
   /* Podium der Senatoren mit zwei breiten Stufen, dahinter der Umgang */
   add(amSweep([[0, K.BRU], [0.25, K.BRU], [0.25, K.POD], [0.95, K.POD], [0.95, K.POD + K.TH], [1.65, K.POD + K.TH], [1.65, K.POD + 2*K.TH], [K.WEG0, K.POD + 2*K.TH], [K.WEG0, K.WEGY], [K.WEG1, K.WEGY]], { y0:g0, us:1.6 }), R.marble, innen);
   /* Ränge der Ritter und der Bürger, zuoberst die Galerie; in den Toren fehlen die Brüstung und die beiden untersten Stufen */
@@ -6278,11 +6282,21 @@ function buildAmphitheater(){
 
   // ---------- Die Tore der Arena ----------
   /* An den beiden Enden die grossen Tore für die Gladiatoren, dazwischen kleine Gitter: dahinter warten die Tiere */
-  const kaefige = [];
+  const kaefige = [], tore = {};
   for (const [bay, gross] of [[36, 1], [12, 1], [6, 0], [18, 0], [30, 0], [42, 0]]){ const a = AMT.bay(bay), [x, z] = amPt(0, a), [nx, nz] = amN(0, a), tg = new THREE.Group(); tg.position.set(x, g0, z); tg.rotation.y = Math.atan2(-nx, -nz); innen.add(tg);
-    if (gross){ wbox(tg, 2.5, 2.15, 0.08, holz, 0, 0, 0.05, 0, 1.2); mk(new THREE.BoxGeometry(0.05, 2.15, 0.1), dunkel, tg, 0, 1.08, 0.06);
-      for (const sx of [-1, 1]){ wbox(tg, 0.3, 2.35, 0.2, R.marble, sx*1.4, 0, 0.06, 0, 3); for (const y of [0.5, 1.6]) mk(new THREE.BoxGeometry(1.1, 0.09, 0.03), METAL.iron(), tg, sx*0.62, y, 0.1); }
-      wbox(tg, 3.3, 0.3, 0.24, R.marble, 0, 2.15, 0.06, 0, 3); }
+    if (gross){ const fl = [];
+      /* Hinter dem Tor ein dunkler Gang unter den Rängen: Durch ihn kommen Kämpfer und Tiere in die Arena */
+      /* je tiefer hinein, desto dunkler (Farbverlauf in den Ecken), damit der Gang auch bei Sonne dunkel wirkt */
+      /* Der Gang endet vor der Zuschauertreppe (4.1 m tief) */
+      const gang = mk(vcolors(new THREE.BoxGeometry(2.6, 2.2, 4.1, 1, 1, 3), (x, y, z, c) => c.set('#6a5a4a').multiplyScalar(0.05 + 0.5*sstep(-2.05, 1.8, z)*(0.55 + 0.45*(y + 1.1)/2.2)), 5),
+        M('#ffffff', { tex:'stonewall', rep:2, side:THREE.BackSide, vertexColors:true }), tg, 0, 1.12, -2.05); gang.receiveShadow = true;
+      mk(new THREE.PlaneGeometry(2.6, 2.2), M('#050403', { tex:null, roughness:1 }), tg, 0, 1.12, -4.0);
+      /* Zwei Torflügel aus Holz mit Eisenbändern, sie schwingen in den Gang hinein auf (tore[bay].auf(0 bis 1)) */
+      for (const sx of [-1, 1]){ const lf = new THREE.Group(); lf.position.set(sx*1.25, 0, 0.05); tg.add(lf); fl.push(lf);
+        wbox(lf, 1.25, 2.15, 0.08, holz, -sx*0.625, 0, 0, 0, 1.2); for (const y of [0.5, 1.6]) mk(new THREE.BoxGeometry(1.1, 0.09, 0.03), METAL.iron(), lf, -sx*0.63, y, 0.05);
+        wbox(tg, 0.3, 2.35, 0.2, R.marble, sx*1.4, 0, 0.06, 0, 3); }
+      wbox(tg, 3.3, 0.3, 0.24, R.marble, 0, 2.15, 0.06, 0, 3);
+      tore[bay] = { a, x:x - A.x, z:z - A.z, auf:k => { fl[0].rotation.y = k*1.45; fl[1].rotation.y = -k*1.45; } }; }
     else { mk(new THREE.BoxGeometry(1.3, 1.45, 0.05), dunkel, tg, 0, 0.72, 0.03).castShadow = false; const gt = new THREE.Group(); tg.add(gt); const bars = [];
       for (let k=0;k<7;k++) bars.push(xf(new THREE.CylinderGeometry(0.018, 0.018, 1.45, 5), -0.6 + k*0.2, 0.72, 0.07)); for (const y of [0.25, 1.2]) bars.push(xf(new THREE.BoxGeometry(1.3, 0.04, 0.03), 0, y, 0.07));
       bake(gt, METAL.iron(), bars).castShadow = false; for (const sx of [-1, 1]) wbox(tg, 0.18, 1.6, 0.14, R.marble, sx*0.74, 0, 0.05, 0, 3); wbox(tg, 1.66, 0.18, 0.16, R.marble, 0, 1.45, 0.05, 0, 3);
@@ -6411,7 +6425,7 @@ function buildAmphitheater(){
   // ---------- Die Vorführung ----------
   /* Die Bühne liegt in der Mitte der Arena. Jede Vorführung meldet in jedem Bild: jubel (0 bis 1), blick (wohin der Kaiser schaut), zeichen (0 bis 1: das Volk hebt die Hand) und gnade (0 bis 1: der Kaiser gibt sein Zeichen). */
   const buehne = new THREE.Group(); buehne.position.set(A.x, g0 + 0.02, A.z); innen.add(buehne);
-  Object.assign(AMX, { kaiser, volk, kaefige, buehne, R, schau:null, alle:{} });
+  Object.assign(AMX, { kaiser, volk, kaefige, tore, buehne, R, schau:null, alle:{} });
   let jubel = 0.1, zeichen = 0;
   anims.push((t, dt) => {
     const drin = amphiW(player.x, player.z) < A.W + 7 || camera.position.y > g0 + K.TOP;   /* von oben (Kamera über der Mauerkrone) sieht man hinein */
@@ -6559,7 +6573,7 @@ function amTierhetze(X){
   p.root.add(schild);
   const spiess = fist(makeSpear('iron', 2.1), p.arms[1].hand, 0.72);
   // ----- Zwei Wärter halten die Tiger an Ketten -----
-  const waerter = [{ skin:'#a87050', hair:'#2b1d12', cloth:'#7a6a4a' }, { skin:'#c48f6c', hair:'#5a3a22', cloth:'#8a5a3a' }].map(o => { const w = makePerson(Object.assign({ sandals:true }, o)); g.add(w.root); return { p:w, x:0, z:0, yaw:0, d:0, lx:null, lz:null }; });
+  const waerter = [{ skin:'#a87050', hair:'#2b1d12', cloth:'#7a6a4a' }, { skin:'#c48f6c', hair:'#5a3a22', cloth:'#8a5a3a' }].map(o => { const w = makePerson(Object.assign({ sandals:true }, o)); g.add(w.root); return { p:w, x:0, z:0, yaw:0, d:0, lx:null, lz:null, px:0, pz:0, sd:1 }; });
   const LK = 4.1, NL = 46, glied = new THREE.TorusGeometry(0.028, 0.0065, 5, 10).scale(1, 1.6, 1), kettM = METAL.iron();
   const ketten = [0, 1].map(() => { const im = new THREE.InstancedMesh(glied, kettM, NL); im.castShadow = true; im.frustumCulled = false; g.add(im); return im; });
   /* Kette von a (Hand des Wärters) nach b (Halsband), beides in Bühnen-Koordinaten. Ist sie locker, hängt sie durch und liegt notfalls auf dem Boden. */
@@ -6591,28 +6605,35 @@ function amTierhetze(X){
     st.x = pos.x; st.z = pos.z; st.da = true; a.position.set(pos.x, 0, pos.z); a.rotation.y = st.yaw;
     animalPose(a.userData.rig, t, Object.assign({ walk:Math.min(1, st.v/1.0), run:Math.max(0, Math.min(1, (st.v - 1.9)/1.6)), graze:false, look:0 }, o.pose)); };
   // ----- Der Ablauf (T Sekunden). Kämpfer bei G0, Tiger und Wärter nördlich davon. -----
-  const T = 44, G0 = [-0.6, -3.0], T1r = [-2.5, -10.6], T2r = [1.9, -10.9], W1 = [-2.8, -12.4], W1b = [-2.2, -8.2], W2 = [2.2, -12.6], W2b = [1.3, -8.3];
-  const K = L => L.map(([t, q]) => [t, q[0], q[1]]);
-  const KT1 = K([[0, T1r], [4.8, T1r], [7.5, [-1.8, -6.6]], [8.6, [-2.4, -6.3]], [9.5, [-1.15, -4.25]], [10.9, [-1.15, -4.25]], [12.0, [-2.0, -6.4]], [13.0, [-2.6, -6.8]], [18.6, [-2.4, -6.6]],
-    [19.3, [-1.9, -5.6]], [19.9, [-2.0, -6.2]], [21.0, [-2.7, -6.2]], [23.4, [-2.3, -6.8]], [25.8, [-2.5, -9.0]], [27.6, T1r], [T, T1r]]);
-  const KW1 = K([[0, W1], [5.0, W1], [7.4, W1b], [24.0, W1b], [26.4, [-2.7, -11.2]], [27.8, W1], [T, W1]]);
-  const KT2 = K([[0, T2r], [5.3, T2r], [8.0, [1.4, -6.9]], [10.0, [2.1, -6.5]], [11.6, [1.3, -6.7]], [13.2, [0.75, -5.9]], [14.2, [0.75, -5.9]], [15.1, [0.15, -4.15]], [15.6, [0.4, -4.7]], [17.2, [1.5, -6.6]],
-    [21.6, [1.7, -6.3]], [22.4, [0.9, -5.4]], [23.0, [1.3, -6.2]], [24.2, [1.6, -6.8]], [26.0, [1.8, -9.2]], [27.8, T2r], [T, T2r]]);
-  const KW2 = K([[0, W2], [5.5, W2], [7.6, W2b], [13.6, W2b], [14.1, [1.1, -7.6]], [15.3, [1.3, -8.1]], [17.0, [1.4, -8.4]], [17.8, W2b], [24.2, W2b], [26.5, [2.1, -11.3]], [28.0, W2], [T, W2]]);
+  /* Zuerst öffnet sich das grosse Nordtor: Die Wärter führen die Tiger an der Kette aus dem dunklen Gang herein (DE Sekunden). Danach der Kampf,
+     am Schluss führen sie die Tiger wieder hinaus und das Tor schliesst sich. */
+  const T = 53.5, DE = 6.5, G0 = [-0.6, -3.0], T1r = [-2.5, -10.6], T2r = [1.9, -10.9], W1 = [-2.8, -12.4], W1b = [-2.2, -8.2], W2 = [2.2, -12.6], W2b = [1.3, -8.3];
+  const tor = X.tore[36];
+  const IN1 = [-0.5, -17.4], G1 = [-0.35, -14.0], M1 = [-1.5, -11.9], IW1 = [-0.5, -18.65], GW1 = [-0.85, -15.2], MW1 = [-1.9, -13.4];   /* im Gang, unter dem Tor, auf dem Weg zum Platz */
+  const IN2 = [0.55, -17.4], G2 = [0.4, -14.0], M2 = [1.3, -12.1], IW2 = [0.55, -18.65], GW2 = [0.85, -15.2], MW2 = [1.75, -13.6];
+  const K = L => L.map(([t, q]) => [t, q[0], q[1]]), sh = L => L.map(([t, q]) => [t + DE, q]);
+  const KT1 = K([[0, IN1], [1.6, IN1], [5.4, G1], [7.2, M1], [8.8, T1r], ...sh([[4.8, T1r], [7.5, [-1.8, -6.6]], [8.6, [-2.4, -6.3]], [9.5, [-1.15, -4.25]], [10.9, [-1.15, -4.25]], [12.0, [-2.0, -6.4]], [13.0, [-2.6, -6.8]], [18.6, [-2.4, -6.6]],
+    [19.3, [-1.9, -5.6]], [19.9, [-2.0, -6.2]], [21.0, [-2.7, -6.2]], [23.4, [-2.3, -6.8]], [25.8, [-2.5, -9.0]], [27.6, T1r]]), [43.8, T1r], [45.4, M1], [47.0, G1], [49.8, IN1], [T, IN1]]);
+  const KW1 = K([[0, IW1], [1.6, IW1], [5.8, GW1], [7.6, MW1], [9.2, W1], ...sh([[11.5 - DE, W1], [7.4, W1b], [24.0, W1b], [26.4, [-2.7, -11.2]], [27.8, W1]]), [43.2, W1], [45.6, GW1], [48.6, IW1], [T, IW1]]);
+  const KT2 = K([[0, IN2], [2.6, IN2], [6.4, G2], [8.2, M2], [9.8, T2r], ...sh([[5.3, T2r], [8.0, [1.4, -6.9]], [10.0, [2.1, -6.5]], [11.6, [1.3, -6.7]], [13.2, [0.75, -5.9]], [14.2, [0.75, -5.9]], [15.1, [0.15, -4.15]], [15.6, [0.4, -4.7]], [17.2, [1.5, -6.6]],
+    [21.6, [1.7, -6.3]], [22.4, [0.9, -5.4]], [23.0, [1.3, -6.2]], [24.2, [1.6, -6.8]], [26.0, [1.8, -9.2]], [27.8, T2r]]), [44.8, T2r], [46.4, M2], [48.0, G2], [50.8, IN2], [T, IN2]]);
+  const KW2 = K([[0, IW2], [2.6, IW2], [6.8, GW2], [8.6, MW2], [10.2, W2], ...sh([[5.5, W2], [7.6, W2b], [13.6, W2b], [14.1, [1.1, -7.6]], [15.3, [1.3, -8.1]], [17.0, [1.4, -8.4]], [17.8, W2b], [24.2, W2b], [26.5, [2.1, -11.3]], [28.0, W2]]), [44.2, W2], [46.6, GW2], [49.6, IW2], [T, IW2]]);
   const sT = [neu(), neu()], GP = new THREE.Vector3(), TP = [new THREE.Vector3(), new THREE.Vector3()];
   let vy = Math.PI;
-  const tick = (t, dt) => { const k = Math.min(1, dt*8), ph = t % T; g.updateWorldMatrix(true, false);
+  const tick = (t, dt) => { const k = Math.min(1, dt*8), ph = t % T, c = ph - DE; g.updateWorldMatrix(true, false);
+    tor.auf(sstep(0.6, 2.0, ph)*(1 - sstep(10.6, 12.0, ph)) + sstep(42.4, 43.8, ph)*(1 - sstep(51.2, 52.6, ph)));
     // ----- der Kämpfer: Stand, Wegschieben beim Aufprall, Schritt zur Seite -----
-    const push = 0.3*sstep(15.0, 15.35, ph)*(1 - sstep(16.8, 17.8, ph)), side = -0.4*sstep(22.0, 22.35, ph)*(1 - sstep(23.5, 24.5, ph));
+    const push = 0.3*sstep(15.0, 15.35, c)*(1 - sstep(16.8, 17.8, c)), side = -0.4*sstep(22.0, 22.35, c)*(1 - sstep(23.5, 24.5, c));
     GP.set(G0[0] + side, 0, G0[1] + push);
     // ----- die Tiger -----
-    const liegt1 = 1 - sstep(4.4, 5.0, ph) + sstep(27.8, 28.6, ph), liegt2 = 1 - sstep(4.9, 5.5, ph) + sstep(28.0, 28.8, ph);
-    const auf = sstep(9.6, 9.95, ph)*(1 - sstep(10.75, 11.1, ph));          /* Tiger 1 richtet sich auf und schlägt mit den Pranken */
-    const duck = sstep(13.3, 13.8, ph)*(1 - sstep(14.1, 14.25, ph)), sp = Math.max(0, Math.min(1, (ph - 14.2)/0.9)), fl = ph > 14.2 && ph < 15.1;   /* Tiger 2 duckt sich und springt */
-    const lande = sstep(15.05, 15.2, ph)*(1 - sstep(15.6, 16.2, ph));
+    const liegt1 = sstep(27.8, 28.6, c)*(1 - sstep(42.6, 43.2, ph)), liegt2 = sstep(28.0, 28.8, c)*(1 - sstep(43.4, 44.0, ph));   /* nach dem Kampf legen sie sich hin, vor dem Hinausgehen stehen sie auf */
+    const auf = sstep(9.6, 9.95, c)*(1 - sstep(10.75, 11.1, c));          /* Tiger 1 richtet sich auf und schlägt mit den Pranken */
+    const duck = sstep(13.3, 13.8, c)*(1 - sstep(14.1, 14.25, c)), sp = Math.max(0, Math.min(1, (c - 14.2)/0.9)), fl = c > 14.2 && c < 15.1;   /* Tiger 2 duckt sich und springt */
+    const lande = sstep(15.05, 15.2, c)*(1 - sstep(15.6, 16.2, c));
     bahn(KT1, ph, TP[0]); bahn(KT2, ph, TP[1]);
-    tiger.forEach((a, i) => { const rg = a.userData.rig, fest = i ? ph > 13 && ph < 17.5 || ph > 21.8 && ph < 26 : ph > 9.2 && ph < 13 || ph > 18.8 && ph < 26;
-      lauf(a, sT[i], TP[i], t, dt, { blick:GP, fest, dreh:6, pose:{ lie:Math.min(1, i ? liegt2 : liegt1) + (i ? duck*0.4 + lande*0.25 : 0), look:0 } });
+    tiger.forEach((a, i) => { const rg = a.userData.rig, fest = i ? c > 13 && c < 17.5 || c > 21.8 && c < 26 : c > 9.2 && c < 13 || c > 18.8 && c < 26;
+      const umdrehen = TP[i].z > -15.6 || ph > 52.6 || ph < 0.6;   /* im Gang drehen sie sich erst um, wenn das Tor zu ist */
+      lauf(a, sT[i], TP[i], t, dt, { blick:umdrehen ? GP : null, fest, dreh:6, pose:{ lie:Math.min(1, i ? liegt2 : liegt1) + (i ? duck*0.4 + lande*0.25 : 0), look:0 } });
       rg.root.position.z = 0; rg.tail.rotation.x = 0.3 + 0.15*Math.sin(t*1.1 + i);   /* der Schwanz hängt locker nach hinten */
       if (!i && auf > 0){   /* aufrichten: der Körper kippt um die Hüfte nach hinten, die Hinterpfoten bleiben am Boden, die Vorderpranken schlagen durch die Luft */
         const f = 0.85*auf, sw = Math.sin(t*9), ly = rg.sp.legY, lz = rg.sp.legZ[1];
@@ -6629,22 +6650,27 @@ function amTierhetze(X){
     // ----- die Wärter: gehen mit, halten die Kette, lehnen sich zurück, wenn sie straff ist -----
     waerter.forEach((w, i) => { const q = w.p, a = tiger[i], rg = a.userData.rig, N = rg.sp.neck; bahn(i ? KW2 : KW1, ph, PV);
       const mv = w.lx === null ? 0 : Math.hypot(PV.x - w.lx, PV.z - w.lz); w.lx = PV.x; w.lz = PV.z;
-      const zieh = sstep(0.8*LK, LK, w.d), yw = Math.atan2(a.position.x - PV.x, a.position.z - PV.z); w.yaw += Math.atan2(Math.sin(yw - w.yaw), Math.cos(yw - w.yaw))*Math.min(1, dt*4);
+      const geht = mv > 0.003*Math.max(1, dt*60), zieh = sstep(0.8*LK, LK, w.d);
+      const yw = geht ? Math.atan2(PV.x - w.px, PV.z - w.pz) : Math.atan2(a.position.x - PV.x, a.position.z - PV.z); w.px = PV.x; w.pz = PV.z;   /* beim Gehen in Gehrichtung, sonst zum Tiger */
+      w.yaw += Math.atan2(Math.sin(yw - w.yaw), Math.cos(yw - w.yaw))*Math.min(1, dt*4);
       q.root.position.set(PV.x, 0, PV.z); q.root.rotation.y = w.yaw; standPose(q);
-      if (mv > 0.002) walkPose(q, 0, 0, 0.3, false);
-      else { q.legs[0].hip.rotation.x = -0.42*zieh; q.legs[1].hip.rotation.x = 0.28*zieh; q.legs[0].knee.rotation.x = 0.35*zieh; q.legs[1].knee.rotation.x = 0.08*zieh; q.hips.position.y = 0.88 - 0.06*zieh; }
-      q.spine.rotation.x = -0.22*zieh; q.root.updateWorldMatrix(true, true);
-      H.set(0.13, 0.95 - 0.04*zieh, 0.22 - 0.06*zieh); q.root.localToWorld(H); ikWorld(q, 1, H); freeHand(q, 1);   /* hintere Hand an der Hüfte, vordere Hand weiter vorn: dort läuft die Kette durch */
-      H.set(0.03, 1.0 - 0.04*zieh, 0.45 - 0.1*zieh); q.root.localToWorld(H); ikWorld(q, 0, H); freeHand(q, 0);
-      C0.copy(H); g.worldToLocal(C0); a.updateWorldMatrix(true, true); rg.neck.localToWorld(C1.set(0, N.len*0.3 + 0.01, -N.r*1.14)); g.worldToLocal(C1);
+      /* Wo ist der Tiger, vom Wärter aus gesehen? vorn: Kette mit beiden Händen vor dem Körper; hinten (beim Hinausführen): Kette in der Hand auf seiner Seite, sie läuft nach hinten */
+      a.updateWorldMatrix(true, true); rg.neck.localToWorld(C1.set(0, N.len*0.3 + 0.01, -N.r*1.14)); q.root.updateWorldMatrix(true, false); KV.copy(C1); q.root.worldToLocal(KV); KV.y = 0; KV.normalize();
+      if (Math.abs(KV.x) > 0.25) w.sd = Math.sign(KV.x); const sd = w.sd, f = sstep(-0.1, 0.5, KV.z), na = sd > 0 ? 1 : 0;
+      if (geht) walkPose(q, 0, 0, 0.3, false);
+      else { const b = zieh*(2*f - 1); q.legs[0].hip.rotation.x = -0.42*b; q.legs[1].hip.rotation.x = 0.28*b; q.legs[0].knee.rotation.x = 0.35*Math.abs(b); q.legs[1].knee.rotation.x = 0.08*Math.abs(b); q.hips.position.y = 0.88 - 0.06*Math.abs(b); }
+      q.spine.rotation.x = -0.22*zieh*(2*f - 1); q.root.updateWorldMatrix(true, true);   /* bei straffer Kette lehnt er sich zurück (Tiger vorn) oder nach vorn (Tiger hinten) */
+      H.set(-0.02*sd*f - 0.2*sd*(1 - f), 0.96*f + 0.84*(1 - f), 0.24*f + 0.03*(1 - f)); q.root.localToWorld(H); ikWorld(q, 1 - na, H); freeHand(q, 1 - na);
+      H.set(sd*(0.05*f + 0.27*(1 - f)) + KV.x*0.2*f, 1.0*f + 0.88*(1 - f) - 0.04*zieh, (0.42 - 0.1*zieh)*f - 0.1*zieh*(1 - f)); q.root.localToWorld(H); ikWorld(q, na, H); freeHand(q, na);
+      C0.copy(H); g.worldToLocal(C0); g.worldToLocal(C1);
       w.d = kette(ketten[i], C0, C1); rg.neck.localToWorld(H.set(0, N.len*0.6, 0)); LEB.schau(q, H); });
     // ----- der Kämpfer -----
-    const blk = sstep(9.7, 10.0, ph)*(1 - sstep(10.9, 11.3, ph)), brace = sstep(14.35, 14.75, ph)*(1 - sstep(15.9, 16.6, ph));
-    const stoss = Math.max(sstep(19.2, 19.42, ph)*(1 - sstep(19.7, 20.1, ph)), sstep(22.4, 22.62, ph)*(1 - sstep(22.9, 23.3, ph)));
-    const hoch = sstep(28.2, 29.0, ph)*(1 - sstep(36.0, 36.8, ph)), gruss = sstep(0.6, 1.2, ph)*(1 - sstep(2.8, 3.4, ph));
-    const ziel = ph > 13 && ph < 18 || ph > 21 && ph < 24.5 ? 1 : ph > 8 && ph < 13 || ph > 18 && ph < 21 ? 0 : -1;   /* welcher Tiger gerade droht (−1: beide) */
+    const blk = sstep(9.7, 10.0, c)*(1 - sstep(10.9, 11.3, c)), brace = sstep(14.35, 14.75, c)*(1 - sstep(15.9, 16.6, c));
+    const stoss = Math.max(sstep(19.2, 19.42, c)*(1 - sstep(19.7, 20.1, c)), sstep(22.4, 22.62, c)*(1 - sstep(22.9, 23.3, c)));
+    const hoch = sstep(28.2, 29.0, c)*(1 - sstep(36.0, 36.8, c)), gruss = sstep(0.6, 1.2, ph)*(1 - sstep(2.8, 3.4, ph));
+    const ziel = c > 13 && c < 18 || c > 21 && c < 24.5 ? 1 : c > 8 && c < 13 || c > 18 && c < 21 ? 0 : -1;   /* welcher Tiger gerade droht (−1: beide) */
     if (ziel >= 0) TG.copy(tiger[ziel].position); else TG.copy(tiger[0].position).add(tiger[1].position).multiplyScalar(0.5);
-    const zy = hoch > 0.05 ? (ph < 32.5 ? Math.PI/2 : -Math.PI/2) : gruss > 0.05 ? Math.PI/2 : ph > 36.5 || ph < 4.5 ? Math.PI : Math.atan2(TG.x - GP.x, TG.z - GP.z);
+    const zy = hoch > 0.05 ? (c < 32.5 ? Math.PI/2 : -Math.PI/2) : gruss > 0.05 ? Math.PI/2 : Math.atan2(TG.x - GP.x, TG.z - GP.z);   /* sonst schaut er zu den Tigern, auch wenn sie herein- und hinausgehen */
     vy += Math.atan2(Math.sin(zy - vy), Math.cos(zy - vy))*Math.min(1, dt*4);
     const r = p.root; r.position.copy(GP); r.rotation.y = vy;
     stell(gl, stoss*0.8 + brace*0.35, 0); p.hips.position.y -= brace*0.06;
@@ -6660,10 +6686,10 @@ function amTierhetze(X){
     if (zeigt > 0.02){ fk(p.arms[1], -0.8 - zeigt*1.9, 0, 0.3, -0.8 + zeigt*0.6, k); freeHand(p, 1); }
     else { const hb = Math.max(blk, brace); H.set(0.22, 1.02 + stoss*0.12 + hb*0.2, 0.18 + stoss*0.45 - hb*0.1); r.localToWorld(H);   /* der Speer zielt auf den Boden vor dem Tiger; beim Abwehren mit dem Schild hält er ihn hoch */
       C0.copy(GP).sub(TG); C0.y = 0; C0.setLength(1.1).add(TG); C0.y = 0.12; g.localToWorld(C0); D.copy(C0).sub(H).normalize(); D.lerp(C1.set(0, 1, 0), hb*0.75).normalize(); gripAt(p, 1, H, D); }
-    if (zeigt > 0.3 && (ph < 32.5 || gruss > 0.3)){ X.kaiser.em.head.getWorldPosition(C0); LEB.schau(p, C0); } else { C0.copy(TG); C0.y = 0.9; g.localToWorld(C0); LEB.schau(p, C0); }
+    if (zeigt > 0.3 && (c < 32.5 || gruss > 0.3)){ X.kaiser.em.head.getWorldPosition(C0); LEB.schau(p, C0); } else { C0.copy(TG); C0.y = 0.9; g.localToWorld(C0); LEB.schau(p, C0); }
     // ----- Rosenblätter -----
-    { const weg = 1 - sstep(40.5, 42.5, ph);
-      PT.forEach((b, i) => { const u = (ph - b.t0)/b.du; if (u < 0 || ph > 42.6){ M4.makeScale(0, 0, 0); blatt.setMatrixAt(i, M4); return; }
+    { const weg = 1 - sstep(40.5, 42.5, c);
+      PT.forEach((b, i) => { const u = (c - b.t0)/b.du; if (u < 0 || c > 42.6){ M4.makeScale(0, 0, 0); blatt.setMatrixAt(i, M4); return; }
         const lx = GP.x + b.ox, lz = GP.z + b.oz;
         if (u < 1){ const e = 1 - (1 - u)*(1 - u), fl2 = Math.sin(Math.PI*u)*0.14;
           P3.set(b.sx + (lx - b.sx)*e + Math.sin(ph*5.2 + b.ph)*fl2, b.sy + (0.012 - b.sy)*u*u + 1.4*u*(1 - u), b.sz + (lz - b.sz)*e + Math.cos(ph*4.4 + b.ph)*fl2);
@@ -6671,11 +6697,11 @@ function amTierhetze(X){
         else { P3.set(lx, 0.012, lz); Q.setFromEuler(E.set(-Math.PI/2, 0, b.ph)); }
         M4.compose(P3, Q, S3.setScalar(weg)); blatt.setMatrixAt(i, M4); });
       blatt.instanceMatrix.needsUpdate = true; }
-    const j = Math.max(blk, sstep(14.8, 15.2, ph)*(1 - sstep(16.5, 17.5, ph)), stoss, hoch);
-    BL.copy(ziel >= 0 ? tiger[ziel].position : GP); BL.y = 0.9; g.localToWorld(BL);
+    const j = Math.max(blk, sstep(14.8, 15.2, c)*(1 - sstep(16.5, 17.5, c)), stoss, hoch, 0.55*sstep(4.4, 5.4, ph)*(1 - sstep(7.5, 9, ph)));   /* Raunen, wenn die Tiger hereinkommen */
+    BL.copy(ph < 11 || ph > 43 ? TG : ziel >= 0 ? tiger[ziel].position : GP); BL.y = 0.9; g.localToWorld(BL);
     return { jubel:0.18 + 0.82*j, zeichen:0, gnade:0, blick:BL };
   };
-  return { id:'tiere', g, tick };
+  return { id:'tiere', g, tick, aus(){ tor.auf(0); } };
 }
 /* ---------- Vorführung: Seekampf ---------- */
 /* Ein kleines Kriegsschiff für die Arena (Bug nach +z, y = 0 ist die Wasserlinie): flacher Rumpf mit farbigem Band, Rammsporn aus Bronze, aufgemaltes Auge am Bug,
