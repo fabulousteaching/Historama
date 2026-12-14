@@ -3680,7 +3680,7 @@ const DECKS = [];
    Leute und Tiere bleiben so am Boden. Hindernisse mit y0/y1 gelten nur auf dieser Höhe. */
 const ETAGE = { y:null };
 function onDeck(x, z, ref){ let best = null;
-  for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z); if (y !== null) return y; continue; }
+  for (const d of DECKS){ if (d.fn){ const y = d.fn(x, z, ref); if (y !== null) return y; continue; }
     if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1){   /* die Kanten gehören dazu: zwischen zwei Flächen, die aneinanderstossen, bleibt so kein Spalt */
       let h = d.y; if (d.ramp){ const r = d.ramp, u = Math.max(0, Math.min(1, ((r.axis === 'x' ? x : z) - r.a0)/(r.a1 - r.a0))); h = r.y0 + (r.y1 - r.y0)*u; }
       if (!d.lv) return h;
@@ -4575,6 +4575,16 @@ function shieldMarch(p){ p.shield.position.set(0.36, 0.95, 0.18); p.shield.rotat
   _lgA.set(0, 0, -0.06); p.shield.localToWorld(_lgA); _lgB.set(1, 0, 0).transformDirection(p.shield.matrixWorld); gripAt(p, 1, _lgA, _lgB); }
 function pilumShoulder(p){ p.root.updateWorldMatrix(true, false); _lgA.set(-0.24, 1.0, 0.12); p.root.localToWorld(_lgA); _lgB.set(0.05, 1, 0.25).transformDirection(p.root.matrixWorld); gripAt(p, 0, _lgA, _lgB); }
 
+/* Schild mit einer Überschrift und einer kleinen Zeile darunter (Sprite, schaut immer zum Besucher); o: { nr, ok, farbe } */
+function infoTafel(z1, z2, o){ o = o || {}; const W = 512, H = z2 ? 170 : 108;
+    const tex = canvasTex(W, H, (x, W, H) => { x.fillStyle = 'rgba(43,33,24,0.93)'; x.beginPath(); x.moveTo(26, 4); x.arcTo(W - 4, 4, W - 4, H - 4, 22); x.arcTo(W - 4, H - 4, 4, H - 4, 22); x.arcTo(4, H - 4, 4, 4, 22); x.arcTo(4, 4, W - 4, 4, 22); x.closePath(); x.fill();
+      const f = o.farbe || '#e4a428'; x.strokeStyle = f; x.lineWidth = 7; x.stroke(); let L = 30; x.textAlign = 'center'; x.textBaseline = 'middle';
+      if (o.nr){ x.fillStyle = f; x.beginPath(); x.arc(66, H/2, 36, 0, TAU); x.fill(); x.fillStyle = '#2b2118'; x.font = 'bold 48px Fredoka, Arial, sans-serif'; x.fillText(String(o.nr), 66, H/2 + 2); L = 112; }
+      if (o.ok){ x.strokeStyle = '#7ad874'; x.lineWidth = 13; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(42, H/2 + 2); x.lineTo(64, H/2 + 24); x.lineTo(98, H/2 - 22); x.stroke(); L = 112; }
+      const cx = (L + W - 26)/2, mw = W - 26 - L, fit = (t, fs, b) => { let s = fs; do { x.font = (b ? 'bold ' : '600 ') + s + 'px Fredoka, Arial, sans-serif'; s -= 2; } while (x.measureText(t).width > mw && s > 18); };
+      x.fillStyle = '#fffdf7'; fit(z1, 46, true); x.fillText(z1, cx, z2 ? H/2 - 28 : H/2 + 2);
+      if (z2){ x.fillStyle = '#ecdcb4'; fit(z2, 36, false); x.fillText(z2, cx, H/2 + 32); } });
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false })); sp.scale.set(1.65, 1.65*H/W, 1); sp.renderOrder = 5; sp.userData.a = 1; return sp; }
 /* ===================== WER WIRD LEGIONÄR? DER ÜBUNGSPLATZ ===================== */
 function buildDrill(){
   const rc = DRILL, a = rc.hw - 1.2, b = rc.hl - 1.0, rr = 2.0, pts = [];
@@ -4622,15 +4632,7 @@ function buildDrill(){
     if (schr > 0.5) LEB.schau(op, V); else { bar.getWorldPosition(V); if (mc < 0.25 || mc > 0.9) rq.head.getWorldPosition(V); LEB.schau(op, V); } });
   colliders.push({ x:mx, z:mz, r:0.4 }); { mg.updateWorldMatrix(true, false); V.set(0.75, 0, 0.55); mg.localToWorld(V); colliders.push({ x:V.x, z:V.z, r:0.32 }); }
   /* ---------- Was ein Legionär können muss: weitere Prüfungen und die Ausbildung (mit Schildern über den Szenen) ---------- */
-  const schild = (z1, z2, o) => { o = o || {}; const W = 512, H = z2 ? 170 : 108;
-    const tex = canvasTex(W, H, (x, W, H) => { x.fillStyle = 'rgba(43,33,24,0.93)'; x.beginPath(); x.moveTo(26, 4); x.arcTo(W - 4, 4, W - 4, H - 4, 22); x.arcTo(W - 4, H - 4, 4, H - 4, 22); x.arcTo(4, H - 4, 4, 4, 22); x.arcTo(4, 4, W - 4, 4, 22); x.closePath(); x.fill();
-      const f = o.farbe || '#e4a428'; x.strokeStyle = f; x.lineWidth = 7; x.stroke(); let L = 30; x.textAlign = 'center'; x.textBaseline = 'middle';
-      if (o.nr){ x.fillStyle = f; x.beginPath(); x.arc(66, H/2, 36, 0, TAU); x.fill(); x.fillStyle = '#2b2118'; x.font = 'bold 48px Fredoka, Arial, sans-serif'; x.fillText(String(o.nr), 66, H/2 + 2); L = 112; }
-      if (o.ok){ x.strokeStyle = '#7ad874'; x.lineWidth = 13; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(42, H/2 + 2); x.lineTo(64, H/2 + 24); x.lineTo(98, H/2 - 22); x.stroke(); L = 112; }
-      const cx = (L + W - 26)/2, mw = W - 26 - L, fit = (t, fs, b) => { let s = fs; do { x.font = (b ? 'bold ' : '600 ') + s + 'px Fredoka, Arial, sans-serif'; s -= 2; } while (x.measureText(t).width > mw && s > 18); };
-      x.fillStyle = '#fffdf7'; fit(z1, 46, true); x.fillText(z1, cx, z2 ? H/2 - 28 : H/2 + 2);
-      if (z2){ x.fillStyle = '#ecdcb4'; fit(z2, 36, false); x.fillText(z2, cx, H/2 + 32); } });
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false })); sp.scale.set(1.65, 1.65*H/W, 1); sp.renderOrder = 5; sp.userData.a = 1; return sp; };
+  const schild = infoTafel;
   const schilder = [], setz = (sp, parent, x, y, z) => { sp.position.set(x, y, z); parent.add(sp); schilder.push(sp); return sp; };
   const LW = new THREE.Vector3(), LT = new THREE.Vector3(), zuW = (g, x, y, z) => g.localToWorld(LT.set(x, y, z));
   const kol = (g, x, z, r) => { g.updateWorldMatrix(true, false); const w = g.localToWorld(new THREE.Vector3(x, 0, z)); colliders.push({ x:w.x, z:w.z, r }); };
@@ -8037,9 +8039,11 @@ function buildHarbor(){
     colliders.push({ x:qx - 1.8, z:z + 0.4, r:0.9 }); }
   for (const z of [-20, 14]) for (let i=0;i<4;i++){ const s = makeSack(i % 2 ? '#c8b890' : '#b8a878'); s.position.set(qx - 1.6 + (i % 2)*0.6, groundH(qx - 1.6, z), z + (i >> 1)*0.6); scene.add(s); keep(s); }
   // Kriegsgaleeren am Kai und auf dem Fluss
-  buildGalleys();
-  for (const z of [-30, -18, -2, 10, 20, 34]) { mk(new THREE.CylinderGeometry(0.18, 0.22, 0.8, 10), R.stone, scene, qx - 0.4, groundH(qx - 0.4, z) + 0.4, z).userData.keep = true; colliders.push({ x:qx - 0.4, z, r:0.3 }); }
-  colliders.push({ ax:qx + 0.2, az:H.cz - H.hl - 2, bx:qx + 0.2, bz:H.cz + H.hl + 2, r:0.3 });
+  const planken = buildGalleys();
+  for (const z of [-30, -18, -2, 10, 23.5, 34]) { mk(new THREE.CylinderGeometry(0.18, 0.22, 0.8, 10), R.stone, scene, qx - 0.4, groundH(qx - 0.4, z) + 0.4, z).userData.keep = true; colliders.push({ x:qx - 0.4, z, r:0.3 }); }
+  /* Kante des Kais: nur bei den Laufplanken kommt man hinüber aufs Schiff */
+  { let z0 = H.cz - H.hl - 2; for (const zz of planken.slice().sort((a, b) => a - b)){ colliders.push({ ax:qx + 0.2, az:z0, bx:qx + 0.2, bz:zz - 1.05, r:0.3 }); z0 = zz + 1.05; }
+    colliders.push({ ax:qx + 0.2, az:z0, bx:qx + 0.2, bz:H.cz + H.hl + 2, r:0.3 }); }
   // Träger bringen Amphoren vom Schiff ins Lager
   const por = stores.map(({ z, slots }, i) => { const ph = i*1.3, p = person(scene, { skin:CA.skin[(i + 1) % 3], hair:CA.hair[i*2], cloth:'#a89070', sandals:true }, qx - 1, z, 0);
     const amp = makeRomAmphora(); p.root.add(amp); amp.position.set(0.0, 1.62, -0.05); amp.rotation.set(Math.PI/2 - 0.2, 0, 0); amp.scale.setScalar(0.8);
@@ -8120,17 +8124,19 @@ function makeGalley(L, opts){ opts = opts || {}; const G = galleyMats(), g = new
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     mk(geo, G.hull, g); }
   // Deck aus gelben Planken
-  const deckY = s => top(s) - 0.12;
+  const deckY = s => top(s) - 0.12; g.userData.hull.deckY = deckY;
   { const pos = [], uv = [], idx = [], N = 36, s0 = 0.03, s1 = 0.975;
     for (let i=0;i<=N;i++){ const s = s0 + (s1 - s0)*i/N, w = halfW(s) - 0.03, y = deckY(s), z = zOf(s); pos.push(-w, y, z, w, y, z); uv.push(-w*0.8, z*0.25, w*0.8, z*0.25); }
     for (let i=0;i<N;i++){ const a = i*2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     mk(geo, G.deck, g).castShadow = false; }
   // Geländer: Pfosten und Handlauf auf beiden Seiten
-  { const posts = [], sA = 0.1, sB = 0.9, n = Math.round((sB - sA)*L/0.7);
-    for (const sd of [-1, 1]){ const pts = [];
-      for (let i=0;i<=n;i++){ const s = sA + (sB - sA)*i/n, w = halfW(s) - 0.07; posts.push([sd*w, deckY(s), zOf(s)]); pts.push(new THREE.Vector3(sd*w, deckY(s) + 0.62, zOf(s))); }
-      mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n*2, 0.04, 5, false), G.rail, g); }
+  /* opts.gang = { sd, s }: dort bleibt im Geländer eine Lücke für die Laufplanke (begehbares Schiff) */
+  { const posts = [], sA = 0.1, sB = 0.9, n = Math.round((sB - sA)*L/0.7), gp = opts.gang, gs = gp ? 0.8/L : 0;
+    for (const sd of [-1, 1]){ let pts = []; const lauf = () => { if (pts.length > 1) mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), (pts.length - 1)*2, 0.04, 5, false), G.rail, g); pts = []; };
+      for (let i=0;i<=n;i++){ const s = sA + (sB - sA)*i/n, w = halfW(s) - 0.07; if (gp && sd === gp.sd && Math.abs(s - gp.s) < gs){ lauf(); continue; }
+        posts.push([sd*w, deckY(s), zOf(s)]); pts.push(new THREE.Vector3(sd*w, deckY(s) + 0.62, zOf(s))); }
+      lauf(); }
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.62, 0.06).translate(0, 0.31, 0), G.rail, posts.length), m4 = new THREE.Matrix4();
     posts.forEach((p, i) => { m4.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, m4); }); im.castShadow = true; g.add(im); }
   // Turm mit Zinnen und Bogenöffnungen auf dem Vorschiff
@@ -8144,18 +8150,24 @@ function makeGalley(L, opts){ opts = opts || {}; const G = galleyMats(), g = new
       for (let k=0;k<n;k++){ const o = (k - (n - 1)/2)*span*0.45, x = fx + (Math.abs(fx) > 0 ? 0 : o), z = fz + (Math.abs(fx) > 0 ? o : 0); mk(ag, G.dark, tw, x, h*0.35, z, 0, ry, 0).castShadow = false; } }
     // Zinnen rundherum (eine Geometrie)
     const mer = []; const mw = 0.24, nx = Math.max(3, Math.round(w*2/0.5)), nz = Math.max(3, Math.round(w*1.7/0.5));
-    for (let i=0;i<nx;i++){ const x = -w + 0.12 + i*(w*2 - 0.24)/(nx - 1); mer.push([x, w*0.85 - 0.02], [x, -w*0.85 + 0.02]); }
+    for (let i=0;i<nx;i++){ const x = -w + 0.12 + i*(w*2 - 0.24)/(nx - 1); mer.push([x, w*0.85 - 0.02]); if (!opts.leiter || Math.abs(x) > 0.7) mer.push([x, -w*0.85 + 0.02]); }
     for (let i=1;i<nz - 1;i++){ const z = -w*0.85 + 0.12 + i*(w*1.7 - 0.24)/(nz - 1); mer.push([w - 0.02, z], [-w + 0.02, z]); }
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(mw, 0.3, mw), G.red, mer.length), m4 = new THREE.Matrix4();
-    mer.forEach(([x, z], i) => { m4.makeTranslation(x, h + 0.23, z); im.setMatrixAt(i, m4); }); im.castShadow = true; tw.add(im); }
+    mer.forEach(([x, z], i) => { m4.makeTranslation(x, h + 0.23, z); im.setMatrixAt(i, m4); }); im.castShadow = true; tw.add(im);
+    /* opts.leiter: eine breite Leiter vom Deck auf den Turm; oben ist dafür eine Lücke zwischen den Zinnen */
+    const run = 1.25, top = h + 0.08;
+    if (opts.leiter){ const z0 = -w*0.85 - run, len = Math.hypot(run, top), dy = top/len, dz = run/len, ang = Math.atan2(run, top), ext = len + 0.8;
+      for (const sx of [-0.5, 0.5]) mk(new THREE.CylinderGeometry(0.04, 0.045, ext, 6), G.rail, tw, sx, dy*ext/2, z0 + dz*ext/2, ang, 0, 0);
+      for (let k = 0.28; k < len - 0.05; k += 0.3) mk(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6).rotateZ(Math.PI/2), G.oar, tw, 0, dy*k, z0 + dz*k); }
+    g.userData.turm = { s, w, h, top, run }; }
   // Kajüte mit weissem Dach am Heck
-  { const s = 0.2, w = halfW(s)*0.75, cb = grp0(g, 0, deckY(s), zOf(s));
+  { const s = 0.2, w = halfW(s)*0.75, cb = grp0(g, 0, deckY(s), zOf(s)); g.userData.kajuete = { s, w, d:0.95 };
     mk(new THREE.BoxGeometry(w*2, 0.95, 1.9), G.red, cb, 0, 0.475, 0);
     mk(new THREE.BoxGeometry(w*2 + 0.06, 0.08, 1.96), G.gold, cb, 0, 0.92, 0);
     for (const sd of [-1, 1]) mk(new THREE.PlaneGeometry(0.4, 0.45), G.dark, cb, sd*(w + 0.01), 0.5, 0, 0, sd*Math.PI/2, 0).castShadow = false;
     const roof = new THREE.CylinderGeometry(w + 0.18, w + 0.18, 2.2, 14, 1, false, -Math.PI/2, Math.PI); roof.rotateX(Math.PI/2); roof.scale(1, 0.38, 1); mk(roof, G.white, cb, 0, 0.96, 0); }
   // Mast mit Rah und grossem weissem Rahsegel
-  const sM = 0.47, mz = zOf(sM), my = deckY(sM), mH = L*0.5, sailW = L*0.42, sailH = mH*0.6;
+  const sM = 0.47, mz = zOf(sM), my = deckY(sM), mH = L*0.5, sailW = L*0.42, sailH = mH*0.6; g.userData.mast = sM;
   mk(new THREE.CylinderGeometry(0.09, 0.14, mH, 8), G.rail, g, 0, my + mH/2, mz);
   mk(new THREE.CylinderGeometry(0.06, 0.06, sailW + 0.6, 6).rotateZ(Math.PI/2), G.rail, g, 0, my + mH - 0.5, mz + 0.12);
   { const geo = new THREE.PlaneGeometry(sailW, sailH, 10, 8), p = geo.attributes.position;
@@ -8216,13 +8228,18 @@ function grp0(parent, x, y, z){ const o = new THREE.Group(); o.position.set(x, y
 
 /* Am Kai festgemachte Galeeren und eine, die auf dem Fluss auf und ab rudert */
 function buildGalleys(){
-  const qx = HARBOR.cx + HARBOR.hw, moored = [];
-  for (const [z, L, ry] of [[-21, 17, 0.0], [19, 18, Math.PI]]){ const s = makeGalley(L); s.position.set(qx + 5.3, RIVER_Y, z); s.rotation.y = ry; scene.add(s); keep(s); moored.push(s);
+  const qx = HARBOR.cx + HARBOR.hw, moored = [], planken = [];
+  /* Beide Galeeren am Kai kann man betreten: über die Laufplanke aufs Deck und die Leiter hinauf auf den Turm */
+  for (const [z, L, ry, art] of [[-21, 17, 0.0, 'tau'], [19, 18, Math.PI, 'schrubben']]){ const sd = ry ? 1 : -1, s = makeGalley(L, { gang:{ sd, s:0.4 }, leiter:true });
+    s.position.set(qx + 5.3, RIVER_Y, z); s.rotation.y = ry; scene.add(s); keep(s); moored.push(s);
     s.userData.setOars((o, i) => [0.04*Math.sin(i*1.7), 0.3, 0]);
-    // Laufplanke vom Kai aufs Deck
-    const H = s.userData.hull, zz = z + (ry ? -1 : 1)*H.zOf(0.4), w = H.halfW(0.4), y1 = RIVER_Y + H.top(0.4) - 0.1, y0 = groundH(qx - 0.6, zz) + 0.02;
-    const x0 = qx - 0.6, x1 = qx + 5.3 - w + 0.25, len = Math.hypot(x1 - x0, y1 - y0);
-    mk(new THREE.BoxGeometry(len, 0.07, 0.7), M('#7a5a3a', { tex:'wood' }), scene, (x0 + x1)/2, (y0 + y1)/2, zz, 0, 0, Math.atan2(y1 - y0, x1 - x0)).userData.keep = true; }
+    // Laufplanke vom Kai aufs Deck: breit, mit Querleisten gegen das Ausrutschen
+    /* Die Planke liegt aussen auf der Kaimauer auf; über die Mauerkrone geht man vom Pflaster zur Planke */
+    const H = s.userData.hull, zz = z + (ry ? -1 : 1)*H.zOf(0.4), w = H.halfW(0.4), y1 = RIVER_Y + H.top(0.4) - 0.1, kr = 0.3, y0 = kr + 0.035;
+    const xk = qx - 0.6, x0 = qx + 0.85, x1 = qx + 5.3 - w + 0.25, len = Math.hypot(x1 - x0, y1 - y0), pl = keep(grp0(scene, (x0 + x1)/2, (y0 + y1)/2, zz)); pl.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+    mk(new THREE.BoxGeometry(len, 0.07, 1.0), M('#7a5a3a', { tex:'wood' }), pl);
+    for (let k = -len/2 + 0.3; k < len/2 - 0.1; k += 0.42) mk(new THREE.BoxGeometry(0.05, 0.035, 0.92), M('#5a4028', { tex:'wood' }), pl, k, 0.05, 0);
+    planken.push(zz); schiffBegehbar(s, { sd, art, planke:{ xk, kr, x0, x1, y0, y1, zz } }); }
   anims.push(t => { moored.forEach((s, i) => { s.position.y = RIVER_Y + Math.sin(t*0.7 + i*2)*0.05; s.rotation.z = Math.sin(t*0.55 + i)*0.012; s.rotation.x = Math.sin(t*0.4 + i*1.3)*0.006;
     if (s.userData.flag) s.userData.flag.rotation.y = Math.PI/2 + Math.sin(t*1.6 + i)*0.25; }); });
   // Die rudernde Galeere: fährt flussabwärts, wendet, fährt flussaufwärts und wendet wieder
@@ -8240,6 +8257,88 @@ function buildGalleys(){
     gal.userData.setOars(o => { const p = moving ? ph : ph*(o.sd > 0 ? 1 : -1); return [0.36*Math.sin(p), 0.24 - 0.1*Math.cos(p), 0]; });
     if (gal.userData.flag) gal.userData.flag.rotation.y = Math.PI/2 + Math.sin(t*2.1)*0.35;
     wake.visible = moving; if (moving){ const yaw = gal.rotation.y; wake.position.set(x - Math.sin(yaw)*22, RIVER_Y + 0.03, z - Math.cos(yaw)*22); wake.rotation.y = yaw; } });
+  return planken;
+}
+/* Ein Schiff am Kai zum Betreten. Begehbar (DECKS) sind die Laufplanke, das Deck und die Leiter auf den Turm; oben auf dem Turm steht man nur, wenn man über die Leiter kommt.
+   Hindernisse: das Geländer (mit einer Lücke bei der Planke), die Kajüte, der Mast und der Turm; oben auf dem Turm die Zinnen.
+   An Bord: der Steuermann an den beiden Steuerrudern, ein Matrose bei der Arbeit und ein Soldat, der auf dem Turm Ausschau hält. Kleine Schilder sagen, was man sieht. */
+function schiffBegehbar(sh, o){
+  const H = sh.userData.hull, L = H.L, T = sh.userData.turm, K = sh.userData.kajuete, sM = sh.userData.mast, sd = o.sd, ge = -sd, P = o.planke;
+  const cy = Math.cos(sh.rotation.y), sy = Math.sin(sh.rotation.y), px = sh.position.x, pz = sh.position.z;
+  const loc = (x, z) => [(x - px)*cy - (z - pz)*sy, (x - px)*sy + (z - pz)*cy], wld = (lx, lz) => [px + lx*cy + lz*sy, pz - lx*sy + lz*cy];
+  const tz = H.zOf(T.s), tA = tz - T.w*0.85, tF = tz + T.w*0.85, l0 = tA - T.run, oben = RIVER_Y + H.deckY(T.s) + T.top;
+  DECKS.push({ fn:(x, z, ref) => {
+    if (Math.abs(z - P.zz) < 0.5 && x >= P.xk && x <= P.x1) return x < P.x0 ? Math.max(P.kr, groundH(x, z)) : P.y0 + (P.y1 - P.y0)*(x - P.x0)/(P.x1 - P.x0) + 0.04;   /* über die Mauerkrone und die Laufplanke */
+    if ((x - px)*(x - px) + (z - pz)*(z - pz) > (L/2 + 1)*(L/2 + 1)) return null;
+    const [lx, lz] = loc(x, z), u = (lz + L/2)/L; if (u < 0.04 || u > 0.97 || Math.abs(lx) > H.halfW(u) - 0.05) return null;
+    const dk = sh.position.y + H.deckY(u);   /* das Schiff schaukelt sanft: man schaukelt mit */
+    if (Math.abs(lx) < 0.55 && lz > l0 && lz <= tA) return dk + (lz - l0)/T.run*T.top;   /* die Leiter */
+    if (lz > tA && lz < tF && Math.abs(lx) < T.w){ const ob = sh.position.y + H.deckY(T.s) + T.top; return ref !== undefined && ref !== null && ref > ob - 0.9 ? ob : dk; }   /* oben auf dem Turm */
+    return dk; } });
+  const wand = (ax, az, bx, bz, r, y0, y1) => { const [Ax, Az] = wld(ax, az), [Bx, Bz] = wld(bx, bz), c = { ax:Ax, az:Az, bx:Bx, bz:Bz, r }; if (y0 !== undefined){ c.y0 = y0; c.y1 = y1; } colliders.push(c); };
+  const kreis = (lx, lz, r, y0, y1) => { const [x, z] = wld(lx, lz), c = { x, z, r }; if (y0 !== undefined){ c.y0 = y0; c.y1 = y1; } colliders.push(c); };
+  for (const k of [-1, 1]){ let q0 = null; for (let i=0;i<=16;i++){ const u = 0.1 + 0.05*i, q = [k*(H.halfW(u) - 0.07), H.zOf(u)], luecke = k === sd && Math.abs(u - 0.4) < 0.8/L;
+      if (q0 && !luecke) wand(q0[0], q0[1], q[0], q[1], 0.08); q0 = luecke ? null : q; } }
+  { const kz = H.zOf(K.s); wand(-K.w, kz - K.d, K.w, kz - K.d, 0.05); wand(-K.w, kz + K.d, K.w, kz + K.d, 0.05); wand(-K.w, kz - K.d, -K.w, kz + K.d, 0.05); wand(K.w, kz - K.d, K.w, kz + K.d, 0.05); }
+  kreis(0, H.zOf(sM), 0.18);
+  { const w = T.w, i = 0.14, u0 = -10, u1 = oben - 0.9, o0 = oben - 0.5, o1 = oben + 2;   /* unten die Wände des Turms, oben die Zinnen mit der Lücke an der Leiter */
+    wand(-w, tA, w, tA, 0.05, u0, u1); wand(-w, tF, w, tF, 0.05, u0, u1); wand(-w, tA, -w, tF, 0.05, u0, u1); wand(w, tA, w, tF, 0.05, u0, u1);
+    wand(-w + i, tF - i, w - i, tF - i, 0.05, o0, o1); wand(-w + i, tA + i, -w + i, tF - i, 0.05, o0, o1); wand(w - i, tA + i, w - i, tF - i, 0.05, o0, o1);
+    wand(-w + i, tA + i, -0.78, tA + i, 0.05, o0, o1); wand(0.78, tA + i, w - i, tA + i, 0.05, o0, o1); }
+
+  const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), IM = new THREE.Matrix4(), holz = M('#3a2418', { tex:'wood' });
+  const fig = (oo, lx, ly, lz, ry) => { const pg = new THREE.Group(); pg.position.set(lx, ly, lz); pg.rotation.y = ry || 0; sh.add(pg); const p = makePerson(oo); pg.add(p.root); p.g = pg; return p; };
+  /* Der Steuermann steht ganz hinten zwischen den Pinnen (Griffstangen) der beiden Steuerruder */
+  const zH = H.zOf(0.1) + 0.25, fH = H.deckY((zH + L/2)/L);
+  const st = fig({ skin:'#a87050', hair:'#4a3a2a', beard:true, cloth:'#8a7a5a', cloak:'#5a4030', hat:'#6a5a48', sandals:true }, 0, fH, zH, 0);
+  const griff = [-1, 1].map(k => { const a = [k*(H.halfW(0.1) + 0.06), H.deckY(0.1) + 0.654, H.zOf(0.1) + 0.43], b = [k*0.3, fH + 0.92, zH + 0.27], l = stabLage(a, b);
+    mk(new THREE.CylinderGeometry(0.03, 0.04, l + 0.12, 6), holz, sh, (a[0] + b[0])/2, (a[1] + b[1])/2, (a[2] + b[2])/2, _sbE.x, _sbE.y, _sbE.z); return b; });
+  /* Ein Matrose bei der Arbeit, auf der Seite gegenüber der Planke: ein Tau aufrollen oder das Deck schrubben */
+  const mzz = H.zOf(sM), fM = H.deckY(sM); let arbeit = null;
+  if (o.art === 'tau'){ const lx = ge*0.62, lz = mzz + 1.05, m = fig({ skin:'#c48f6c', hair:'#2b1d12', cloth:'#b8a888', hat:'#8a3a2a' }, lx, fM, lz, Math.atan2(-lx, mzz - lz));
+    kreis(lx, lz, 0.32);
+    const tauM = M('#7a6038', { tex:null, roughness:1 }), rolle = new THREE.Group(); for (let k=0;k<6;k++) mk(new THREE.TorusGeometry(0.12 - (k % 3)*0.008, 0.013, 5, 22), tauM, rolle, 0.006*k, -0.018*k, 0.004*(k % 2), Math.PI/2 + 0.07*k, 0.05*(k % 3), 0);
+    m.arms[1].hand.add(rolle); rolle.position.set(0, -0.13, 0.03);
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute([0, fM + 0.45, mzz, 0, fM, mzz, 0, fM, mzz], 3));
+    const tau = new THREE.Line(tg, new THREE.LineBasicMaterial({ color:0x7a6040 })); tau.frustumCulled = false; sh.add(tau);
+    arbeit = t => { const w = t*2.4, ruh = Math.sin(t*0.45) > 0.8; m.root.updateWorldMatrix(true, false); m.spine.rotation.x = 0.12;
+      V2.set(0.13, 1.0, 0.32); m.root.localToWorld(V2); ikWorld(m, 1, V2); freeHand(m, 1);
+      V2.set(-0.1 + (ruh ? 0 : 0.15*Math.cos(w)), ruh ? 0.95 : 1.06 + 0.17*Math.sin(w), 0.38); m.root.localToWorld(V2); ikWorld(m, 0, V2); freeHand(m, 0);
+      rolle.getWorldPosition(V2); sh.worldToLocal(V2); const a = tg.attributes.position; a.setXYZ(1, V2.x*0.5, fM + 0.03, (mzz + V2.z)/2); a.setXYZ(2, V2.x, V2.y - 0.06, V2.z); a.needsUpdate = true; }; }
+  else { const lx = ge*0.55, lz = mzz + 1.7, m = fig({ skin:'#b98260', hair:'#3a2616', cloth:'#a89878', hat:'#5a6a7a' }, lx, fM, lz, Math.PI);
+    kreis(lx, lz, 0.32); kreis(ge*1.02, lz + 0.25, 0.2);
+    const stiel = new THREE.Group(); sh.add(stiel); mk(new THREE.CylinderGeometry(0.018, 0.022, 1.5, 6).translate(0, 0.75, 0), M('#8a6a42', { tex:'wood' }), stiel);
+    mk(new THREE.BoxGeometry(0.38, 0.05, 0.12), M('#5a4028', { tex:'wood' }), stiel, 0, 0.05, 0); mk(new THREE.BoxGeometry(0.36, 0.05, 0.1), M('#c8b078', { tex:'weave', roughness:1 }), stiel, 0, 0.01, 0);
+    const eimer = grp0(sh, ge*1.02, fM, lz + 0.25); mk(new THREE.CylinderGeometry(0.15, 0.12, 0.28, 12, 1, true), M('#7a5a3a', { tex:'wood', side:THREE.DoubleSide }), eimer, 0, 0.14, 0);
+    for (const y of [0.05, 0.23]) mk(new THREE.TorusGeometry(0.128 + y*0.1, 0.008, 4, 16).rotateX(Math.PI/2), M('#4a4642', { tex:null, metalness:0.6, roughness:0.45 }), eimer, 0, y, 0);
+    mk(new THREE.CircleGeometry(0.135, 14).rotateX(-Math.PI/2), M('#3a5a5a', { tex:null, roughness:0.15 }), eimer, 0, 0.22, 0);
+    mk(new THREE.CircleGeometry(0.7, 22).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ color:'#4a3418', transparent:true, opacity:0.28, depthWrite:false, roughness:0.2, polygonOffset:true, polygonOffsetFactor:-2 }), sh, lx, fM + 0.012, lz - 0.85);
+    arbeit = t => { const k = Math.sin(t*2.2), auf = Math.sin(t*0.37) > 0.82; m.spine.rotation.x += ((auf ? 0.04 : 0.34) - m.spine.rotation.x)*0.1; m.root.updateWorldMatrix(true, false);
+      V.set(0.04*Math.sin(t*1.1), 0.06, auf ? 0.55 : 0.8 + 0.28*k); m.root.localToWorld(V); V2.set(0, auf ? 1.3 : 1.0, auf ? 0.3 : 0.24 + 0.1*k); m.root.localToWorld(V2);
+      V3.copy(V2).sub(V); const len = V3.length(); V3.normalize(); gripAt(m, 0, V2, V3); V2.copy(V).addScaledVector(V3, len*0.55); gripAt(m, 1, V2, V3);
+      sh.updateWorldMatrix(true, false); stiel.position.copy(V); sh.worldToLocal(stiel.position); IM.copy(sh.matrixWorld).invert(); V2.copy(V3).transformDirection(IM); stiel.quaternion.setFromUnitVectors(UP, V2); }; }
+  /* Auf dem Turm hält ein Soldat Ausschau; ab und zu hält er die Hand über die Augen */
+  const sx = ge*0.72, sz = tF - 0.48, sol = legionary(sh, sx, sz, Math.atan2(ge*0.7, 1), { noShield:true, skin:'#c48f6c' });
+  sol.g.position.y = H.deckY(T.s) + T.top; kreis(sx, sz, 0.3, oben - 0.5, oben + 2);
+  /* Kleine Schilder: sie erscheinen, wenn man näher kommt */
+  const schilder = [], setz = (tf, par, x, y, z) => { tf.position.set(x, y, z); par.add(tf); schilder.push(tf); return tf; };
+  setz(infoTafel('Der Steuermann', 'lenkt mit zwei Steuerrudern'), sh, 0, fH + 2.3, zH + 0.15);
+  setz(infoTafel('Der Turm', 'Steig die Leiter hinauf!'), sh, 0, H.deckY(T.s) + T.top + 2.1, tz);
+  setz(infoTafel('Segeln oder rudern?', 'ohne Wind wird unten gerudert'), sh, 0, fM + 2.45, mzz + 0.3);
+  setz(infoTafel('Komm an Bord!', 'über die Planke aufs Schiff'), scene, P.xk - 0.4, groundH(P.xk, P.zz) + 2.3, P.zz);
+  let zu = false;
+  anims.push(t => { const d = Math.hypot(camera.position.x - px, camera.position.z - pz);
+    if (d > 60){ if (!zu){ for (const tf of schilder) tf.visible = false; zu = true; } return; } zu = false;
+    for (const tf of schilder){ tf.getWorldPosition(V); const e = V.distanceTo(camera.position), a = (1 - sstep(11, 16, e))*sstep(1.6, 2.8, e); tf.material.opacity = a; tf.visible = a > 0.01; }
+    if (d > 45) return;
+    st.spine.rotation.x = 0.05; st.root.updateWorldMatrix(true, false);
+    for (let i=0;i<2;i++){ const b = griff[i]; V.set(b[0], b[1], b[2]); sh.localToWorld(V); ikWorld(st, i, V); freeHand(st, i); }
+    if (arbeit) arbeit(t);
+    sol.root.updateWorldMatrix(true, false); V.set(-0.3, 1.0, 0.14); sol.root.localToWorld(V); gripAt(sol, 0, V, UP);
+    const u = (t*0.09 + o.sd*0.3 + 1) % 1, hand = u > 0.55 && u < 0.8;
+    if (hand){ sol.head.getWorldPosition(V); V2.set(0.05, 0.1, 0.16).transformDirection(sol.root.matrixWorld); V.addScaledVector(V2, 0.19); ikWorld(sol, 1, V); V.set(0, 1.7, 30); sol.root.localToWorld(V); LEB.schau(sol, V); }
+    else { sol.arms[1].sh.rotation.set(0.05, 0, 0.12); sol.arms[1].el.rotation.x = -0.25; }
+    freeHand(sol, 1); });
 }
 /* ===================== MENSCHEN IN DEN STRASSEN ===================== */
 /* Die Bewohner gehen auf den Strassen (rechts, wie auf einer Fahrbahn) von Ort zu Ort und tun dort etwas:
